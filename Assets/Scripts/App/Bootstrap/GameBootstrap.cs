@@ -1,0 +1,702 @@
+using System;
+using System.Collections.Generic;
+using HexStrategy.App.Audio;
+using HexStrategy.App.Input;
+using HexStrategy.App.View;
+using HexStrategy.Core.AI;
+using HexStrategy.Core.Entities;
+using HexStrategy.Core.Exceptions;
+using HexStrategy.Core.Interfaces;
+using HexStrategy.Core.Patterns;
+using HexStrategy.Core.Rules;
+using HexStrategy.Data;
+using UnityEngine;
+
+namespace HexStrategy.App.Bootstrap
+{
+    /// <summary>
+    /// Composition Root for IronHex: Tactical Siege.
+    /// Wires HexStrategy.Data -> HexStrategy.Core -> HexStrategy.App via Constructor Injection
+    /// (zero global Singletons) and coordinates the full game lifecycle:
+    /// MainMenu -> SquadPrep -> Battle -> Pause -> Save/Load -> Victory/Defeat -> Clean Replay -> HighScore.
+    /// </summary>
+    public sealed class GameBootstrap : MonoBehaviour, IGameObserver
+    {
+        private const string DefaultPlayerName = "Commander";
+
+        [Header("Thin App Adapters")]
+        [SerializeField] private BattleController _battleController;
+        [SerializeField] private UnityInputAdapter _inputAdapter;
+        [SerializeField] private BattleView _battleView;
+        [SerializeField] private HudView _hudView;
+        [SerializeField] private AudioController _audioController;
+        [SerializeField] private Camera _battleCamera;
+
+        // Data layer adapters (resolved via StreamingAssets / persistentDataPath — zero hardcoded paths)
+        private IBalanceRepository _balanceRepository;
+        private ILevelRepository _levelRepository;
+        private ISaveStorage _saveStorage;
+        private IRandomProvider _randomProvider;
+
+        // Core services (pure C# constructed via DI)
+        private BalanceConfig _balanceConfig;
+        private IReadOnlyList<LevelDefinition> _campaignLevels;
+        private RuleEngine _ruleEngine;
+        private IPathfinder _pathfinder;
+        private MoveValidator _moveValidator;
+        private SquadSetupValidator _squadSetupValidator;
+        private VictoryEvaluator _victoryEvaluator;
+        private ScoreCalculator _scoreCalculator;
+        private IUnitFactory _unitFactory;
+        private HighScoreService _highScoreService;
+        private IReadOnlyDictionary<AIType, IAIStrategy> _aiStrategies;
+
+        // Active campaign & session state
+        private TurnManager _activeTurnManager;
+        private LevelDefinition _activeLevel;
+        private List<SquadSlotSelection> _activeInitialSquad;
+        private int _unlockedLevelIndex = 1;
+        private int _campaignTotalScore;
+        private ScoreBreakdown _lastScoreBreakdown;
+        private BattleOutcome _lastOutcome;
+        private bool _isBootstrapped;
+
+        public bool IsBootstrapped => _isBootstrapped;
+        public int UnlockedLevelIndex => _unlockedLevelIndex;
+        public int CampaignTotalScore => _campaignTotalScore;
+        public IReadOnlyList<LevelDefinition> CampaignLevels => _campaignLevels;
+        public IRandomProvider RandomProvider => _randomProvider;
+
+        private void Awake()
+        {
+            EnsureAdapterComponents();
+            BootstrapDependencies(Application.streamingAssetsPath, Application.persistentDataPath);
+            BindHudEvents();
+        }
+
+        private void Start()
+        {
+            if (_isBootstrapped)
+            {
+                OpenMainMenu();
+            }
+        }
+
+        private void OnDestroy()
+        {
+            UnbindHudEvents();
+            TeardownActiveBattle();
+        }
+
+        public void BootstrapDependencies(string streamingAssetsRoot, string persistentDataRoot)
+        {
+            try
+            {
+                _balanceRepository = new JsonBalanceLoader(streamingAssetsRoot);
+                _levelRepository = new JsonLevelLoader(streamingAssetsRoot);
+                _saveStorage = new JsonSaveStorage(persistentDataRoot);
+                _randomProvider = new SystemRandomProvider();
+
+                _balanceConfig = _balanceRepository.LoadBalanceConfig();
+                _campaignLevels = _levelRepository.LoadAllLevels();
+
+                _ruleEngine = new RuleEngine(_balanceConfig);
+                _pathfinder = new Pathfinder();
+                _moveValidator = new MoveValidator(_pathfinder);
+                _squadSetupValidator = new SquadSetupValidator();
+                _victoryEvaluator = new VictoryEvaluator();
+                _scoreCalculator = new ScoreCalculator(_balanceConfig);
+                _unitFactory = new UnitFactory(_balanceConfig, _ruleEngine);
+                _highScoreService = new HighScoreService(_saveStorage);
+
+                _aiStrategies = new Dictionary<AIType, IAIStrategy>
+                {
+                    [AIType.Aggressive] = new AggressiveAI(_ruleEngine, _pathfinder),
+                    [AIType.TriangleHunter] = new TriangleHunterAI(_ruleEngine, _pathfinder),
+                    [AIType.Boss] = new BossAI(_ruleEngine, _pathfinder)
+                };
+
+                _isBootstrapped = true;
+            }
+            catch (InvalidLevelDataException ex)
+            {
+                _isBootstrapped = false;
+                Debug.LogError($"[GameBootstrap] Failed to load balance/level configuration: {ex.Message}");
+                _hudView?.ShowNotification($"Lỗi dữ liệu cấu hình màn chơi: {ex.Message}", isError: true);
+            }
+            catch (SaveCorruptedException ex)
+            {
+                _isBootstrapped = false;
+                Debug.LogError($"[GameBootstrap] Failed to initialize save storage: {ex.Message}");
+                _hudView?.ShowNotification($"Lỗi khởi tạo thư mục lưu trữ: {ex.Message}", isError: true);
+            }
+        }
+
+        public void OpenMainMenu()
+        {
+            TeardownActiveBattle();
+            bool hasSave = _saveStorage != null && _saveStorage.HasSavedBattle();
+            _hudView?.ShowMainMenu(hasSave);
+            _audioController?.PlayMenuBgm();
+        }
+
+        public void OpenSquadPrep(string levelId)
+        {
+            if (!_isBootstrapped)
+            {
+                return;
+            }
+
+            try
+            {
+                LevelDefinition level = _levelRepository.LoadLevel(levelId);
+                _activeLevel = level;
+                _activeInitialSquad = BuildDefaultSquadSelections(level);
+                _hudView?.ShowSquadPrep(level, _unlockedLevelIndex, _activeInitialSquad);
+                _audioController?.PlayMenuBgm();
+            }
+            catch (InvalidLevelDataException ex)
+            {
+                Debug.LogError($"[GameBootstrap] Invalid level '{levelId}': {ex.Message}");
+                _audioController?.PlayErrorCue();
+                _hudView?.ShowNotification($"Không thể mở màn '{levelId}': {ex.Message}", isError: true);
+            }
+        }
+
+        /// <summary>
+        /// Composition Root factory matching UML GameBootstrap.BuildBattleController(levelId, squad).
+        /// Validates squad selection, builds a clean BattleSession and TurnManager, wires observers & input.
+        /// </summary>
+        public BattleController BuildBattleController(string levelId, IReadOnlyList<SquadSlotSelection> squad)
+        {
+            if (!_isBootstrapped)
+            {
+                throw new InvalidLevelDataException("GameBootstrap is not initialized.");
+            }
+
+            LevelDefinition level = _levelRepository.LoadLevel(levelId);
+            _squadSetupValidator.ValidateSquad(level, squad);
+
+            var session = new BattleSession(level, _balanceConfig);
+            for (int i = 0; i < squad.Count; i++)
+            {
+                SquadSlotSelection slot = squad[i];
+                string unitId = $"P{i + 1:D2}";
+                Unit playerUnit = _unitFactory.CreateUnit(
+                    unitId,
+                    Faction.Player,
+                    slot.UnitClass,
+                    slot.SpawnCoord,
+                    aiType: null,
+                    statScale: 1.0f);
+                session.RegisterUnit(playerUnit);
+            }
+
+            for (int i = 0; i < level.Enemies.Count; i++)
+            {
+                EnemySpawnDefinition enemyDef = level.Enemies[i];
+                Unit enemyUnit = _unitFactory.CreateUnit(
+                    enemyDef.InstanceId,
+                    Faction.Enemy,
+                    enemyDef.UnitClass,
+                    enemyDef.SpawnCoord,
+                    enemyDef.AIType,
+                    enemyDef.StatMultiplier);
+                session.RegisterUnit(enemyUnit);
+            }
+
+            _activeLevel = level;
+            _activeInitialSquad = new List<SquadSlotSelection>(squad);
+            return ActivateSession(session, level);
+        }
+
+        public bool LoadSavedBattle()
+        {
+            if (!_isBootstrapped)
+            {
+                return false;
+            }
+
+            try
+            {
+                BattleSnapshot snapshot = _saveStorage.LoadBattle();
+                LevelDefinition level = _levelRepository.LoadLevel(snapshot.LevelId);
+                BattleSession restoredSession = BattleSession.FromSnapshot(level, _balanceConfig, snapshot, _unitFactory);
+
+                _unlockedLevelIndex = Math.Max(_unlockedLevelIndex, snapshot.UnlockedLevelIndex);
+                _campaignTotalScore = snapshot.CampaignTotalScore;
+                _activeLevel = level;
+                _activeInitialSquad = BuildDefaultSquadSelections(level);
+
+                ActivateSession(restoredSession, level);
+                _hudView?.ShowNotification($"Đã nạp trận đấu màn {level.LevelIndex} (Vòng {restoredSession.CurrentRound}).");
+                return true;
+            }
+            catch (SaveCorruptedException ex)
+            {
+                Debug.LogError($"[GameBootstrap] Save file corrupted: {ex.Message}");
+                _audioController?.PlayErrorCue();
+                _hudView?.ShowNotification(
+                    "Tệp lưu bị hỏng hoặc sai phiên bản. Vui lòng bắt đầu màn chơi mới.",
+                    isError: true);
+                return false;
+            }
+            catch (InvalidLevelDataException ex)
+            {
+                Debug.LogError($"[GameBootstrap] Level referenced by save is invalid: {ex.Message}");
+                _audioController?.PlayErrorCue();
+                _hudView?.ShowNotification($"Không thể nạp màn của tệp lưu: {ex.Message}", isError: true);
+                return false;
+            }
+        }
+
+        public void RestartCurrentBattle()
+        {
+            if (!_isBootstrapped || _activeLevel == null)
+            {
+                return;
+            }
+
+            IReadOnlyList<SquadSlotSelection> squadToUse = _activeInitialSquad != null && _activeInitialSquad.Count > 0
+                ? _activeInitialSquad
+                : BuildDefaultSquadSelections(_activeLevel);
+
+            try
+            {
+                BuildBattleController(_activeLevel.LevelId, squadToUse);
+                _hudView?.ShowNotification($"Đã khởi động lại sạch Màn {_activeLevel.LevelIndex}!");
+            }
+            catch (GameException ex)
+            {
+                Debug.LogError($"[GameBootstrap] Restart failed: {ex.Message}");
+                _audioController?.PlayErrorCue();
+                _hudView?.ShowNotification($"Không thể chơi lại màn: {ex.Message}", isError: true);
+            }
+        }
+
+        public void ProceedToNextLevel()
+        {
+            if (!_isBootstrapped || _activeLevel == null || _campaignLevels == null)
+            {
+                OpenMainMenu();
+                return;
+            }
+
+            LevelDefinition nextLevel = FindLevelByIndex(_activeLevel.LevelIndex + 1);
+            if (nextLevel == null)
+            {
+                OpenHighScores();
+                return;
+            }
+
+            OpenSquadPrep(nextLevel.LevelId);
+        }
+
+        public void OpenHighScores()
+        {
+            if (!_isBootstrapped)
+            {
+                return;
+            }
+
+            try
+            {
+                IReadOnlyList<HighScoreEntry> topScores = _highScoreService.GetTopScores();
+                _hudView?.ShowHighScores(topScores);
+            }
+            catch (SaveCorruptedException ex)
+            {
+                Debug.LogError($"[GameBootstrap] HighScores file corrupted: {ex.Message}");
+                _audioController?.PlayErrorCue();
+                _hudView?.ShowHighScores(Array.Empty<HighScoreEntry>());
+                _hudView?.ShowNotification(
+                    "Tệp Bảng Xếp hạng bị hỏng. Bạn có thể đặt lại BXH mới.",
+                    isError: true);
+            }
+        }
+
+        public void SubmitHighScore(string playerName)
+        {
+            if (!_isBootstrapped || _activeTurnManager == null || _lastOutcome != BattleOutcome.Victory)
+            {
+                return;
+            }
+
+            string cleanName = string.IsNullOrWhiteSpace(playerName) ? DefaultPlayerName : playerName.Trim();
+            BattleSession session = _activeTurnManager.Session;
+            var entry = new HighScoreEntry(
+                cleanName,
+                session.LevelId,
+                _lastScoreBreakdown.TotalScore,
+                session.CurrentRound,
+                session.GetAliveUnits(Faction.Player).Count,
+                DateTime.UtcNow);
+
+            try
+            {
+                _highScoreService.SubmitScore(entry);
+                _hudView?.ShowNotification($"Đã lưu kỷ lục {entry.Score} điểm vào BXH!");
+            }
+            catch (SaveCorruptedException ex)
+            {
+                Debug.LogWarning($"[GameBootstrap] Corrupted highscores recovered on submit: {ex.Message}");
+                _highScoreService.ResetAndSubmitScore(entry);
+                _hudView?.ShowNotification("BXH cũ bị hỏng đã được tạo mới kèm kỷ lục của bạn.");
+            }
+        }
+
+        // --- IGameObserver (Lifecycle Hooks) ---
+        public void OnUnitMoved(string unitId, IReadOnlyList<HexCoord> path) { }
+        public void OnUnitDamaged(string attackerId, string targetId, int damage, bool isCounter, bool isFlanking) { }
+        public void OnSkillUsed(string casterId, SkillType skillType, HexCoord targetCoord, int collisionDamage) { }
+        public void OnUnitDefeated(string unitId) { }
+        public void OnBossPhaseChanged(string bossId) { }
+        public void OnTurnChanged(int round, TurnPhase phase) { }
+
+        public void OnBattleEnded(BattleOutcome outcome, ScoreBreakdown breakdown)
+        {
+            _lastOutcome = outcome;
+            _lastScoreBreakdown = breakdown;
+
+            if (_inputAdapter != null)
+            {
+                _inputAdapter.SetBoardInputEnabled(false);
+            }
+
+            int levelIndex = _activeLevel != null ? _activeLevel.LevelIndex : 1;
+            bool hasNextLevel = FindLevelByIndex(levelIndex + 1) != null;
+
+            if (outcome == BattleOutcome.Victory)
+            {
+                _campaignTotalScore += breakdown.TotalScore;
+                if (hasNextLevel)
+                {
+                    _unlockedLevelIndex = Math.Max(_unlockedLevelIndex, levelIndex + 1);
+                }
+
+                SubmitHighScore(DefaultPlayerName);
+            }
+
+            _hudView?.ShowBattleResult(outcome, breakdown, levelIndex, hasNextLevel);
+        }
+
+        private BattleController ActivateSession(BattleSession session, LevelDefinition level)
+        {
+            TeardownActiveBattle();
+
+            _activeTurnManager = new TurnManager(
+                session,
+                _moveValidator,
+                _ruleEngine,
+                _pathfinder,
+                _victoryEvaluator,
+                _scoreCalculator,
+                _aiStrategies);
+
+            _activeTurnManager.Subscribe(this);
+            if (_battleView != null)
+            {
+                _battleView.BindSession(session);
+                _activeTurnManager.Subscribe(_battleView);
+            }
+
+            if (_hudView != null)
+            {
+                _hudView.ShowBattleHud(session, level.Title);
+                _activeTurnManager.Subscribe(_hudView);
+            }
+
+            if (_audioController != null)
+            {
+                _audioController.BindWeaponLookup(unitId =>
+                {
+                    Unit unit = session.GetUnitById(unitId);
+                    return unit != null ? (WeaponType?)unit.WeaponType : null;
+                });
+                _activeTurnManager.Subscribe(_audioController);
+                _audioController.PlayBattleBgm(level.ObjectiveType == ObjectiveType.BossKill);
+            }
+
+            HexCoordinateMapper mapper = _battleView != null ? _battleView.Mapper : new HexCoordinateMapper();
+            Bounds gridBounds = mapper.ComputeGridWorldBounds(level.GridWidth, level.GridHeight);
+            Camera cam = _battleCamera != null ? _battleCamera : Camera.main;
+            if (cam != null)
+            {
+                Vector3 camPos = cam.transform.position;
+                cam.transform.position = new Vector3(gridBounds.center.x, gridBounds.center.y, camPos.z);
+            }
+
+            if (_inputAdapter != null)
+            {
+                _inputAdapter.Configure(cam, mapper, gridBounds);
+            }
+
+            _battleController.Initialize(
+                _inputAdapter,
+                _activeTurnManager,
+                _ruleEngine,
+                _pathfinder,
+                _saveStorage,
+                _battleView,
+                _hudView,
+                _audioController,
+                () => _unlockedLevelIndex,
+                () => _campaignTotalScore,
+                () => LoadSavedBattle(),
+                _inputAdapter);
+
+            _activeTurnManager.StartBattle();
+            return _battleController;
+        }
+
+        private void TeardownActiveBattle()
+        {
+            if (_battleController != null)
+            {
+                _battleController.Detach();
+            }
+
+            if (_activeTurnManager != null)
+            {
+                _activeTurnManager.Unsubscribe(this);
+                if (_battleView != null)
+                {
+                    _activeTurnManager.Unsubscribe(_battleView);
+                }
+
+                if (_hudView != null)
+                {
+                    _activeTurnManager.Unsubscribe(_hudView);
+                }
+
+                if (_audioController != null)
+                {
+                    _activeTurnManager.Unsubscribe(_audioController);
+                    _audioController.BindWeaponLookup(null);
+                }
+
+                _activeTurnManager = null;
+            }
+
+            if (_battleView != null)
+            {
+                _battleView.ClearBoard();
+            }
+
+            if (_inputAdapter != null)
+            {
+                _inputAdapter.ClearPendingCommands();
+                _inputAdapter.SetBoardInputEnabled(false);
+            }
+        }
+
+        private void EnsureAdapterComponents()
+        {
+            if (_battleController == null) _battleController = GetComponent<BattleController>() ?? gameObject.AddComponent<BattleController>();
+            if (_inputAdapter == null) _inputAdapter = GetComponent<UnityInputAdapter>() ?? gameObject.AddComponent<UnityInputAdapter>();
+            if (_battleView == null) _battleView = GetComponent<BattleView>() ?? gameObject.AddComponent<BattleView>();
+            if (_hudView == null) _hudView = GetComponent<HudView>() ?? gameObject.AddComponent<HudView>();
+            if (_audioController == null) _audioController = GetComponent<AudioController>() ?? gameObject.AddComponent<AudioController>();
+        }
+
+        private void BindHudEvents()
+        {
+            if (_hudView == null)
+            {
+                return;
+            }
+
+            _hudView.OnNewCampaignClicked += HandleNewCampaignClicked;
+            _hudView.OnContinueClicked += HandleContinueClicked;
+            _hudView.OnHighScoresClicked += OpenHighScores;
+            _hudView.OnExitGameClicked += HandleExitGameClicked;
+            _hudView.OnLevelSelected += OpenSquadPrep;
+            _hudView.OnStartBattleClicked += HandleStartBattleClicked;
+            _hudView.OnBackToMenuClicked += OpenMainMenu;
+            _hudView.OnResumeClicked += HandleResumeClicked;
+            _hudView.OnSaveClicked += HandleSaveClicked;
+            _hudView.OnLoadClicked += HandleContinueClicked;
+            _hudView.OnRestartClicked += RestartCurrentBattle;
+            _hudView.OnNextLevelClicked += ProceedToNextLevel;
+            _hudView.OnEndTurnClicked += HandleEndTurnClicked;
+            _hudView.OnWaitClicked += HandleWaitClicked;
+            _hudView.OnSkillSlotClicked += HandleSkillSlotClicked;
+            _hudView.OnSubmitHighScoreClicked += SubmitHighScore;
+            _hudView.OnResetHighScoresClicked += HandleResetHighScoresClicked;
+            _hudView.OnBgmVolumeChanged += HandleBgmVolumeChanged;
+            _hudView.OnSfxVolumeChanged += HandleSfxVolumeChanged;
+            _hudView.OnToggleBgmMuteClicked += HandleToggleBgmMuteClicked;
+            _hudView.OnToggleSfxMuteClicked += HandleToggleSfxMuteClicked;
+        }
+
+        private void UnbindHudEvents()
+        {
+            if (_hudView == null)
+            {
+                return;
+            }
+
+            _hudView.OnNewCampaignClicked -= HandleNewCampaignClicked;
+            _hudView.OnContinueClicked -= HandleContinueClicked;
+            _hudView.OnHighScoresClicked -= OpenHighScores;
+            _hudView.OnExitGameClicked -= HandleExitGameClicked;
+            _hudView.OnLevelSelected -= OpenSquadPrep;
+            _hudView.OnStartBattleClicked -= HandleStartBattleClicked;
+            _hudView.OnBackToMenuClicked -= OpenMainMenu;
+            _hudView.OnResumeClicked -= HandleResumeClicked;
+            _hudView.OnSaveClicked -= HandleSaveClicked;
+            _hudView.OnLoadClicked -= HandleContinueClicked;
+            _hudView.OnRestartClicked -= RestartCurrentBattle;
+            _hudView.OnNextLevelClicked -= ProceedToNextLevel;
+            _hudView.OnEndTurnClicked -= HandleEndTurnClicked;
+            _hudView.OnWaitClicked -= HandleWaitClicked;
+            _hudView.OnSkillSlotClicked -= HandleSkillSlotClicked;
+            _hudView.OnSubmitHighScoreClicked -= SubmitHighScore;
+            _hudView.OnResetHighScoresClicked -= HandleResetHighScoresClicked;
+            _hudView.OnBgmVolumeChanged -= HandleBgmVolumeChanged;
+            _hudView.OnSfxVolumeChanged -= HandleSfxVolumeChanged;
+            _hudView.OnToggleBgmMuteClicked -= HandleToggleBgmMuteClicked;
+            _hudView.OnToggleSfxMuteClicked -= HandleToggleSfxMuteClicked;
+        }
+
+        private void HandleNewCampaignClicked()
+        {
+            _audioController?.PlayUiClick();
+            LevelDefinition firstLevel = FindLevelByIndex(1);
+            if (firstLevel != null)
+            {
+                OpenSquadPrep(firstLevel.LevelId);
+            }
+        }
+
+        private void HandleContinueClicked()
+        {
+            _audioController?.PlayUiClick();
+            LoadSavedBattle();
+        }
+
+        private void HandleStartBattleClicked(IReadOnlyList<SquadSlotSelection> selections)
+        {
+            if (_activeLevel == null)
+            {
+                return;
+            }
+
+            try
+            {
+                _audioController?.PlayUiClick();
+                BuildBattleController(_activeLevel.LevelId, selections);
+            }
+            catch (InvalidMoveException ex)
+            {
+                Debug.LogWarning($"[GameBootstrap] Squad setup rejected: {ex.Message}");
+                _audioController?.PlayErrorCue();
+                _hudView?.ShowNotification(ex.Message, isError: true);
+            }
+            catch (InvalidLevelDataException ex)
+            {
+                Debug.LogError($"[GameBootstrap] Level start failed: {ex.Message}");
+                _audioController?.PlayErrorCue();
+                _hudView?.ShowNotification($"Dữ liệu màn chơi không hợp lệ: {ex.Message}", isError: true);
+            }
+        }
+
+        private void HandleResumeClicked()
+        {
+            _audioController?.PlayUiClick();
+            _battleController?.SetPaused(false);
+        }
+
+        private void HandleSaveClicked()
+        {
+            _battleController?.SaveCurrentBattle();
+        }
+
+        private void HandleEndTurnClicked()
+        {
+            _audioController?.PlayUiClick();
+            _battleController?.RequestEndTurn();
+        }
+
+        private void HandleWaitClicked()
+        {
+            _audioController?.PlayUiClick();
+            _battleController?.RequestWaitSelectedUnit();
+        }
+
+        private void HandleSkillSlotClicked(int slotIndex)
+        {
+            _battleController?.RequestSkillSlot(slotIndex);
+        }
+
+        private void HandleResetHighScoresClicked()
+        {
+            if (_saveStorage == null)
+            {
+                return;
+            }
+
+            try
+            {
+                _saveStorage.SaveHighScores(Array.Empty<HighScoreEntry>());
+                _hudView?.ShowHighScores(Array.Empty<HighScoreEntry>());
+                _hudView?.ShowNotification("Đã đặt lại Bảng Xếp hạng sạch.");
+            }
+            catch (SaveCorruptedException ex)
+            {
+                Debug.LogError($"[GameBootstrap] Failed to reset highscores: {ex.Message}");
+                _hudView?.ShowNotification($"Không thể đặt lại BXH: {ex.Message}", isError: true);
+            }
+        }
+
+        private void HandleBgmVolumeChanged(float volume) => _audioController?.SetBgmVolume(volume);
+        private void HandleSfxVolumeChanged(float volume) => _audioController?.SetSfxVolume(volume);
+        private void HandleToggleBgmMuteClicked() => _audioController?.ToggleBgmMute();
+        private void HandleToggleSfxMuteClicked() => _audioController?.ToggleSfxMute();
+
+        private void HandleExitGameClicked()
+        {
+            TeardownActiveBattle();
+            Application.Quit();
+        }
+
+        private LevelDefinition FindLevelByIndex(int levelIndex)
+        {
+            if (_campaignLevels == null)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < _campaignLevels.Count; i++)
+            {
+                if (_campaignLevels[i].LevelIndex == levelIndex)
+                {
+                    return _campaignLevels[i];
+                }
+            }
+
+            return null;
+        }
+
+        private static List<SquadSlotSelection> BuildDefaultSquadSelections(LevelDefinition level)
+        {
+            // Uses the 5 allowed player classes (Sword, Axe, Lance, Archer, Shield — zero Berserker, zero currency)
+            UnitClass[] defaultOrder =
+            {
+                UnitClass.Sword,
+                UnitClass.Axe,
+                UnitClass.Lance,
+                UnitClass.Archer,
+                UnitClass.Shield
+            };
+
+            var selections = new List<SquadSlotSelection>(level.PlayerSpawnTiles.Count);
+            for (int i = 0; i < level.PlayerSpawnTiles.Count; i++)
+            {
+                selections.Add(new SquadSlotSelection(defaultOrder[i % defaultOrder.Length], level.PlayerSpawnTiles[i]));
+            }
+
+            return selections;
+        }
+    }
+}

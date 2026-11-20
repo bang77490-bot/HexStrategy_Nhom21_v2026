@@ -3,7 +3,8 @@
     "rootNamespace": "HexStrategy.App",
     "references": [
         "HexStrategy.Core",
-        "HexStrategy.Data"
+        "HexStrategy.Data",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
