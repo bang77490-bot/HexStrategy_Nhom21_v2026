@@ -1,0 +1,16 @@
+{
+    "name": "HexStrategy.Data",
+    "rootNamespace": "HexStrategy.Data",
+    "references": [
+        "HexStrategy.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
