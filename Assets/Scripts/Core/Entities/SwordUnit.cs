@@ -1,0 +1,37 @@
+using System.Collections.Generic;
+using HexStrategy.Core.Interfaces;
+
+namespace HexStrategy.Core.Entities
+{
+    public sealed class SwordUnit : Unit
+    {
+        public SwordUnit(
+            string id,
+            Faction faction,
+            HexCoord position,
+            int maxHp,
+            int atk,
+            int def,
+            int movePoints,
+            int minRange,
+            int maxRange,
+            AIType? aiType,
+            IReadOnlyList<ISkill> skills)
+            : base(
+                id,
+                faction,
+                UnitClass.Sword,
+                WeaponType.Sword,
+                position,
+                maxHp,
+                atk,
+                def,
+                movePoints,
+                minRange,
+                maxRange,
+                aiType,
+                skills)
+        {
+        }
+    }
+}

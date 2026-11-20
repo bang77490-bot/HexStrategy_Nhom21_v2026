@@ -1,3 +1,5 @@
 ﻿<Solution>
+  <Project Path="HexStrategy.Core.csproj" />
+  <Project Path="HexStrategy.Data.csproj" />
   <Project Path="Unity.2D.Welcome.csproj" />
 </Solution>

@@ -1,0 +1,335 @@
+using System;
+using System.Collections.Generic;
+using HexStrategy.Core.Exceptions;
+using HexStrategy.Core.Interfaces;
+
+namespace HexStrategy.Core.Entities
+{
+    public abstract class Unit
+    {
+        private readonly string _id;
+        private readonly Faction _faction;
+        private readonly UnitClass _unitClass;
+        private readonly WeaponType _weaponType;
+        private HexCoord _position;
+        private readonly int _maxHp;
+        private int _currentHp;
+        private readonly int _atk;
+        private readonly int _def;
+        private readonly int _movePoints;
+        private int _remainingMovePoints;
+        private readonly int _minRange;
+        private readonly int _maxRange;
+        private bool _hasMoved;
+        private bool _hasActed;
+        private readonly AIType? _aiType;
+        private readonly List<ISkill> _skills;
+        private readonly List<StatusBuff> _activeBuffs;
+
+        protected Unit(
+            string id,
+            Faction faction,
+            UnitClass unitClass,
+            WeaponType weaponType,
+            HexCoord position,
+            int maxHp,
+            int atk,
+            int def,
+            int movePoints,
+            int minRange,
+            int maxRange,
+            AIType? aiType,
+            IReadOnlyList<ISkill> skills)
+        {
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                throw new InvalidLevelDataException("Unit id cannot be null or empty.");
+            }
+
+            if (maxHp <= 0)
+            {
+                throw new InvalidLevelDataException($"Unit '{id}' maxHp must be > 0, got {maxHp}.");
+            }
+
+            if (atk <= 0)
+            {
+                throw new InvalidLevelDataException($"Unit '{id}' atk must be > 0, got {atk}.");
+            }
+
+            if (def < 0)
+            {
+                throw new InvalidLevelDataException($"Unit '{id}' def cannot be negative, got {def}.");
+            }
+
+            if (movePoints < 0)
+            {
+                throw new InvalidLevelDataException($"Unit '{id}' movePoints cannot be negative, got {movePoints}.");
+            }
+
+            if (minRange < 1 || maxRange < minRange)
+            {
+                throw new InvalidLevelDataException(
+                    $"Unit '{id}' attack range invariant violated: min={minRange}, max={maxRange}.");
+            }
+
+            if (faction == Faction.Enemy && !aiType.HasValue)
+            {
+                throw new InvalidLevelDataException($"Enemy unit '{id}' must have an AIType assigned.");
+            }
+
+            if (skills == null)
+            {
+                throw new InvalidLevelDataException($"Unit '{id}' skills collection cannot be null.");
+            }
+
+            _skills = new List<ISkill>(skills.Count);
+            for (int i = 0; i < skills.Count; i++)
+            {
+                if (skills[i] == null)
+                {
+                    throw new InvalidLevelDataException($"Unit '{id}' contains a null skill reference.");
+                }
+
+                _skills.Add(skills[i]);
+            }
+
+            _id = id.Trim();
+            _faction = faction;
+            _unitClass = unitClass;
+            _weaponType = weaponType;
+            _position = position;
+            _maxHp = maxHp;
+            _currentHp = maxHp;
+            _atk = atk;
+            _def = def;
+            _movePoints = movePoints;
+            _remainingMovePoints = movePoints;
+            _minRange = minRange;
+            _maxRange = maxRange;
+            _hasMoved = false;
+            _hasActed = false;
+            _aiType = aiType;
+            _activeBuffs = new List<StatusBuff>();
+        }
+
+        public string Id => _id;
+        public Faction Faction => _faction;
+        public UnitClass UnitClass => _unitClass;
+        public WeaponType WeaponType => _weaponType;
+        public HexCoord Position => _position;
+        public int MaxHp => _maxHp;
+        public int CurrentHp => _currentHp;
+        public int Atk => _atk;
+        public int Def => _def;
+        public int MovePoints => _movePoints;
+        public int RemainingMovePoints => _remainingMovePoints;
+        public int MinRange => _minRange;
+        public int MaxRange => _maxRange;
+        public bool HasMoved => _hasMoved;
+        public bool HasActed => _hasActed;
+        public AIType? AIType => _aiType;
+        public bool IsAlive => _currentHp > 0;
+        public virtual bool CanMeleeCounter => true;
+        public virtual bool IsEnragedPhase => false;
+        public IReadOnlyList<ISkill> Skills => _skills;
+        public IReadOnlyList<StatusBuff> ActiveBuffs => _activeBuffs;
+
+        public virtual void TakeDamage(int amount)
+        {
+            if (amount < 0)
+            {
+                throw new InvalidMoveException($"Damage amount cannot be negative, got {amount}.");
+            }
+
+            _currentHp = Math.Max(0, _currentHp - amount);
+        }
+
+        public int Heal(int amount)
+        {
+            if (amount < 0)
+            {
+                throw new InvalidMoveException($"Heal amount cannot be negative, got {amount}.");
+            }
+
+            if (!IsAlive)
+            {
+                return 0;
+            }
+
+            int previousHp = _currentHp;
+            _currentHp = Math.Min(_maxHp, _currentHp + amount);
+            return _currentHp - previousHp;
+        }
+
+        public void MoveTo(HexCoord destination, int moveCost)
+        {
+            if (!IsAlive)
+            {
+                throw new InvalidMoveException($"Defeated unit '{_id}' cannot move.");
+            }
+
+            if (_hasMoved)
+            {
+                throw new InvalidMoveException($"Unit '{_id}' has already moved this turn.");
+            }
+
+            if (_hasActed)
+            {
+                throw new InvalidMoveException($"Unit '{_id}' has already acted this turn and cannot move.");
+            }
+
+            if (moveCost < 0 || moveCost > _remainingMovePoints)
+            {
+                throw new InvalidMoveException(
+                    $"Unit '{_id}' cannot spend {moveCost} move points (remaining: {_remainingMovePoints}).");
+            }
+
+            _position = destination;
+            _remainingMovePoints -= moveCost;
+            _hasMoved = true;
+        }
+
+        public void ForceDisplaceTo(HexCoord destination)
+        {
+            if (!IsAlive)
+            {
+                throw new InvalidMoveException($"Defeated unit '{_id}' cannot be displaced.");
+            }
+
+            _position = destination;
+        }
+
+        public virtual int GetEffectiveMaxRange(TerrainType terrain)
+        {
+            return _maxRange;
+        }
+
+        public void ApplyBuff(StatusBuff buff)
+        {
+            if (buff == null)
+            {
+                throw new InvalidMoveException("Cannot apply a null StatusBuff.");
+            }
+
+            if (buff.IsExpired)
+            {
+                return;
+            }
+
+            for (int i = _activeBuffs.Count - 1; i >= 0; i--)
+            {
+                if (_activeBuffs[i].BuffType == buff.BuffType)
+                {
+                    _activeBuffs.RemoveAt(i);
+                }
+            }
+
+            _activeBuffs.Add(buff);
+        }
+
+        public float GetTotalDamageReduction()
+        {
+            float total = 0f;
+            for (int i = 0; i < _activeBuffs.Count; i++)
+            {
+                if (!_activeBuffs[i].IsExpired)
+                {
+                    total += _activeBuffs[i].DamageReduction;
+                }
+            }
+
+            return total > 0.99f ? 0.99f : total;
+        }
+
+        public void TickTurnStart()
+        {
+            if (!IsAlive)
+            {
+                return;
+            }
+
+            _remainingMovePoints = _movePoints;
+            _hasMoved = false;
+            _hasActed = false;
+
+            for (int i = 0; i < _skills.Count; i++)
+            {
+                _skills[i].TickCooldown();
+            }
+
+            for (int i = _activeBuffs.Count - 1; i >= 0; i--)
+            {
+                _activeBuffs[i].TickRound();
+                if (_activeBuffs[i].IsExpired)
+                {
+                    _activeBuffs.RemoveAt(i);
+                }
+            }
+        }
+
+        public void MarkActed()
+        {
+            if (!IsAlive)
+            {
+                throw new InvalidMoveException($"Defeated unit '{_id}' cannot be marked as acted.");
+            }
+
+            _hasActed = true;
+        }
+
+        public ISkill GetSkillById(string skillId)
+        {
+            if (string.IsNullOrWhiteSpace(skillId))
+            {
+                return null;
+            }
+
+            for (int i = 0; i < _skills.Count; i++)
+            {
+                if (string.Equals(_skills[i].SkillId, skillId, StringComparison.Ordinal))
+                {
+                    return _skills[i];
+                }
+            }
+
+            return null;
+        }
+
+        public void RestoreState(
+            int currentHp,
+            int remainingMovePoints,
+            bool hasMoved,
+            bool hasActed,
+            IReadOnlyList<StatusBuff> activeBuffs)
+        {
+            if (currentHp < 0 || currentHp > _maxHp)
+            {
+                throw new SaveCorruptedException(
+                    $"Cannot restore unit '{_id}' with currentHp {currentHp} outside [0, {_maxHp}].");
+            }
+
+            if (remainingMovePoints < 0 || remainingMovePoints > _movePoints)
+            {
+                throw new SaveCorruptedException(
+                    $"Cannot restore unit '{_id}' with remainingMovePoints {remainingMovePoints} outside [0, {_movePoints}].");
+            }
+
+            _currentHp = currentHp;
+            _remainingMovePoints = remainingMovePoints;
+            _hasMoved = hasMoved;
+            _hasActed = hasActed;
+
+            _activeBuffs.Clear();
+            if (activeBuffs != null)
+            {
+                for (int i = 0; i < activeBuffs.Count; i++)
+                {
+                    if (activeBuffs[i] != null && !activeBuffs[i].IsExpired)
+                    {
+                        _activeBuffs.Add(activeBuffs[i]);
+                    }
+                }
+            }
+        }
+    }
+}
