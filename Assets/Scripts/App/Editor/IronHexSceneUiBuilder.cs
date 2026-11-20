@@ -68,6 +68,16 @@ namespace HexStrategy.App.Editor
             public Button TacticalSkill1Button;
             public Button TacticalSkill2Button;
             public Button EndTurnButton;
+
+            public Button[] LevelButtons;
+            public Text SquadQueueTitleText;
+            public Transform SquadQueueContainer;
+            public Text EnemyPreviewHeaderText;
+            public Transform EnemyPreviewContainer;
+            public Image Skill1Icon;
+            public Image Skill2Icon;
+            public Image TacticalSkill1Icon;
+            public Image TacticalSkill2Icon;
         }
 
         [MenuItem("Tools/IronHex/Build Complete UI & Wire Scene")]
@@ -233,11 +243,10 @@ namespace HexStrategy.App.Editor
             GameObject panel = CreateFullScreenPanel("MainMenuPanel", canvasRoot, ColBackdropFull, raycastTarget: true);
             refs.MainMenuPanel = panel;
 
-            GameObject card = CreateCenteredCard("MenuCard", panel.transform, new Vector2(640f, 670f), ColCard);
+            GameObject card = CreateCenteredCard("MenuCard", panel.transform, new Vector2(640f, 590f), ColCard);
             AddVerticalLayout(card, spacing: 18f, padding: new RectOffset(48, 48, 44, 44));
 
             CreateText("TitleText", card.transform, font, "IRONHEX: TACTICAL SIEGE", 42, FontStyle.Bold, ColGold, TextAnchor.MiddleCenter, preferredHeight: 68f);
-            CreateText("SubtitleText", card.transform, font, "Chiến thuật Lục giác Trung cổ — Chiến dịch 7 Màn chơi\nTam giác Vũ khí: Sword > Axe > Lance > Sword", 20, FontStyle.Normal, ColTextMuted, TextAnchor.MiddleCenter, preferredHeight: 64f);
 
             Button btnNew = CreateButton("BtnNewCampaign", card.transform, font, "Chiến dịch mới (Chọn màn 1..7)", ColBtnPrimary, 24, preferredHeight: 66f);
             BindVoid(btnNew, hud.TriggerNewCampaign);
@@ -259,21 +268,21 @@ namespace HexStrategy.App.Editor
         }
 
         // =====================================================================
-        // 2. SQUAD PREP PANEL (7 Levels + 5 Allowed Classes, Zero Currency/Berserker)
+        // 2. SQUAD PREP PANEL (7 Levels + Red Border + Enemy Preview + Roster Queue + 5 Classes)
         // =====================================================================
         private static void BuildSquadPrepPanel(Transform canvasRoot, Font font, HudView hud, WiredUiRefs refs)
         {
             GameObject panel = CreateFullScreenPanel("SquadPrepPanel", canvasRoot, ColBackdropFull, raycastTarget: true);
             refs.SquadPrepPanel = panel;
 
-            GameObject card = CreateCenteredCard("SquadPrepCard", panel.transform, new Vector2(1420f, 900f), ColCard);
-            AddVerticalLayout(card, spacing: 18f, padding: new RectOffset(36, 36, 30, 30));
+            GameObject card = CreateCenteredCard("SquadPrepCard", panel.transform, new Vector2(1580f, 1000f), ColCard);
+            AddVerticalLayout(card, spacing: 10f, padding: new RectOffset(32, 32, 20, 22));
 
-            CreateText("HeaderText", card.transform, font, "CHUẨN BỊ ĐỘI HÌNH TRƯỚC TRẬN", 36, FontStyle.Bold, ColGold, TextAnchor.MiddleCenter, preferredHeight: 54f);
-            CreateText("RuleNoteText", card.transform, font, "Chọn màn chơi (1–7) và lắp quân theo giới hạn slot của màn (không tiền tệ, không Berserker).", 20, FontStyle.Normal, ColTextMuted, TextAnchor.MiddleCenter, preferredHeight: 32f);
+            CreateText("HeaderText", card.transform, font, "CHUẨN BỊ ĐỘI HÌNH TRƯỚC TRẬN", 34, FontStyle.Bold, ColGold, TextAnchor.MiddleCenter, preferredHeight: 40f);
+            CreateText("RuleNoteText", card.transform, font, "Chọn màn chơi (1–7), xem trước đội hình đối thủ và sắp xếp binh chủng vào các slot đội hình.", 18, FontStyle.Normal, ColTextMuted, TextAnchor.MiddleCenter, preferredHeight: 24f);
 
-            // Row 1: 7 Level Selection Buttons
-            GameObject levelRow = CreateContainer("LevelButtonsRow", card.transform, preferredHeight: 64f);
+            // Row 1: 7 Level Selection Buttons (each with a red selection border frame)
+            GameObject levelRow = CreateContainer("LevelButtonsRow", card.transform, preferredHeight: 60f);
             AddHorizontalLayout(levelRow, spacing: 10f);
             string[] levelTitles =
             {
@@ -285,32 +294,103 @@ namespace HexStrategy.App.Editor
                 "Màn 6\nPháo Đài (Def)",
                 "Màn 7\nBoss Siege"
             };
+            refs.LevelButtons = new Button[7];
             for (int i = 0; i < 7; i++)
             {
                 string levelId = $"level_{i + 1:D2}";
-                Button lvlBtn = CreateButton($"BtnLevel{i + 1:D2}", levelRow.transform, font, levelTitles[i], ColBtnSteel, 18, preferredHeight: 62f);
+                Button lvlBtn = CreateButton($"BtnLevel{i + 1:D2}", levelRow.transform, font, levelTitles[i], ColBtnSteel, 17, preferredHeight: 58f);
                 BindString(lvlBtn, hud.TriggerSelectLevel, levelId);
+
+                var borderGo = new GameObject("SelectedBorder", typeof(RectTransform), typeof(Image));
+                borderGo.transform.SetParent(lvlBtn.transform, worldPositionStays: false);
+                StretchFull(borderGo.GetComponent<RectTransform>());
+                Image borderImg = borderGo.GetComponent<Image>();
+                borderImg.color = new Color(0.96f, 0.16f, 0.18f, 1.0f);
+                borderImg.raycastTarget = false;
+                borderImg.enabled = false;
+
+                refs.LevelButtons[i] = lvlBtn;
             }
 
-            // Row 2: Squad Prep Summary Box
-            GameObject summaryBox = CreatePanelBox("SummaryBox", card.transform, new Color(0.08f, 0.11f, 0.18f, 0.95f), preferredHeight: 170f);
+            // Row 2: Level Summary (Left) + Enemy Formation Preview (Right)
+            GameObject infoAndEnemyRow = CreateContainer("InfoAndEnemyRow", card.transform, preferredHeight: 140f);
+            HorizontalLayoutGroup infoRowLayout = infoAndEnemyRow.AddComponent<HorizontalLayoutGroup>();
+            infoRowLayout.spacing = 14f;
+            infoRowLayout.childAlignment = TextAnchor.MiddleCenter;
+            infoRowLayout.childControlWidth = true;
+            infoRowLayout.childControlHeight = true;
+            infoRowLayout.childForceExpandWidth = false;
+            infoRowLayout.childForceExpandHeight = true;
+
+            GameObject summaryBox = CreatePanelBox("SummaryBox", infoAndEnemyRow.transform, new Color(0.08f, 0.11f, 0.18f, 0.95f), preferredHeight: 138f);
+            summaryBox.GetComponent<LayoutElement>().flexibleWidth = 1.15f;
             Text summaryText = CreateStretchedText(
                 "SquadPrepSummaryText",
                 summaryBox.transform,
                 font,
                 "Đang tải thông tin màn chơi...",
-                22,
+                19,
                 FontStyle.Normal,
                 ColTextPrimary,
                 TextAnchor.MiddleLeft,
-                paddingX: 24f,
-                paddingY: 16f);
+                paddingX: 20f,
+                paddingY: 10f);
             refs.SquadPrepSummaryText = summaryText;
 
-            // Row 3: 5 Class Cards (Sword, Axe, Lance, Archer, Shield)
-            CreateText("ClassSectionTitle", card.transform, font, "CHỌN / XÓA BINH CHỦNG VÀO SLOT", 22, FontStyle.Bold, ColGold, TextAnchor.MiddleLeft, preferredHeight: 34f);
+            GameObject enemyBox = CreatePanelBox("EnemyPreviewBox", infoAndEnemyRow.transform, new Color(0.14f, 0.08f, 0.12f, 0.96f), preferredHeight: 138f);
+            enemyBox.GetComponent<LayoutElement>().flexibleWidth = 1.0f;
+            AddVerticalLayout(enemyBox, spacing: 6f, padding: new RectOffset(16, 16, 10, 10));
+            refs.EnemyPreviewHeaderText = CreateText(
+                "EnemyPreviewHeader",
+                enemyBox.transform,
+                font,
+                "ĐỘI HÌNH ĐỐI THỦ",
+                17,
+                FontStyle.Bold,
+                new Color(1.0f, 0.68f, 0.42f, 1f),
+                TextAnchor.MiddleLeft,
+                preferredHeight: 22f);
 
-            GameObject classRow = CreateContainer("ClassPickerRow", card.transform, preferredHeight: 280f);
+            GameObject enemyListGo = CreateContainer("EnemyPreviewList", enemyBox.transform, preferredHeight: 90f);
+            enemyListGo.GetComponent<LayoutElement>().flexibleHeight = 1f;
+            HorizontalLayoutGroup enemyListLayout = enemyListGo.AddComponent<HorizontalLayoutGroup>();
+            enemyListLayout.spacing = 8f;
+            enemyListLayout.childAlignment = TextAnchor.MiddleLeft;
+            enemyListLayout.childControlWidth = true;
+            enemyListLayout.childControlHeight = true;
+            enemyListLayout.childForceExpandWidth = false;
+            enemyListLayout.childForceExpandHeight = true;
+            refs.EnemyPreviewContainer = enemyListGo.transform;
+
+            // Row 3: Visual Squad Roster Queue Bar (displays logos of selected units)
+            GameObject queueBox = CreatePanelBox("SquadQueueBox", card.transform, new Color(0.08f, 0.13f, 0.21f, 0.96f), preferredHeight: 100f);
+            AddVerticalLayout(queueBox, spacing: 6f, padding: new RectOffset(16, 16, 8, 8));
+            refs.SquadQueueTitleText = CreateText(
+                "SquadQueueTitle",
+                queueBox.transform,
+                font,
+                "HÀNG CHỜ ĐỘI HÌNH ĐÃ CHỌN:",
+                17,
+                FontStyle.Bold,
+                ColGold,
+                TextAnchor.MiddleLeft,
+                preferredHeight: 20f);
+
+            GameObject queueSlotsGo = CreateContainer("SquadQueueSlots", queueBox.transform, preferredHeight: 60f);
+            queueSlotsGo.GetComponent<LayoutElement>().flexibleHeight = 1f;
+            HorizontalLayoutGroup queueLayout = queueSlotsGo.AddComponent<HorizontalLayoutGroup>();
+            queueLayout.spacing = 10f;
+            queueLayout.childAlignment = TextAnchor.MiddleLeft;
+            queueLayout.childControlWidth = true;
+            queueLayout.childControlHeight = true;
+            queueLayout.childForceExpandWidth = false;
+            queueLayout.childForceExpandHeight = true;
+            refs.SquadQueueContainer = queueSlotsGo.transform;
+
+            // Row 4: 5 Class Cards (Sword, Axe, Lance, Archer, Shield)
+            CreateText("ClassSectionTitle", card.transform, font, "CHỌN / XÓA BINH CHỦNG VÀO HÀNG CHỜ ĐỘI HÌNH", 19, FontStyle.Bold, ColGold, TextAnchor.MiddleLeft, preferredHeight: 24f);
+
+            GameObject classRow = CreateContainer("ClassPickerRow", card.transform, preferredHeight: 344f);
             AddHorizontalLayout(classRow, spacing: 14f);
 
             (string id, string title, string role)[] classes =
@@ -319,39 +399,71 @@ namespace HexStrategy.App.Editor
                 ("Axe", "RÌU CHIẾN\n(Axe)", "Khắc Thương (+25%)\nS1: Hồi máu | S2: Chém quay 6 ô"),
                 ("Lance", "THƯƠNG BINH\n(Lance)", "Khắc Kiếm (+25%)\nS1: Hồi máu | S2: Đâm xuyên 2 ô"),
                 ("Archer", "CUNG THỦ\n(Archer)", "Tầm 2–3 ô (miễn phản)\nS1: Hồi máu | S2: Bắn & nhảy lùi 2 ô"),
-                ("Shield", "HIỆP SĨ KHIÊN\n(Shield)", "Giữ tuyến DEF cao\nS1: Hồi máu | S2: Miễn 0 ST 1 ô (1 lượt)")
+                ("Shield", "HIỆP SĨ KHIÊN\n(Shield)", "Giữ tuyến DEF cao\nS1: Hồi máu | S2: Khiên đỡ 1 đòn (6 ô kề)")
             };
 
             for (int i = 0; i < classes.Length; i++)
             {
                 (string classId, string title, string role) info = classes[i];
-                GameObject col = CreatePanelBox($"ClassCard_{info.classId}", classRow.transform, new Color(0.15f, 0.20f, 0.30f, 0.96f), preferredHeight: 264f);
-                AddVerticalLayout(col, spacing: 10f, padding: new RectOffset(14, 14, 16, 16));
+                GameObject col = CreatePanelBox($"ClassCard_{info.classId}", classRow.transform, new Color(0.15f, 0.20f, 0.30f, 0.96f), preferredHeight: 340f);
+                AddVerticalLayout(col, spacing: 8f, padding: new RectOffset(14, 14, 12, 12));
 
-                CreateText("ClassTitle", col.transform, font, info.title, 22, FontStyle.Bold, ColGold, TextAnchor.MiddleCenter, preferredHeight: 58f);
-                CreateText("ClassRole", col.transform, font, info.role, 17, FontStyle.Normal, ColTextMuted, TextAnchor.MiddleCenter, preferredHeight: 54f);
+                // Unit Emblem Icon Holder (populated cleanly by HudView at runtime)
+                GameObject iconHolder = CreateContainer("ClassIconContainer", col.transform, preferredHeight: 52f);
+                var iconBackdropGo = new GameObject("IconBackdrop", typeof(RectTransform), typeof(Image));
+                iconBackdropGo.transform.SetParent(iconHolder.transform, worldPositionStays: false);
+                RectTransform bdrt = iconBackdropGo.GetComponent<RectTransform>();
+                bdrt.anchorMin = new Vector2(0.5f, 0.5f);
+                bdrt.anchorMax = new Vector2(0.5f, 0.5f);
+                bdrt.sizeDelta = new Vector2(48f, 48f);
+                Image bdImg = iconBackdropGo.GetComponent<Image>();
+                bdImg.color = new Color(0.18f, 0.44f, 0.84f, 0.92f);
 
-                Button btnAdd = CreateButton($"BtnAdd_{info.classId}", col.transform, font, $"+ Thêm {info.classId}", ColBtnPrimary, 19, preferredHeight: 48f);
+                var iconImgGo = new GameObject("ClassIcon", typeof(RectTransform), typeof(Image));
+                iconImgGo.transform.SetParent(iconBackdropGo.transform, worldPositionStays: false);
+                RectTransform icrt = iconImgGo.GetComponent<RectTransform>();
+                icrt.anchorMin = new Vector2(0.12f, 0.12f);
+                icrt.anchorMax = new Vector2(0.88f, 0.88f);
+                icrt.offsetMin = Vector2.zero;
+                icrt.offsetMax = Vector2.zero;
+                Image icImg = iconImgGo.GetComponent<Image>();
+                icImg.preserveAspect = true;
+
+                CreateText("ClassTitle", col.transform, font, info.title, 20, FontStyle.Bold, ColGold, TextAnchor.MiddleCenter, preferredHeight: 46f);
+                CreateText("ClassRole", col.transform, font, info.role, 15, FontStyle.Normal, ColTextMuted, TextAnchor.MiddleCenter, preferredHeight: 66f);
+
+                // Push Add/Remove buttons cleanly to the bottom of each card without overflowing
+                GameObject cardSpacer = CreateContainer("CardButtonSpacer", col.transform, preferredHeight: 4f);
+                cardSpacer.GetComponent<LayoutElement>().minHeight = 4f;
+                cardSpacer.GetComponent<LayoutElement>().flexibleHeight = 1f;
+
+                Button btnAdd = CreateButton($"BtnAdd_{info.classId}", col.transform, font, $"+ Thêm {info.classId}", ColBtnPrimary, 18, preferredHeight: 42f);
                 BindString(btnAdd, hud.TriggerAddSquadUnit, info.classId);
 
-                Button btnRemove = CreateButton($"BtnRemove_{info.classId}", col.transform, font, $"- Bỏ {info.classId}", ColBtnDanger, 18, preferredHeight: 44f);
+                Button btnRemove = CreateButton($"BtnRemove_{info.classId}", col.transform, font, $"- Bỏ {info.classId}", ColBtnDanger, 17, preferredHeight: 40f);
                 BindString(btnRemove, hud.TriggerRemoveSquadUnit, info.classId);
             }
 
-            // Row 4: Footer Actions
-            GameObject footerRow = CreateContainer("SquadFooterRow", card.transform, preferredHeight: 72f);
+            // Flexible separator guarantees Footer Actions stay cleanly anchored at the bottom with zero overlap
+            GameObject footerSpacer = CreateContainer("FooterSpacer", card.transform, preferredHeight: 20f);
+            LayoutElement footerSpacerLe = footerSpacer.GetComponent<LayoutElement>();
+            footerSpacerLe.minHeight = 16f;
+            footerSpacerLe.flexibleHeight = 1f;
+
+            // Row 5: Footer Actions
+            GameObject footerRow = CreateContainer("SquadFooterRow", card.transform, preferredHeight: 62f);
             AddHorizontalLayout(footerRow, spacing: 14f);
 
-            Button btnBack = CreateButton("BtnBackToMenu", footerRow.transform, font, "Về Menu Chính", ColBtnNeutral, 21, preferredHeight: 64f);
+            Button btnBack = CreateButton("BtnBackToMenu", footerRow.transform, font, "Về Menu Chính", ColBtnNeutral, 20, preferredHeight: 58f);
             BindVoid(btnBack, hud.TriggerBackToMenu);
 
-            Button btnRemoveLast = CreateButton("BtnRemoveLastSlot", footerRow.transform, font, "Xóa slot cuối", ColBtnAmber, 21, preferredHeight: 64f);
+            Button btnRemoveLast = CreateButton("BtnRemoveLastSlot", footerRow.transform, font, "Xóa slot cuối", ColBtnAmber, 20, preferredHeight: 58f);
             BindVoid(btnRemoveLast, hud.TriggerRemoveLastSquadUnit);
 
-            Button btnClear = CreateButton("BtnClearSquad", footerRow.transform, font, "Xóa tất cả slot", ColBtnDanger, 21, preferredHeight: 64f);
+            Button btnClear = CreateButton("BtnClearSquad", footerRow.transform, font, "Xóa tất cả slot", ColBtnDanger, 20, preferredHeight: 58f);
             BindVoid(btnClear, hud.TriggerClearSquad);
 
-            Button btnStart = CreateButton("BtnStartBattle", footerRow.transform, font, "BẮT ĐẦU TRẬN ĐẤU", ColBtnPrimary, 24, preferredHeight: 64f);
+            Button btnStart = CreateButton("BtnStartBattle", footerRow.transform, font, "BẮT ĐẦU TRẬN ĐẤU", ColBtnPrimary, 23, preferredHeight: 58f);
             BindVoid(btnStart, hud.TriggerStartBattleCurrentSquad);
 
             panel.SetActive(false);
@@ -445,29 +557,33 @@ namespace HexStrategy.App.Editor
                 paddingX: 18f,
                 paddingY: 8f);
 
-            Button btnCycle = CreateFixedWidthButton("BtnCycleUnit", bottomBar.transform, font, "Đổi quân\n[Tab]", ColBtnNeutral, 18, width: 132f);
+            Button btnCycle = CreateFixedWidthButton("BtnCycleUnit", bottomBar.transform, font, "Đổi quân\n[Tab]", ColBtnNeutral, 17, width: 118f);
             BindVoid(btnCycle, hud.TriggerCycleNextUnit);
 
-            Button btnSkill1 = CreateFixedWidthButton("BtnSkill1", bottomBar.transform, font, "Kỹ năng 1 [1]\n(Trống)", ColBtnAmber, 17, width: 158f);
+            Button btnSkill1 = CreateFixedWidthSkillButton("BtnSkill1", bottomBar.transform, font, "Kỹ năng 1 [1]\n(Trống)", ColBtnAmber, 15, width: 178f, out Image skill1Icon);
             BindInt(btnSkill1, hud.TriggerSkillSlot, 0);
             refs.Skill1Button = btnSkill1;
+            refs.Skill1Icon = skill1Icon;
 
-            Button btnSkill2 = CreateFixedWidthButton("BtnSkill2", bottomBar.transform, font, "Kỹ năng 2 [2]\n(Trống)", ColBtnAmber, 17, width: 158f);
+            Button btnSkill2 = CreateFixedWidthSkillButton("BtnSkill2", bottomBar.transform, font, "Kỹ năng 2 [2]\n(Trống)", ColBtnAmber, 15, width: 178f, out Image skill2Icon);
             BindInt(btnSkill2, hud.TriggerSkillSlot, 1);
             refs.Skill2Button = btnSkill2;
+            refs.Skill2Icon = skill2Icon;
 
-            Button btnTactical1 = CreateFixedWidthButton("BtnTacticalSkill1", bottomBar.transform, font, "[3] Pháo Bắn Đá\n(Sẵn sàng)", ColBtnSteel, 16, width: 162f);
+            Button btnTactical1 = CreateFixedWidthSkillButton("BtnTacticalSkill1", bottomBar.transform, font, "[3] Pháo Bắn Đá\n(Sẵn sàng)", ColBtnSteel, 15, width: 184f, out Image tac1Icon);
             BindInt(btnTactical1, hud.TriggerTacticalSkillSlot, 0);
             refs.TacticalSkill1Button = btnTactical1;
+            refs.TacticalSkill1Icon = tac1Icon;
 
-            Button btnTactical2 = CreateFixedWidthButton("BtnTacticalSkill2", bottomBar.transform, font, "[4] Mưa Tên Lửa\n(Sẵn sàng)", ColBtnDanger, 16, width: 162f);
+            Button btnTactical2 = CreateFixedWidthSkillButton("BtnTacticalSkill2", bottomBar.transform, font, "[4] Mưa Tên Lửa\n(Sẵn sàng)", ColBtnDanger, 15, width: 184f, out Image tac2Icon);
             BindInt(btnTactical2, hud.TriggerTacticalSkillSlot, 1);
             refs.TacticalSkill2Button = btnTactical2;
+            refs.TacticalSkill2Icon = tac2Icon;
 
-            Button btnWait = CreateFixedWidthButton("BtnWait", bottomBar.transform, font, "Chờ lượt\n[Space]", ColBtnSteel, 17, width: 120f);
+            Button btnWait = CreateFixedWidthButton("BtnWait", bottomBar.transform, font, "Chờ lượt\n[Space]", ColBtnSteel, 16, width: 112f);
             BindVoid(btnWait, hud.TriggerWait);
 
-            Button btnEndTurn = CreateFixedWidthButton("BtnEndTurn", bottomBar.transform, font, "KẾT THÚC LƯỢT\n[Enter]", ColBtnPrimary, 18, width: 186f);
+            Button btnEndTurn = CreateFixedWidthButton("BtnEndTurn", bottomBar.transform, font, "KẾT THÚC LƯỢT\n[Enter]", ColBtnPrimary, 17, width: 176f);
             BindVoid(btnEndTurn, hud.TriggerEndTurn);
             refs.EndTurnButton = btnEndTurn;
 
@@ -636,52 +752,98 @@ namespace HexStrategy.App.Editor
         }
 
         // =====================================================================
-        // 8. HELP REFERENCE PANEL (Topmost Modal)
+        // 8. HELP REFERENCE PANEL (Topmost Multi-Card Modal)
         // =====================================================================
         private static void BuildHelpReferencePanel(Transform canvasRoot, Font font, HudView hud, WiredUiRefs refs)
         {
             GameObject panel = CreateFullScreenPanel("HelpReferencePanel", canvasRoot, ColBackdropDim, raycastTarget: true);
             refs.HelpReferencePanel = panel;
 
-            GameObject card = CreateCenteredCard("HelpCard", panel.transform, new Vector2(1040f, 760f), ColCard);
-            AddVerticalLayout(card, spacing: 16f, padding: new RectOffset(40, 40, 32, 32));
+            GameObject card = CreateCenteredCard("HelpCard", panel.transform, new Vector2(1560f, 980f), ColCard);
+            AddVerticalLayout(card, spacing: 12f, padding: new RectOffset(32, 32, 22, 22));
 
-            CreateText("HelpTitle", card.transform, font, "HƯỚNG DẪN CHIẾN THUẬT & PHÍM TẮT", 32, FontStyle.Bold, ColGold, TextAnchor.MiddleCenter, preferredHeight: 50f);
+            CreateText("HelpTitle", card.transform, font, "HƯỚNG DẪN CHIẾN THUẬT & PHÍM TẮT", 32, FontStyle.Bold, ColGold, TextAnchor.MiddleCenter, preferredHeight: 40f);
 
-            string helpContent =
-                "1. TAM GIÁC VŨ KHÍ & XẾP ĐỘI HÌNH ĐẦU TRẬN (2 HÀNG ĐẦU):\n" +
-                "   • Kiếm (Sword) > Rìu (Axe) > Thương (Lance) > Kiếm (+25% khắc / -20% bị khắc).\n" +
-                "   • Đầu trận: Tự do xếp quân phe ta trong 2 hàng đầu (vùng sáng xanh ngọc) rồi nhấn BẮT ĐẦU TRẬN [Enter].\n\n" +
-                "2. KỸ NĂNG ĐƠN VỊ (S1 CHUNG + S2 RIÊNG — KHÔNG BERSERKER, KHÔNG TIỀN TỆ):\n" +
-                "   • Skill 1 [1] (Mọi lớp): Hồi máu (Heal), CHỈ DÙNG TỐI ĐA 1 LẦN MỖI TRẬN.\n" +
-                "   • Skill 2 [2]: Kiếm (+35% ATK đánh ngay trong lượt, không mất lượt hành động) | Rìu (Chém quay 6 ô)\n" +
-                "     Thương (Đâm xuyên 2 ô, bị Obstacle chặn) | Khiên (Miễn 100% sát thương 1 ô xung quanh trong 1 lượt)\n" +
-                "     Cung (Bắn mục tiêu & nhảy lùi tối đa 2 ô ngược hướng, dừng trước Obstacle/biên/quân khác).\n\n" +
-                "3. 2 KỸ NĂNG CHIẾN THUẬT CỦA NGƯỜI CHƠI (KHÔNG THAY ĐỔI ĐỊA HÌNH):\n" +
-                "   • [3] Pháo Bắn Đá (CD 5, tầm 6): Oanh tạc sát thương diện rộng 1 vòng mạnh lên cụm địch.\n" +
-                "   • [4] Mưa Tên Lửa (CD 4, tầm 7): Mưa tên tầm xa gây sát thương diện rộng 1 vòng lên quân địch.\n\n" +
-                "4. ĐIỀU KHIỂN & PHÍM TẮT WINDOWS:\n" +
-                "   • Chuột trái: Chọn quân / Di chuyển / Tấn công / Dùng kỹ năng | Chuột phải: Hủy chọn.\n" +
-                "   • Tab: Đổi quân | 1/2: Kỹ năng đơn vị | 3/4: Kỹ năng chiến thuật | Space/E: Chờ | Enter: Bắt đầu / Hết lượt.\n" +
-                "   • WASD/Mũi tên: Camera | Cuộn chuột: Zoom | F5/F9: Lưu/Nạp | Esc: Tạm dừng.";
+            GameObject divider = CreatePanelBox("HelpAccentRule", card.transform, new Color(0.96f, 0.78f, 0.34f, 0.45f), preferredHeight: 3f);
+            divider.GetComponent<Image>().raycastTarget = false;
 
-            GameObject bodyBox = CreatePanelBox("HelpBodyBox", card.transform, new Color(0.08f, 0.11f, 0.18f, 0.95f), preferredHeight: 530f);
-            CreateStretchedText(
-                "HelpBodyText",
-                bodyBox.transform,
-                font,
-                helpContent,
-                20,
-                FontStyle.Normal,
-                ColTextPrimary,
-                TextAnchor.UpperLeft,
-                paddingX: 26f,
-                paddingY: 20f);
+            // 2x2 Visual Card Grid for crisp, scannable tactical reference
+            GameObject gridContainer = CreateContainer("HelpGridContainer", card.transform, preferredHeight: 790f);
+            gridContainer.GetComponent<LayoutElement>().flexibleHeight = 1f;
+            AddVerticalLayout(gridContainer, spacing: 14f, padding: new RectOffset(0, 0, 0, 0));
 
-            Button btnClose = CreateButton("BtnCloseHelp", card.transform, font, "Đóng hướng dẫn [H]", ColBtnPrimary, 22, preferredHeight: 58f);
+            GameObject topRow = CreateContainer("HelpRowTop", gridContainer.transform, preferredHeight: 416f);
+            topRow.GetComponent<LayoutElement>().flexibleHeight = 1f;
+            AddHorizontalLayout(topRow, spacing: 16f);
+
+            GameObject bottomRow = CreateContainer("HelpRowBottom", gridContainer.transform, preferredHeight: 358f);
+            bottomRow.GetComponent<LayoutElement>().flexibleHeight = 1f;
+            AddHorizontalLayout(bottomRow, spacing: 16f);
+
+            HudView.HelpSectionSpec[] specs = HudView.GetHelpSectionSpecs();
+            for (int i = 0; i < specs.Length; i++)
+            {
+                Transform rowParent = i < 2 ? topRow.transform : bottomRow.transform;
+                BuildHelpSectionCard(rowParent, font, specs[i]);
+            }
+
+            GameObject footerRow = CreateContainer("HelpFooterRow", card.transform, preferredHeight: 56f);
+            HorizontalLayoutGroup footerLayout = footerRow.AddComponent<HorizontalLayoutGroup>();
+            footerLayout.childAlignment = TextAnchor.MiddleCenter;
+            footerLayout.childControlWidth = true;
+            footerLayout.childControlHeight = true;
+            footerLayout.childForceExpandWidth = false;
+            footerLayout.childForceExpandHeight = true;
+
+            Button btnClose = CreateFixedWidthButton("BtnCloseHelp", footerRow.transform, font, "Đóng hướng dẫn [H]", ColBtnPrimary, 21, width: 360f);
             BindVoid(btnClose, hud.ToggleHelpReference);
 
             panel.SetActive(false);
+        }
+
+        private static void BuildHelpSectionCard(Transform rowParent, Font font, HudView.HelpSectionSpec spec)
+        {
+            GameObject sectionCard = CreatePanelBox(spec.CardName, rowParent, new Color(0.08f, 0.11f, 0.18f, 0.96f), preferredHeight: 340f);
+            sectionCard.GetComponent<LayoutElement>().minHeight = 300f;
+            AddVerticalLayout(sectionCard, spacing: 0f, padding: new RectOffset(0, 0, 0, 0));
+
+            GameObject topAccent = CreatePanelBox("TopAccentBar", sectionCard.transform, spec.AccentColor, preferredHeight: 4f);
+            topAccent.GetComponent<Image>().raycastTarget = false;
+
+            GameObject headerBox = CreatePanelBox("CardHeader", sectionCard.transform, spec.HeaderBgColor, preferredHeight: 38f);
+            headerBox.GetComponent<Image>().raycastTarget = false;
+            Text headerTxt = CreateStretchedText(
+                "CardTitle",
+                headerBox.transform,
+                font,
+                spec.Title,
+                18,
+                FontStyle.Bold,
+                spec.AccentColor,
+                TextAnchor.MiddleLeft,
+                paddingX: 16f,
+                paddingY: 4f);
+            headerTxt.raycastTarget = false;
+
+            GameObject bodyBox = CreateContainer("CardBody", sectionCard.transform, preferredHeight: 280f);
+            LayoutElement bodyLe = bodyBox.GetComponent<LayoutElement>();
+            bodyLe.minHeight = 220f;
+            bodyLe.flexibleHeight = 1f;
+
+            Text bodyTxt = CreateStretchedText(
+                "CardBodyText",
+                bodyBox.transform,
+                font,
+                spec.BodyRichText,
+                15,
+                FontStyle.Normal,
+                ColTextPrimary,
+                TextAnchor.UpperLeft,
+                paddingX: 18f,
+                paddingY: 12f);
+            bodyTxt.lineSpacing = 1.16f;
+            bodyTxt.supportRichText = true;
+            bodyTxt.raycastTarget = false;
         }
 
         // =====================================================================
@@ -697,7 +859,7 @@ namespace HexStrategy.App.Editor
             rt.anchorMax = new Vector2(0.5f, 1f);
             rt.pivot = new Vector2(0.5f, 1f);
             rt.anchoredPosition = new Vector2(0f, -104f);
-            rt.sizeDelta = new Vector2(820f, 64f);
+            rt.sizeDelta = new Vector2(960f, 68f);
 
             Image bg = panel.GetComponent<Image>();
             bg.color = new Color(0.07f, 0.10f, 0.16f, 0.94f);
@@ -754,6 +916,16 @@ namespace HexStrategy.App.Editor
             SetObjectProperty(so, "_tacticalSkill2Button", refs.TacticalSkill2Button);
             SetObjectProperty(so, "_endTurnButton", refs.EndTurnButton);
 
+            SetObjectArrayProperty(so, "_levelButtons", refs.LevelButtons);
+            SetObjectProperty(so, "_squadQueueTitleText", refs.SquadQueueTitleText);
+            SetObjectProperty(so, "_squadQueueContainer", refs.SquadQueueContainer);
+            SetObjectProperty(so, "_enemyPreviewHeaderText", refs.EnemyPreviewHeaderText);
+            SetObjectProperty(so, "_enemyPreviewContainer", refs.EnemyPreviewContainer);
+            SetObjectProperty(so, "_skill1Icon", refs.Skill1Icon);
+            SetObjectProperty(so, "_skill2Icon", refs.Skill2Icon);
+            SetObjectProperty(so, "_tacticalSkill1Icon", refs.TacticalSkill1Icon);
+            SetObjectProperty(so, "_tacticalSkill2Icon", refs.TacticalSkill2Icon);
+
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(hudView);
         }
@@ -796,6 +968,23 @@ namespace HexStrategy.App.Editor
             else
             {
                 Debug.LogWarning($"[IronHexSceneUiBuilder] Serialized property '{fieldName}' not found on {so.targetObject.GetType().Name}.");
+            }
+        }
+
+        private static void SetObjectArrayProperty<T>(SerializedObject so, string fieldName, T[] values) where T : Object
+        {
+            SerializedProperty prop = so.FindProperty(fieldName);
+            if (prop == null)
+            {
+                Debug.LogWarning($"[IronHexSceneUiBuilder] Serialized array property '{fieldName}' not found on {so.targetObject.GetType().Name}.");
+                return;
+            }
+
+            int len = values != null ? values.Length : 0;
+            prop.arraySize = len;
+            for (int i = 0; i < len; i++)
+            {
+                prop.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
             }
         }
 
@@ -993,6 +1182,70 @@ namespace HexStrategy.App.Editor
             le.minWidth = width;
 
             return go.GetComponent<Button>();
+        }
+
+        private static Button CreateFixedWidthSkillButton(
+            string name,
+            Transform parent,
+            Font font,
+            string label,
+            Color bgColor,
+            int fontSize,
+            float width,
+            out Image skillIcon)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+            go.transform.SetParent(parent, worldPositionStays: false);
+
+            Image img = go.GetComponent<Image>();
+            img.color = bgColor;
+
+            Button btn = go.GetComponent<Button>();
+            btn.targetGraphic = img;
+            ColorBlock cb = btn.colors;
+            cb.normalColor = new Color(0.92f, 0.92f, 0.92f, 1f);
+            cb.highlightedColor = Color.white;
+            cb.pressedColor = new Color(0.75f, 0.75f, 0.75f, 1f);
+            cb.disabledColor = new Color(0.45f, 0.45f, 0.48f, 0.65f);
+            btn.colors = cb;
+
+            LayoutElement le = go.GetComponent<LayoutElement>();
+            le.preferredWidth = width;
+            le.minWidth = width;
+
+            var iconGo = new GameObject("SkillIcon", typeof(RectTransform), typeof(Image));
+            iconGo.transform.SetParent(go.transform, worldPositionStays: false);
+            RectTransform irt = iconGo.GetComponent<RectTransform>();
+            irt.anchorMin = new Vector2(0f, 0.5f);
+            irt.anchorMax = new Vector2(0f, 0.5f);
+            irt.pivot = new Vector2(0f, 0.5f);
+            irt.anchoredPosition = new Vector2(8f, 0f);
+            irt.sizeDelta = new Vector2(44f, 44f);
+            skillIcon = iconGo.GetComponent<Image>();
+            skillIcon.preserveAspect = true;
+            skillIcon.raycastTarget = false;
+            skillIcon.enabled = false;
+
+            var txtGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            txtGo.transform.SetParent(go.transform, worldPositionStays: false);
+            RectTransform trt = txtGo.GetComponent<RectTransform>();
+            trt.anchorMin = Vector2.zero;
+            trt.anchorMax = Vector2.one;
+            trt.offsetMin = new Vector2(56f, 4f);
+            trt.offsetMax = new Vector2(-6f, -4f);
+
+            Text txt = txtGo.GetComponent<Text>();
+            txt.font = font;
+            txt.text = label;
+            txt.fontSize = fontSize;
+            txt.fontStyle = FontStyle.Bold;
+            txt.color = ColTextPrimary;
+            txt.alignment = TextAnchor.MiddleLeft;
+            txt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            txt.verticalOverflow = VerticalWrapMode.Overflow;
+            txt.raycastTarget = false;
+
+            return btn;
         }
 
         private static void ConfigureButtonVisuals(GameObject go, Font font, string label, Color bgColor, int fontSize)

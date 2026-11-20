@@ -180,6 +180,7 @@ namespace HexStrategy.Core.Entities
         private readonly float _attackBonusMultiplier;
         private readonly int _durationRounds;
         private readonly int _healAmount;
+        private readonly int _blockHits;
 
         public SkillConfig(
             string skillId,
@@ -198,7 +199,8 @@ namespace HexStrategy.Core.Entities
             float damageReduction = 0f,
             float attackBonusMultiplier = 0f,
             int durationRounds = 0,
-            int healAmount = 0)
+            int healAmount = 0,
+            int blockHits = 0)
         {
             if (string.IsNullOrWhiteSpace(skillId))
             {
@@ -262,10 +264,16 @@ namespace HexStrategy.Core.Entities
                     break;
 
                 case SkillType.Guard:
-                    if (defenseBonus < 0 || damageReduction <= 0f || damageReduction > 1f || aoeRadius < 1 || durationRounds < 1)
+                    if (defenseBonus < 0 ||
+                        damageReduction <= 0f ||
+                        damageReduction > 1f ||
+                        aoeRadius < 1 ||
+                        blockHits < 0 ||
+                        durationRounds < 0 ||
+                        (blockHits == 0 && durationRounds < 1))
                     {
                         throw new InvalidLevelDataException(
-                            $"Guard skill {skillId} has invalid parameters (damageReduction={damageReduction}, aoeRadius={aoeRadius}, durationRounds={durationRounds}).");
+                            $"Guard skill {skillId} has invalid parameters (damageReduction={damageReduction}, aoeRadius={aoeRadius}, blockHits={blockHits}, durationRounds={durationRounds}).");
                     }
 
                     break;
@@ -320,6 +328,7 @@ namespace HexStrategy.Core.Entities
             _attackBonusMultiplier = attackBonusMultiplier;
             _durationRounds = durationRounds;
             _healAmount = healAmount;
+            _blockHits = blockHits;
         }
 
         public string SkillId => _skillId;
@@ -340,6 +349,7 @@ namespace HexStrategy.Core.Entities
         public float AttackBonusMultiplier => _attackBonusMultiplier;
         public int DurationRounds => _durationRounds;
         public int HealAmount => _healAmount;
+        public int BlockHits => _blockHits;
     }
 
     public sealed class UnitClassConfig

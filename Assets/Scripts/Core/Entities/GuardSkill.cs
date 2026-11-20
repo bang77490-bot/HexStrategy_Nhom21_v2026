@@ -4,14 +4,16 @@ using HexStrategy.Core.Exceptions;
 namespace HexStrategy.Core.Entities
 {
     /// <summary>
-    /// ShieldUnit Skill 2 (Lá Chắn Bất Tử): Grants 100% damage immunity (0 incoming damage) for 1 turn
-    /// to the caster and all alive allied units within 1 hex ring (6 adjacent hexes).
+    /// ShieldUnit Skill 2 (Khiên Chắn Đồng Đội): Grants a 1-hit damage block shield (absorbs the next
+    /// incoming damage hit to 0 damage, then expires) to the caster and every alive allied unit
+    /// standing within 1 hex ring (6 adjacent hexes).
     /// </summary>
     public sealed class GuardSkill : SkillBase
     {
         private readonly int _aoeRadius;
         private readonly float _damageReduction;
         private readonly int _durationRounds;
+        private readonly int _blockHits;
 
         public GuardSkill(
             string skillId,
@@ -21,7 +23,8 @@ namespace HexStrategy.Core.Entities
             int aoeRadius,
             float damageReduction,
             int durationRounds,
-            int maxUsesPerBattle = 0)
+            int maxUsesPerBattle = 0,
+            int blockHits = 1)
             : base(skillId, SkillType.Guard, maxCooldown, minRange, maxRange, maxUsesPerBattle)
         {
             if (aoeRadius < 1)
@@ -36,18 +39,26 @@ namespace HexStrategy.Core.Entities
                     $"GuardSkill '{skillId}' damageReduction must be in (0, 1], got {damageReduction}.");
             }
 
-            if (durationRounds < 1)
+            if (durationRounds < 0)
             {
                 throw new InvalidLevelDataException(
-                    $"GuardSkill '{skillId}' durationRounds must be >= 1, got {durationRounds}.");
+                    $"GuardSkill '{skillId}' durationRounds cannot be negative, got {durationRounds}.");
+            }
+
+            if (blockHits < 0 || (blockHits == 0 && durationRounds < 1))
+            {
+                throw new InvalidLevelDataException(
+                    $"GuardSkill '{skillId}' must specify blockHits >= 1 or durationRounds >= 1 (got blockHits={blockHits}, durationRounds={durationRounds}).");
             }
 
             _aoeRadius = aoeRadius;
             _damageReduction = damageReduction;
             _durationRounds = durationRounds;
+            _blockHits = blockHits;
         }
 
         public int AoeRadius => _aoeRadius;
+        public int BlockHits => _blockHits;
 
         public override bool CanExecuteFromPosition(
             BattleSession session,
@@ -79,7 +90,8 @@ namespace HexStrategy.Core.Entities
                 SkillType.Guard,
                 affectedTargetsCount: recipients.Count,
                 grantedDamageReduction: _damageReduction,
-                durationRounds: _durationRounds);
+                durationRounds: _durationRounds,
+                grantedBlockHits: _blockHits);
         }
 
         public override SkillExecutionResult Execute(
@@ -94,7 +106,9 @@ namespace HexStrategy.Core.Entities
             }
 
             List<Unit> recipients = CollectProtectedAllies(session, caster, caster.Position);
-            BuffType buffType = _damageReduction >= 1f ? BuffType.DamageImmunity : BuffType.Guarding;
+            BuffType buffType = (_blockHits > 0 || _damageReduction >= 1f)
+                ? BuffType.DamageImmunity
+                : BuffType.Guarding;
             for (int i = 0; i < recipients.Count; i++)
             {
                 recipients[i].ApplyBuff(new StatusBuff(
@@ -103,7 +117,8 @@ namespace HexStrategy.Core.Entities
                     _durationRounds,
                     defenseBonus: 0,
                     attackBonusMultiplier: 0f,
-                    consumeOnAttack: false));
+                    consumeOnAttack: false,
+                    remainingBlocks: _blockHits));
             }
 
             ConsumeUseAndTriggerCooldown();

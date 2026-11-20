@@ -70,6 +70,7 @@ namespace HexStrategy.Core.Entities
         private readonly float _attackBonusMultiplier;
         private readonly int _remainingRounds;
         private readonly bool _consumeOnAttack;
+        private readonly int _remainingBlocks;
 
         public BuffStateSnapshot(
             BuffType buffType,
@@ -77,7 +78,8 @@ namespace HexStrategy.Core.Entities
             int remainingRounds,
             int defenseBonus = 0,
             float attackBonusMultiplier = 0f,
-            bool consumeOnAttack = false)
+            bool consumeOnAttack = false,
+            int remainingBlocks = 0)
         {
             if (damageReduction < 0f || damageReduction > 1f)
             {
@@ -103,12 +105,19 @@ namespace HexStrategy.Core.Entities
                     $"BuffStateSnapshot attackBonusMultiplier cannot be negative: {attackBonusMultiplier}.");
             }
 
+            if (remainingBlocks < 0)
+            {
+                throw new SaveCorruptedException(
+                    $"BuffStateSnapshot remainingBlocks cannot be negative: {remainingBlocks}.");
+            }
+
             _buffType = buffType;
             _damageReduction = damageReduction;
             _defenseBonus = defenseBonus;
             _attackBonusMultiplier = attackBonusMultiplier;
             _remainingRounds = remainingRounds;
             _consumeOnAttack = consumeOnAttack;
+            _remainingBlocks = remainingBlocks;
         }
 
         public BuffType BuffType => _buffType;
@@ -117,6 +126,7 @@ namespace HexStrategy.Core.Entities
         public float AttackBonusMultiplier => _attackBonusMultiplier;
         public int RemainingRounds => _remainingRounds;
         public bool ConsumeOnAttack => _consumeOnAttack;
+        public int RemainingBlocks => _remainingBlocks;
     }
 
     public sealed class UnitSnapshot

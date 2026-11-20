@@ -463,7 +463,7 @@ namespace HexStrategy.Core.Rules
                     isCounter: false,
                     resolution.IsFlanking);
 
-                if (resolution.CounterDamage > 0)
+                if (resolution.CounterTriggered)
                 {
                     snapshot[i].OnUnitDamaged(
                         resolution.TargetId,

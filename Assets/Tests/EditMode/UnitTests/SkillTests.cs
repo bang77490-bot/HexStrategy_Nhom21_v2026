@@ -201,7 +201,7 @@ namespace HexStrategy.Tests.EditMode.UnitTests
         }
 
         [Test]
-        public void ShieldSkill2_GuardSkill_GrantsZeroDamageImmunityToSelfAndAdjacentAlliesFor1Turn()
+        public void ShieldSkill2_GuardSkill_GrantsOneHitBlockToSelfAndAdjacentAllies_ConsumedOnFirstHit()
         {
             // Arrange — Shield at (3,3), Ally1 (Sword) adjacent at (4,3) [dist 1], Ally2 (Archer) far at (1,3) [dist 2]
             BattleSession session = TestDataBuilder.CreateEmptySession(_balance);
@@ -221,39 +221,97 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             ISkill guard = shield.GetSkillById("GuardSkill");
 
             // Hand calculations:
-            // Protected Shield & Adjacent Ally: 0 damage taken during immunity turn
-            // Unprotected Far Archer (Def 4) vs Enemy Axe (Atk 30, neutral): 30 - 4 = 26 damage
-            // After 1 turn expires: Enemy Axe (30) vs Shield (Def 14): 30 - 14 = 16 damage
+            // Protected Shield & Adjacent Ally: Hit #1 is completely blocked (0 damage) and immediately consumes the 1-hit block.
+            // Hit #2 on Adjacent Sword (Def 8) by Enemy Axe (Atk 30, Axe < Sword -> 0.80): floor(30 * 0.80) - 8 = 24 - 8 = 16
+            // Unprotected Far Archer (Def 4) vs Enemy Axe (Atk 30, neutral): 30 - 4 = 26 damage on Hit #1
+            // Hit #2 on Shield (Def 14) by Enemy Axe (Atk 30, neutral): 30 - 14 = 16 damage
             const int expectedFarAllyDamage = 26;
-            const int expectedPostExpireShieldDamage = 16;
+            const int expectedSecondHitAllyDamage = 16;
+            const int expectedSecondHitShieldDamage = 16;
 
-            // Act
+            // Act — Cast GuardSkill
             SkillPreview preview = guard.PreviewEffect(session, shield, shield.Position, shield.Position);
             guard.Execute(session, shield, shield.Position);
 
-            CombatResolution hitShieldImmune = _ruleEngine.ResolveAttack(session, enemyAxe1, shield);
-            CombatResolution hitAdjacentAllyImmune = _ruleEngine.ResolveAttack(session, enemyAxe2, adjacentAlly);
-            CombatResolution hitFarAllyNormal = _ruleEngine.ResolveAttack(session, enemyAxe3, farAlly);
+            // Hit #1 on adjacent ally -> blocked (0 dmg) & consumed immediately; Hit #2 in SAME turn -> full damage!
+            CombatResolution allyHit1 = _ruleEngine.ResolveAttack(session, enemyAxe2, adjacentAlly);
+            bool allyStillHasBlockAfterHit1 = adjacentAlly.HasDamageBlock();
+            CombatResolution allyHit2 = _ruleEngine.ResolveAttack(session, enemyAxe2, adjacentAlly);
 
-            // Start next turn -> immunity expires cleanly after 1 turn!
+            // Far ally at dist 2 is outside the 6-adjacent-hex ring -> takes full damage on Hit #1
+            CombatResolution farAllyHit1 = _ruleEngine.ResolveAttack(session, enemyAxe3, farAlly);
+
+            // Unused 1-hit block on Shield persists across turn start until actually hit, while CD ticks 5 -> 4
             shield.TickTurnStart();
-            adjacentAlly.TickTurnStart();
-            CombatResolution hitShieldAfterExpire = _ruleEngine.ResolveAttack(session, enemyAxe1, shield);
+            bool shieldStillHasBlockAfterTurnTick = shield.HasDamageBlock();
+            CombatResolution shieldHit1 = _ruleEngine.ResolveAttack(session, enemyAxe1, shield);
+            bool shieldHasBlockAfterHit1 = shield.HasDamageBlock();
+            CombatResolution shieldHit2 = _ruleEngine.ResolveAttack(session, enemyAxe1, shield);
 
             // Assert
             Assert.IsTrue(preview.GrantsDamageImmunity);
+            Assert.AreEqual(1, preview.GrantedBlockHits);
             Assert.AreEqual(2, preview.AffectedTargetsCount);
-            Assert.AreEqual(0, hitShieldImmune.PrimaryDamage);
-            Assert.AreEqual(0, hitAdjacentAllyImmune.PrimaryDamage);
-            Assert.AreEqual(100, adjacentAlly.CurrentHp);
-            Assert.AreEqual(expectedFarAllyDamage, hitFarAllyNormal.PrimaryDamage);
+
+            Assert.AreEqual(0, allyHit1.PrimaryDamage);
+            Assert.IsFalse(allyStillHasBlockAfterHit1);
+            Assert.AreEqual(expectedSecondHitAllyDamage, allyHit2.PrimaryDamage);
+            Assert.AreEqual(100 - expectedSecondHitAllyDamage, adjacentAlly.CurrentHp);
+
+            Assert.AreEqual(expectedFarAllyDamage, farAllyHit1.PrimaryDamage);
             Assert.AreEqual(75 - expectedFarAllyDamage, farAlly.CurrentHp);
 
-            Assert.IsFalse(shield.IsDamageImmune());
-            Assert.IsFalse(adjacentAlly.IsDamageImmune());
-            Assert.AreEqual(expectedPostExpireShieldDamage, hitShieldAfterExpire.PrimaryDamage);
-            Assert.AreEqual(140 - expectedPostExpireShieldDamage, shield.CurrentHp);
+            Assert.IsTrue(shieldStillHasBlockAfterTurnTick);
+            Assert.AreEqual(0, shieldHit1.PrimaryDamage);
+            Assert.IsFalse(shieldHasBlockAfterHit1);
+            Assert.AreEqual(0, shield.GetRemainingDamageBlocks());
+            Assert.AreEqual(expectedSecondHitShieldDamage, shieldHit2.PrimaryDamage);
+            Assert.AreEqual(140 - expectedSecondHitShieldDamage, shield.CurrentHp);
             Assert.AreEqual(4, guard.CurrentCooldown); // CD 5 -> 4 after 1 turn
+        }
+
+        [Test]
+        public void ShieldSkill2_GuardSkill_BlocksFirstOffensiveSkillAndMeleeCounter_ThenExpires()
+        {
+            // Arrange — Player Shield at (3,3) protects adjacent Player Sword at (4,3).
+            // Enemy Axe at (4,2) casts WhirlwindSkill (Hit #1 -> blocked to 0 dmg, consumes Sword's block),
+            // then attacks Sword (Hit #2 -> takes full 16 dmg).
+            // Meanwhile, Shield (still holding 1 block) attacks Enemy Axe at (3,2) and absorbs Enemy Axe's melee counter (0 dmg, consumes block)!
+            BattleSession session = TestDataBuilder.CreateEmptySession(_balance);
+            Unit shield = _factory.CreateUnit("P1", Faction.Player, UnitClass.Shield, new HexCoord(3, 3));
+            Unit sword = _factory.CreateUnit("P2", Faction.Player, UnitClass.Sword, new HexCoord(4, 3));
+            Unit enemyAxe = _factory.CreateUnit("E1", Faction.Enemy, UnitClass.Axe, new HexCoord(4, 2), AIType.Aggressive);
+            session.RegisterUnit(shield);
+            session.RegisterUnit(sword);
+            session.RegisterUnit(enemyAxe);
+
+            // Hand calculation:
+            // Enemy Axe (Atk 30, Disadv 0.80 vs Sword Def 8) normal hit after Sword's block is spent: floor(30 * 0.80) - 8 = 16
+            const int expectedSwordDamageAfterBlockSpent = 16;
+
+            // Act
+            shield.GetSkillById("GuardSkill").Execute(session, shield, shield.Position);
+
+            // 1. Whirlwind hits BOTH Shield and Sword (both adjacent to (4,2)): both block to 0 dmg and lose their 1-hit block!
+            SkillExecutionResult whirlwindRes = enemyAxe.GetSkillById("WhirlwindSkill").Execute(session, enemyAxe, enemyAxe.Position);
+            CombatResolution followUpAttackOnSword = _ruleEngine.ResolveAttack(session, enemyAxe, sword);
+
+            // 2. Grant Sword a fresh 1-hit block and have Sword attack Enemy Axe -> counterattack is blocked (0 dmg) and consumed!
+            sword.ApplyBuff(new StatusBuff(BuffType.DamageImmunity, 1.0f, 0, remainingBlocks: 1));
+            CombatResolution swordAttackWithBlockedCounter = _ruleEngine.ResolveAttack(session, sword, enemyAxe);
+
+            // Assert
+            Assert.AreEqual(0, whirlwindRes.SkillDamage);
+            Assert.AreEqual(140, shield.CurrentHp);
+            Assert.IsFalse(shield.HasDamageBlock());
+
+            Assert.AreEqual(expectedSwordDamageAfterBlockSpent, followUpAttackOnSword.PrimaryDamage);
+            Assert.AreEqual(100 - expectedSwordDamageAfterBlockSpent, sword.CurrentHp);
+
+            Assert.IsTrue(swordAttackWithBlockedCounter.CounterTriggered);
+            Assert.AreEqual(0, swordAttackWithBlockedCounter.CounterDamage);
+            Assert.IsFalse(sword.HasDamageBlock());
+            Assert.AreEqual(100 - expectedSwordDamageAfterBlockSpent, sword.CurrentHp);
         }
 
         [Test]

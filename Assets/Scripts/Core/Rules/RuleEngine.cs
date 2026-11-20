@@ -160,7 +160,7 @@ namespace HexStrategy.Core.Rules
             int primaryDamage = primaryCalc.ComputeFinalDamage(_balance.Combat.MinFinalDamage);
 
             bool defenderWasEnraged = defender.IsEnragedPhase;
-            defender.TakeDamage(primaryDamage);
+            ApplyHitDamage(defender, primaryDamage);
             attacker.ConsumeAttackBuffs();
 
             bool bossPhaseChanged = !defenderWasEnraged && defender.IsEnragedPhase;
@@ -177,9 +177,11 @@ namespace HexStrategy.Core.Rules
             }
 
             int counterDamage = 0;
+            bool counterTriggered = false;
             int distance = attacker.Position.DistanceTo(defender.Position);
             if (distance == 1 && defender.IsAlive && defender.CanMeleeCounter)
             {
+                counterTriggered = true;
                 var counterRequest = new DamageRequest(
                     defender,
                     attacker,
@@ -191,7 +193,7 @@ namespace HexStrategy.Core.Rules
                 counterDamage = counterCalc.ComputeFinalDamage(_balance.Combat.MinFinalDamage);
 
                 bool attackerWasEnraged = attacker.IsEnragedPhase;
-                attacker.TakeDamage(counterDamage);
+                ApplyHitDamage(attacker, counterDamage);
 
                 if (!attackerWasEnraged && attacker.IsEnragedPhase)
                 {
@@ -214,7 +216,29 @@ namespace HexStrategy.Core.Rules
                 bossPhaseChanged,
                 bossPhaseUnitId,
                 !defender.IsAlive,
-                !attacker.IsAlive);
+                !attacker.IsAlive,
+                counterTriggered);
+        }
+
+        public void ApplyHitDamage(Unit target, int computedDamage)
+        {
+            if (target == null)
+            {
+                throw new InvalidMoveException("Cannot apply hit damage to a null unit.");
+            }
+
+            if (computedDamage < 0)
+            {
+                throw new InvalidMoveException($"Computed damage cannot be negative, got {computedDamage}.");
+            }
+
+            if (computedDamage == 0 && target.HasDamageBlock())
+            {
+                target.TryConsumeDamageBlock();
+                return;
+            }
+
+            target.TakeDamage(computedDamage);
         }
 
         public int CalculateSkillDamage(BattleSession session, Unit caster, Unit target, float multiplier)

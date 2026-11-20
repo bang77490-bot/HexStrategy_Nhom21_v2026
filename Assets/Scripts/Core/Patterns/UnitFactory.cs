@@ -87,7 +87,8 @@ namespace HexStrategy.Core.Patterns
                     buffSnap.RemainingRounds,
                     buffSnap.DefenseBonus,
                     buffSnap.AttackBonusMultiplier,
-                    buffSnap.ConsumeOnAttack));
+                    buffSnap.ConsumeOnAttack,
+                    buffSnap.RemainingBlocks));
             }
 
             if (snapshot.UnitClass == UnitClass.Boss)
@@ -266,7 +267,8 @@ namespace HexStrategy.Core.Patterns
                         cfg.AoeRadius,
                         cfg.DamageReduction,
                         cfg.DurationRounds,
-                        cfg.MaxUsesPerBattle);
+                        cfg.MaxUsesPerBattle,
+                        cfg.BlockHits);
                 case SkillType.RetreatShot:
                     return new RetreatShotSkill(
                         cfg.SkillId,

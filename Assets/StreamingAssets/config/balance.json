@@ -97,7 +97,8 @@
       "maxUsesPerBattle": 0,
       "aoeRadius": 1,
       "damageReduction": 1.00,
-      "durationRounds": 1
+      "blockHits": 1,
+      "durationRounds": 0
     },
     "RetreatShotSkill": {
       "skillType": "RetreatShot",

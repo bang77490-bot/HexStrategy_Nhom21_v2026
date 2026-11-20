@@ -265,7 +265,8 @@ namespace HexStrategy.Core.Entities
                             buff.RemainingRounds,
                             buff.DefenseBonus,
                             buff.AttackBonusMultiplier,
-                            buff.ConsumeOnAttack));
+                            buff.ConsumeOnAttack,
+                            buff.RemainingBlocks));
                     }
                 }
 

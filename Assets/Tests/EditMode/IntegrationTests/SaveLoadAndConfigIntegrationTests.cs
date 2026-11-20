@@ -67,7 +67,8 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             Assert.AreEqual(4, balance.GetSkillConfig("RetreatShotSkill").CooldownTurns);
             Assert.AreEqual(1.0f, balance.GetSkillConfig("GuardSkill").DamageReduction, 1e-5f);
             Assert.AreEqual(1, balance.GetSkillConfig("GuardSkill").AoeRadius);
-            Assert.AreEqual(1, balance.GetSkillConfig("GuardSkill").DurationRounds);
+            Assert.AreEqual(1, balance.GetSkillConfig("GuardSkill").BlockHits);
+            Assert.AreEqual(0, balance.GetSkillConfig("GuardSkill").DurationRounds);
             Assert.AreEqual(5, balance.GetSkillConfig("GuardSkill").CooldownTurns);
             Assert.AreEqual(300, balance.GetUnitClassConfig(UnitClass.Boss).MaxHp);
             Assert.AreEqual(36, balance.GetUnitClassConfig(UnitClass.Boss).Atk);
@@ -255,18 +256,23 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             Assert.AreEqual(3, restoredSession.InitialSquadDeployment.Count);
             Assert.AreEqual(new HexCoord(0, 3), restoredSession.InitialSquadDeployment[0].SpawnCoord);
 
-            // Shield + adjacent Sword 0-damage immunity & Skill 1 exhaustion preserved
+            // Shield + adjacent Sword 1-hit damage block & Skill 1 exhaustion preserved across Save/Load!
             Unit restoredShield = restoredSession.GetUnitById("P01");
             ISkill restoredHeal = restoredShield.GetSkillById("HealSkill");
             Assert.AreEqual(115, restoredShield.CurrentHp);
             Assert.AreEqual(1, restoredHeal.UsesUsed);
             Assert.IsTrue(restoredHeal.IsExhausted);
             Assert.AreEqual(5, restoredShield.GetSkillById("GuardSkill").CurrentCooldown);
+            Assert.IsTrue(restoredShield.HasDamageBlock());
+            Assert.AreEqual(1, restoredShield.GetRemainingDamageBlocks());
             Assert.IsTrue(restoredShield.IsDamageImmune());
+            Assert.IsTrue(rawSavedJson.Contains("\"remainingBlocks\": 1", StringComparison.Ordinal));
 
-            // Sword same-turn AttackBoost (ConsumeOnAttack == true) & HasActed == false preserved!
+            // Sword same-turn AttackBoost (ConsumeOnAttack == true) & 1-hit damage block preserved!
             Unit restoredSword = restoredSession.GetUnitById("P02");
             Assert.IsFalse(restoredSword.HasActed);
+            Assert.IsTrue(restoredSword.HasDamageBlock());
+            Assert.AreEqual(1, restoredSword.GetRemainingDamageBlocks());
             Assert.IsTrue(restoredSword.IsDamageImmune());
             Assert.AreEqual(1.35f, restoredSword.GetTotalAttackMultiplier(), 1e-5f);
             bool hasConsumeOnAttackBuff = false;
@@ -279,6 +285,16 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             }
 
             Assert.IsTrue(hasConsumeOnAttackBuff);
+
+            // Verify restored 1-hit block absorbs Hit #1 (0 dmg) and expires so Hit #2 deals normal damage!
+            Unit restoredEnemy = restoredSession.GetUnitById("E01");
+            CombatResolution restoredHit1 = ruleEngine.ResolveAttack(restoredSession, restoredEnemy, restoredShield);
+            bool shieldBlockAfterHit1 = restoredShield.HasDamageBlock();
+            CombatResolution restoredHit2 = ruleEngine.ResolveAttack(restoredSession, restoredEnemy, restoredShield);
+            Assert.AreEqual(0, restoredHit1.PrimaryDamage);
+            Assert.IsFalse(shieldBlockAfterHit1);
+            Assert.AreEqual(12, restoredHit2.PrimaryDamage); // Enemy Sword (Atk 26) vs Shield (Def 14) = 12
+            Assert.AreEqual(115 - 12, restoredShield.CurrentHp);
 
             // Archer retreat position & RetreatShotSkill cooldown preserved
             Unit restoredArcher = restoredSession.GetUnitById("P03");
@@ -357,6 +373,25 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
                 File.ReadAllText(Path.Combine(_streamingAssetsRoot, "config", "balance.json"))
                     .Replace("\"Boss\": {", "\"Berserker\": {");
 
+            string negativeBlocksSave = @"{
+              ""schemaVersion"": ""1.0"",
+              ""savedAt"": ""2026-11-20T10:00:00Z"",
+              ""levelId"": ""level_01"",
+              ""unlockedLevelIndex"": 1,
+              ""campaignTotalScore"": 0,
+              ""currentRound"": 1,
+              ""currentPhase"": ""PlayerPhase"",
+              ""battleMetrics"": { ""enemyKills"": 0, ""flankCount"": 0, ""collisionCount"": 0 },
+              ""units"": [{
+                ""instanceId"": ""P01"", ""faction"": ""Player"", ""unitClass"": ""Shield"", ""aiType"": null,
+                ""position"": { ""q"": 0, ""r"": 3 },
+                ""maxHp"": 140, ""currentHp"": 140, ""atk"": 18, ""def"": 14,
+                ""movePoints"": 2, ""remainingMovePoints"": 2, ""hasMoved"": false, ""hasActed"": false,
+                ""isEnragedPhase"": false, ""skillStates"": [],
+                ""activeBuffs"": [{ ""buffType"": ""DamageImmunity"", ""damageReduction"": 1.0, ""remainingRounds"": 0, ""remainingBlocks"": -1 }]
+              }]
+            }";
+
             string savesDir = Path.Combine(_tempPersistentDir, "saves");
             Directory.CreateDirectory(savesDir);
             File.WriteAllText(Path.Combine(savesDir, "save_slot_1.json"), malformedJson);
@@ -369,6 +404,7 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             Assert.Throws<SaveCorruptedException>(() => storage.LoadHighScores());
             Assert.Throws<SaveCorruptedException>(() => storage.ParseAndValidateBattleSnapshot(wrongSchemaSave));
             Assert.Throws<SaveCorruptedException>(() => storage.ParseAndValidateBattleSnapshot(invalidHpSave));
+            Assert.Throws<SaveCorruptedException>(() => storage.ParseAndValidateBattleSnapshot(negativeBlocksSave));
             Assert.Throws<SaveCorruptedException>(() => BattleSession.FromSnapshot(level1, balance, tamperedUsesSnapshot, factory));
             Assert.Throws<InvalidLevelDataException>(() => levelLoader.ParseAndValidate(levelWithEnemyOnObstacle));
             Assert.Throws<InvalidLevelDataException>(() => balanceLoader.ParseAndValidate(balanceWithForbiddenBerserker));

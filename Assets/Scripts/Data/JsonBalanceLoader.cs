@@ -212,7 +212,8 @@ namespace HexStrategy.Data
                             maxUsesPerBattle: maxUsesPerBattle,
                             aoeRadius: JsonValidationHelper.OptionalInt(skillObj, "aoeRadius", 1, ctx, exFactory),
                             damageReduction: JsonValidationHelper.RequireFloat(skillObj, "damageReduction", ctx, exFactory),
-                            durationRounds: JsonValidationHelper.RequireInt(skillObj, "durationRounds", ctx, exFactory));
+                            durationRounds: JsonValidationHelper.OptionalInt(skillObj, "durationRounds", 0, ctx, exFactory),
+                            blockHits: JsonValidationHelper.OptionalInt(skillObj, "blockHits", 1, ctx, exFactory));
                         break;
 
                     case SkillType.RetreatShot:

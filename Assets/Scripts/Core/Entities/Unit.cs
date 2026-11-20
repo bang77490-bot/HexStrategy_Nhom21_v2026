@@ -227,6 +227,51 @@ namespace HexStrategy.Core.Entities
             _activeBuffs.Add(buff);
         }
 
+        public bool HasDamageBlock()
+        {
+            for (int i = 0; i < _activeBuffs.Count; i++)
+            {
+                if (_activeBuffs[i].HasDamageBlock)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public int GetRemainingDamageBlocks()
+        {
+            int total = 0;
+            for (int i = 0; i < _activeBuffs.Count; i++)
+            {
+                if (_activeBuffs[i].HasDamageBlock)
+                {
+                    total += _activeBuffs[i].RemainingBlocks;
+                }
+            }
+
+            return total;
+        }
+
+        public bool TryConsumeDamageBlock()
+        {
+            for (int i = _activeBuffs.Count - 1; i >= 0; i--)
+            {
+                if (_activeBuffs[i].TryConsumeHitBlock())
+                {
+                    if (_activeBuffs[i].IsExpired)
+                    {
+                        _activeBuffs.RemoveAt(i);
+                    }
+
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         public bool IsDamageImmune()
         {
             for (int i = 0; i < _activeBuffs.Count; i++)

@@ -43,6 +43,7 @@ namespace HexStrategy.App.Bootstrap
         public string ActiveSkillId => _activeSkillId;
         public string ActiveTacticalSkillId => _activeTacticalSkillId;
         public TurnManager TurnManager => _turnManager;
+        private bool IsEnemyTurnPlaying => _battleView != null && _battleView.IsPlayingEnemyTurn;
 
         public void Initialize(
             IInputProvider inputProvider,
@@ -123,7 +124,7 @@ namespace HexStrategy.App.Bootstrap
 
         public void ProcessInputTick()
         {
-            if (!_isInitialized || _isPaused)
+            if (!_isInitialized || _isPaused || IsEnemyTurnPlaying)
             {
                 return;
             }
@@ -167,6 +168,7 @@ namespace HexStrategy.App.Bootstrap
         public void SetPaused(bool paused)
         {
             _isPaused = paused;
+            _battleView?.SetPlaybackPaused(paused);
             if (_unityInputAdapter != null)
             {
                 _unityInputAdapter.SetBoardInputEnabled(!paused);
@@ -180,8 +182,13 @@ namespace HexStrategy.App.Bootstrap
 
         public bool SaveCurrentBattle()
         {
-            if (!_isInitialized)
+            if (!_isInitialized || IsEnemyTurnPlaying)
             {
+                if (IsEnemyTurnPlaying)
+                {
+                    _hudView?.ShowNotification("Vui lòng đợi lượt Địch (AI) kết thúc trước khi lưu trận.", isError: true);
+                }
+
                 return false;
             }
 
@@ -214,7 +221,7 @@ namespace HexStrategy.App.Bootstrap
 
         public void RequestEndTurn()
         {
-            if (!_isInitialized || _isPaused)
+            if (!_isInitialized || _isPaused || IsEnemyTurnPlaying)
             {
                 return;
             }
@@ -230,7 +237,7 @@ namespace HexStrategy.App.Bootstrap
 
         public void RequestTacticalSkillSlot(int slotIndex)
         {
-            if (!_isInitialized || _isPaused)
+            if (!_isInitialized || _isPaused || IsEnemyTurnPlaying)
             {
                 return;
             }
@@ -283,7 +290,7 @@ namespace HexStrategy.App.Bootstrap
 
         public void RequestWaitSelectedUnit()
         {
-            if (!_isInitialized || _isPaused)
+            if (!_isInitialized || _isPaused || IsEnemyTurnPlaying)
             {
                 return;
             }
@@ -299,7 +306,7 @@ namespace HexStrategy.App.Bootstrap
 
         public void RequestSkillSlot(int slotIndex)
         {
-            if (!_isInitialized || _isPaused)
+            if (!_isInitialized || _isPaused || IsEnemyTurnPlaying)
             {
                 return;
             }
@@ -353,7 +360,7 @@ namespace HexStrategy.App.Bootstrap
 
         public void CycleNextReadyPlayerUnit()
         {
-            if (!_isInitialized || _isPaused)
+            if (!_isInitialized || _isPaused || IsEnemyTurnPlaying)
             {
                 return;
             }
@@ -462,7 +469,7 @@ namespace HexStrategy.App.Bootstrap
 
         private void HandleHexClicked(HexCoord clickedCoord)
         {
-            if (!_isInitialized || _isPaused)
+            if (!_isInitialized || _isPaused || IsEnemyTurnPlaying)
             {
                 return;
             }
@@ -542,7 +549,7 @@ namespace HexStrategy.App.Bootstrap
 
         private void HandleHexHovered(HexCoord? hoveredCoord)
         {
-            if (!_isInitialized || _isPaused || !hoveredCoord.HasValue)
+            if (!_isInitialized || _isPaused || IsEnemyTurnPlaying || !hoveredCoord.HasValue)
             {
                 _hudView?.HideCombatPreview();
                 return;

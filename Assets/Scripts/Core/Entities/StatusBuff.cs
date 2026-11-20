@@ -11,6 +11,9 @@ namespace HexStrategy.Core.Entities
         private readonly float _attackBonusMultiplier;
         private int _remainingRounds;
         private readonly bool _consumeOnAttack;
+        private int _remainingBlocks;
+        private readonly bool _hasHitBlockLimit;
+        private readonly bool _expiresByRounds;
 
         public StatusBuff(
             BuffType buffType,
@@ -18,7 +21,8 @@ namespace HexStrategy.Core.Entities
             int remainingRounds,
             int defenseBonus = 0,
             float attackBonusMultiplier = 0f,
-            bool consumeOnAttack = false)
+            bool consumeOnAttack = false,
+            int remainingBlocks = 0)
         {
             if (damageReduction < 0f || damageReduction > 1f)
             {
@@ -44,12 +48,21 @@ namespace HexStrategy.Core.Entities
                     $"StatusBuff attackBonusMultiplier cannot be negative, got {attackBonusMultiplier}.");
             }
 
+            if (remainingBlocks < 0)
+            {
+                throw new InvalidMoveException(
+                    $"StatusBuff remainingBlocks cannot be negative, got {remainingBlocks}.");
+            }
+
             _buffType = buffType;
             _damageReduction = damageReduction;
             _defenseBonus = defenseBonus;
             _attackBonusMultiplier = attackBonusMultiplier;
             _remainingRounds = remainingRounds;
             _consumeOnAttack = consumeOnAttack;
+            _remainingBlocks = remainingBlocks;
+            _hasHitBlockLimit = remainingBlocks > 0;
+            _expiresByRounds = remainingRounds > 0;
         }
 
         public BuffType BuffType => _buffType;
@@ -58,12 +71,46 @@ namespace HexStrategy.Core.Entities
         public float AttackBonusMultiplier => _attackBonusMultiplier;
         public int RemainingRounds => _remainingRounds;
         public bool ConsumeOnAttack => _consumeOnAttack;
-        public bool IsExpired => _remainingRounds <= 0;
-        public bool GrantsDamageImmunity => !IsExpired && (_buffType == BuffType.DamageImmunity || _damageReduction >= 1f);
+        public int RemainingBlocks => _remainingBlocks;
+        public bool HasDamageBlock => !IsExpired && _remainingBlocks > 0;
+
+        public bool IsExpired
+        {
+            get
+            {
+                if (_hasHitBlockLimit && _remainingBlocks <= 0)
+                {
+                    return true;
+                }
+
+                if (_expiresByRounds && _remainingRounds <= 0)
+                {
+                    return true;
+                }
+
+                return !_hasHitBlockLimit && !_expiresByRounds;
+            }
+        }
+
+        public bool GrantsDamageImmunity => !IsExpired && (_remainingBlocks > 0 || _buffType == BuffType.DamageImmunity || _damageReduction >= 1f);
 
         public void TickRound()
         {
-            _remainingRounds = Math.Max(0, _remainingRounds - 1);
+            if (_expiresByRounds)
+            {
+                _remainingRounds = Math.Max(0, _remainingRounds - 1);
+            }
+        }
+
+        public bool TryConsumeHitBlock()
+        {
+            if (IsExpired || _remainingBlocks <= 0)
+            {
+                return false;
+            }
+
+            _remainingBlocks = Math.Max(0, _remainingBlocks - 1);
+            return true;
         }
     }
 }

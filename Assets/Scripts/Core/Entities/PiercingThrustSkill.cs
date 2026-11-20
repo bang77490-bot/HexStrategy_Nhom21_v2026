@@ -129,7 +129,7 @@ namespace HexStrategy.Core.Entities
                 Unit target = enemiesOnRay[i];
                 int dmg = _ruleEngine.CalculateSkillDamage(session, caster, target, _damageMultiplier);
                 bool wasEnraged = target.IsEnragedPhase;
-                target.TakeDamage(dmg);
+                _ruleEngine.ApplyHitDamage(target, dmg);
 
                 bool bossPhaseChanged = !wasEnraged && target.IsEnragedPhase;
                 bool defeated = !target.IsAlive;

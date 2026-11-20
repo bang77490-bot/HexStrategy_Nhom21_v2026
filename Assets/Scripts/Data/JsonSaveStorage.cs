@@ -69,7 +69,8 @@ namespace HexStrategy.Data
                         ["defenseBonus"] = u.ActiveBuffs[b].DefenseBonus,
                         ["attackBonusMultiplier"] = u.ActiveBuffs[b].AttackBonusMultiplier,
                         ["remainingRounds"] = u.ActiveBuffs[b].RemainingRounds,
-                        ["consumeOnAttack"] = u.ActiveBuffs[b].ConsumeOnAttack
+                        ["consumeOnAttack"] = u.ActiveBuffs[b].ConsumeOnAttack,
+                        ["remainingBlocks"] = u.ActiveBuffs[b].RemainingBlocks
                     });
                 }
 
@@ -252,13 +253,16 @@ namespace HexStrategy.Data
                     }
 
                     string bCtx = $"{uCtx}.activeBuffs[{b}]";
+                    BuffType buffType = JsonValidationHelper.RequireEnum<BuffType>(bObj, "buffType", bCtx, exFactory);
+                    int defaultBlocks = buffType == BuffType.DamageImmunity ? 1 : 0;
                     activeBuffs.Add(new BuffStateSnapshot(
-                        JsonValidationHelper.RequireEnum<BuffType>(bObj, "buffType", bCtx, exFactory),
+                        buffType,
                         JsonValidationHelper.RequireFloat(bObj, "damageReduction", bCtx, exFactory),
                         JsonValidationHelper.RequireInt(bObj, "remainingRounds", bCtx, exFactory),
                         JsonValidationHelper.OptionalInt(bObj, "defenseBonus", 0, bCtx, exFactory),
                         JsonValidationHelper.OptionalFloat(bObj, "attackBonusMultiplier", 0f, bCtx, exFactory),
-                        JsonValidationHelper.OptionalBool(bObj, "consumeOnAttack", false, bCtx, exFactory)));
+                        JsonValidationHelper.OptionalBool(bObj, "consumeOnAttack", false, bCtx, exFactory),
+                        JsonValidationHelper.OptionalInt(bObj, "remainingBlocks", defaultBlocks, bCtx, exFactory)));
                 }
 
                 units.Add(new UnitSnapshot(

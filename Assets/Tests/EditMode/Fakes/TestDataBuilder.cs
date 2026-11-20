@@ -54,7 +54,7 @@ namespace HexStrategy.Tests.EditMode.Fakes
                     maxUsesPerBattle: 0, attackBonusMultiplier: 0.35f, durationRounds: 1),
                 ["GuardSkill"] = new SkillConfig(
                     "GuardSkill", SkillType.Guard, minRange: 0, maxRange: 0, cooldownTurns: 5,
-                    maxUsesPerBattle: 0, aoeRadius: 1, damageReduction: 1.00f, durationRounds: 1),
+                    maxUsesPerBattle: 0, aoeRadius: 1, damageReduction: 1.00f, durationRounds: 0, blockHits: 1),
                 ["RetreatShotSkill"] = new SkillConfig(
                     "RetreatShotSkill", SkillType.RetreatShot, minRange: 1, maxRange: 2, cooldownTurns: 4,
                     maxUsesPerBattle: 0, damageMultiplier: 0.85f, retreatDistance: 2, triggersCounter: false),

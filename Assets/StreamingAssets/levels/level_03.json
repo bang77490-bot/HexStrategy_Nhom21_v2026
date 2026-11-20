@@ -13,38 +13,41 @@
   "baseClearScore": 750,
   "defensePoint": null,
   "playerSpawnTiles": [
-    { "q": 0, "r": 2 },
+    { "q": -1, "r": 2 },
     { "q": 0, "r": 3 },
-    { "q": -1, "r": 4 },
+    { "q": -2, "r": 4 },
     { "q": -1, "r": 5 },
-    { "q": -2, "r": 6 }
+    { "q": -2, "r": 7 }
   ],
   "specialTiles": [
-    { "q": 5, "r": 3, "terrain": "Hill" },
+    { "q": 2, "r": 2, "terrain": "Hill" },
+    { "q": 5, "r": 2, "terrain": "Hill" },
+    { "q": 6, "r": 2, "terrain": "Hill" },
     { "q": 6, "r": 3, "terrain": "Hill" },
     { "q": 4, "r": 4, "terrain": "Hill" },
     { "q": 5, "r": 4, "terrain": "Hill" },
-    { "q": 4, "r": 5, "terrain": "Hill" },
-    { "q": 2, "r": 3, "terrain": "Hill" },
+    { "q": 6, "r": 5, "terrain": "Hill" },
+    { "q": 5, "r": 1, "terrain": "Obstacle" },
     { "q": 4, "r": 2, "terrain": "Obstacle" },
-    { "q": 5, "r": 2, "terrain": "Obstacle" },
+    { "q": 2, "r": 5, "terrain": "Obstacle" },
     { "q": 2, "r": 6, "terrain": "Obstacle" },
     { "q": 3, "r": 6, "terrain": "Obstacle" },
-    { "q": 7, "r": 2, "terrain": "Obstacle" },
-    { "q": 5, "r": 6, "terrain": "Obstacle" },
-    { "q": 5, "r": 1, "terrain": "Forest" },
-    { "q": 6, "r": 1, "terrain": "Forest" },
-    { "q": 7, "r": 1, "terrain": "Forest" },
+    { "q": 8, "r": 3, "terrain": "Obstacle" },
+    { "q": 7, "r": 0, "terrain": "Forest" },
+    { "q": 8, "r": 1, "terrain": "Forest" },
+    { "q": 0, "r": 7, "terrain": "Forest" },
+    { "q": 1, "r": 7, "terrain": "Forest" },
     { "q": 2, "r": 7, "terrain": "Forest" },
     { "q": 3, "r": 7, "terrain": "Forest" },
-    { "q": 4, "r": 7, "terrain": "Forest" }
+    { "q": 0, "r": 8, "terrain": "Forest" },
+    { "q": 3, "r": 8, "terrain": "Forest" }
   ],
   "enemies": [
-    { "instanceId": "E01", "unitClass": "Archer", "aiType": "TriangleHunter", "q": 6, "r": 3, "statMultiplier": 1.02 },
+    { "instanceId": "E01", "unitClass": "Archer", "aiType": "TriangleHunter", "q": 6, "r": 2, "statMultiplier": 1.02 },
     { "instanceId": "E02", "unitClass": "Archer", "aiType": "TriangleHunter", "q": 5, "r": 4, "statMultiplier": 1.02 },
-    { "instanceId": "E03", "unitClass": "Shield", "aiType": "TriangleHunter", "q": 5, "r": 3, "statMultiplier": 1.02 },
-    { "instanceId": "E04", "unitClass": "Shield", "aiType": "TriangleHunter", "q": 4, "r": 5, "statMultiplier": 1.02 },
-    { "instanceId": "E05", "unitClass": "Axe", "aiType": "TriangleHunter", "q": 7, "r": 4, "statMultiplier": 1.02 },
-    { "instanceId": "E06", "unitClass": "Lance", "aiType": "Aggressive", "q": 6, "r": 1, "statMultiplier": 1.02 }
+    { "instanceId": "E03", "unitClass": "Shield", "aiType": "TriangleHunter", "q": 5, "r": 2, "statMultiplier": 1.02 },
+    { "instanceId": "E04", "unitClass": "Shield", "aiType": "TriangleHunter", "q": 4, "r": 4, "statMultiplier": 1.02 },
+    { "instanceId": "E05", "unitClass": "Axe", "aiType": "TriangleHunter", "q": 6, "r": 5, "statMultiplier": 1.02 },
+    { "instanceId": "E06", "unitClass": "Lance", "aiType": "Aggressive", "q": 4, "r": 7, "statMultiplier": 1.02 }
   ]
 }

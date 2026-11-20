@@ -118,7 +118,7 @@ namespace HexStrategy.Core.Entities
             int damage = _ruleEngine.CalculateSkillDamage(session, caster, target, _damageMultiplier);
 
             bool wasEnraged = target.IsEnragedPhase;
-            target.TakeDamage(damage);
+            _ruleEngine.ApplyHitDamage(target, damage);
             bool bossPhaseChanged = !wasEnraged && target.IsEnragedPhase;
             bool defeated = !target.IsAlive;
             if (defeated && target.Faction == Faction.Enemy)

@@ -70,6 +70,7 @@ namespace HexStrategy.App.Bootstrap
         private void Awake()
         {
             EnsureAdapterComponents();
+            _hudView?.BindVisualSource(_battleView);
             BootstrapDependencies(Application.streamingAssetsPath, Application.persistentDataPath);
             BindHudEvents();
         }
@@ -269,7 +270,10 @@ namespace HexStrategy.App.Bootstrap
             try
             {
                 BuildBattleController(_activeLevel.LevelId, squadToUse);
-                _hudView?.ShowNotification($"Đã khởi động lại sạch Màn {_activeLevel.LevelIndex}!");
+                _hudView?.ShowNotification(
+                    $"Đã khởi động lại Màn {_activeLevel.LevelIndex}! Ấn vào quân để sắp xếp đội hình (giới hạn 2 hàng đầu), sau đó nhấn BẮT ĐẦU TRẬN [Enter].",
+                    isError: false,
+                    durationOverride: 5.5f);
             }
             catch (GameException ex)
             {
@@ -398,17 +402,10 @@ namespace HexStrategy.App.Bootstrap
                 _scoreCalculator,
                 _aiStrategies);
 
-            _activeTurnManager.Subscribe(this);
-            if (_battleView != null)
-            {
-                _battleView.BindSession(session);
-                _activeTurnManager.Subscribe(_battleView);
-            }
-
             if (_hudView != null)
             {
+                _hudView.BindVisualSource(_battleView);
                 _hudView.ShowBattleHud(session, level.Title);
-                _activeTurnManager.Subscribe(_hudView);
             }
 
             if (_audioController != null)
@@ -418,8 +415,28 @@ namespace HexStrategy.App.Bootstrap
                     Unit unit = session.GetUnitById(unitId);
                     return unit != null ? (WeaponType?)unit.WeaponType : null;
                 });
-                _activeTurnManager.Subscribe(_audioController);
                 _audioController.PlayBattleBgm(level.ObjectiveType == ObjectiveType.BossKill);
+            }
+
+            if (_battleView != null)
+            {
+                _battleView.BindSession(session);
+                _battleView.SetDownstreamObservers(this, _hudView, _audioController);
+                _battleView.SetEnemyActionStatusCallback(status => _hudView?.ShowAiActionBanner(status));
+                _activeTurnManager.Subscribe(_battleView);
+            }
+            else
+            {
+                _activeTurnManager.Subscribe(this);
+                if (_hudView != null)
+                {
+                    _activeTurnManager.Subscribe(_hudView);
+                }
+
+                if (_audioController != null)
+                {
+                    _activeTurnManager.Subscribe(_audioController);
+                }
             }
 
             HexCoordinateMapper mapper = _battleView != null ? _battleView.Mapper : new HexCoordinateMapper();
@@ -493,8 +510,12 @@ namespace HexStrategy.App.Bootstrap
 
             if (_battleView != null)
             {
+                _battleView.ClearDownstreamObservers();
+                _battleView.SetEnemyActionStatusCallback(null);
                 _battleView.ClearBoard();
             }
+
+            _hudView?.ShowAiActionBanner(null);
 
             if (_inputAdapter != null)
             {
@@ -754,7 +775,7 @@ namespace HexStrategy.App.Bootstrap
 
         private static List<SquadSlotSelection> BuildDefaultSquadSelections(LevelDefinition level)
         {
-            // Uses the 5 allowed player classes (Sword, Axe, Lance, Archer, Shield — zero Berserker, zero currency)
+            // Uses the 5 player unit classes (Sword, Axe, Lance, Archer, Shield)
             UnitClass[] defaultOrder =
             {
                 UnitClass.Sword,

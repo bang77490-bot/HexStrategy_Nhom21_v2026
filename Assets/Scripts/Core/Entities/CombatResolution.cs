@@ -11,6 +11,7 @@ namespace HexStrategy.Core.Entities
         private readonly string _bossPhaseChangedUnitId;
         private readonly bool _targetDefeated;
         private readonly bool _attackerDefeated;
+        private readonly bool _counterTriggered;
 
         public CombatResolution(
             string attackerId,
@@ -21,7 +22,8 @@ namespace HexStrategy.Core.Entities
             bool bossPhaseChanged,
             string bossPhaseChangedUnitId,
             bool targetDefeated,
-            bool attackerDefeated)
+            bool attackerDefeated,
+            bool counterTriggered = false)
         {
             _attackerId = attackerId;
             _targetId = targetId;
@@ -32,6 +34,7 @@ namespace HexStrategy.Core.Entities
             _bossPhaseChangedUnitId = bossPhaseChangedUnitId;
             _targetDefeated = targetDefeated;
             _attackerDefeated = attackerDefeated;
+            _counterTriggered = counterTriggered || counterDamage > 0;
         }
 
         public string AttackerId => _attackerId;
@@ -43,5 +46,6 @@ namespace HexStrategy.Core.Entities
         public string BossPhaseChangedUnitId => _bossPhaseChangedUnitId;
         public bool TargetDefeated => _targetDefeated;
         public bool AttackerDefeated => _attackerDefeated;
+        public bool CounterTriggered => _counterTriggered;
     }
 }
