@@ -82,6 +82,11 @@ namespace HexStrategy.App.Editor
             public Text ObjectiveText;
             public Text SelectedUnitText;
             public Text CombatPreviewText;
+            public Text ResultTitleText;
+            public Text ResultSubtitleText;
+            public Image ResultBannerBackground;
+            public Image ResultBannerBorder;
+            public Image ResultDividerImage;
             public Text ResultSummaryText;
             public Text HighScoresText;
             public Text SquadPrepSummaryText;
@@ -94,6 +99,8 @@ namespace HexStrategy.App.Editor
             public Button TacticalSkill1Button;
             public Button TacticalSkill2Button;
             public Button EndTurnButton;
+            public Button BattleSquadPrepButton;
+            public Button PauseSquadPrepButton;
             public Button BattleMuteAllButton;
             public Button PauseToggleBgmButton;
             public Button PauseToggleSfxButton;
@@ -617,20 +624,24 @@ namespace HexStrategy.App.Editor
             refs.TurnHeaderText = CreateText("TurnHeaderText", infoCol.transform, font, "Vòng 1 — Lượt Người chơi", 26, FontStyle.Bold, ColGold, TextAnchor.MiddleLeft, preferredHeight: 36f);
             refs.ObjectiveText = CreateText("ObjectiveText", infoCol.transform, font, "Mục tiêu: Tiêu diệt toàn bộ địch", 19, FontStyle.Normal, ColTextPrimary, TextAnchor.MiddleLeft, preferredHeight: 28f);
 
-            Button btnSave = CreateFixedWidthButton("BtnSave", topBar.transform, font, "Lưu [F5]", ColBtnSteel, 18, width: 124f);
+            Button btnSave = CreateFixedWidthButton("BtnSave", topBar.transform, font, "Lưu [F5]", ColBtnSteel, 18, width: 120f);
             BindVoid(btnSave, hud.TriggerSave);
 
-            Button btnLoad = CreateFixedWidthButton("BtnLoad", topBar.transform, font, "Nạp [F9]", ColBtnSteel, 18, width: 124f);
+            Button btnLoad = CreateFixedWidthButton("BtnLoad", topBar.transform, font, "Nạp [F9]", ColBtnSteel, 18, width: 120f);
             BindVoid(btnLoad, hud.TriggerLoad);
 
-            Button btnMute = CreateFixedWidthButton("BtnMuteAudio", topBar.transform, font, "Loa: BẬT", ColBtnSteel, 18, width: 152f);
+            Button btnSquadPrep = CreateFixedWidthButton("BtnBattleSquadPrep", topBar.transform, font, "Đổi đội hình", ColBtnAmber, 18, width: 148f);
+            BindVoid(btnSquadPrep, hud.TriggerReturnToSquadPrep);
+            refs.BattleSquadPrepButton = btnSquadPrep;
+
+            Button btnMute = CreateFixedWidthButton("BtnMuteAudio", topBar.transform, font, "Loa: BẬT", ColBtnSteel, 18, width: 148f);
             BindVoid(btnMute, hud.TriggerToggleAllAudioMute);
             refs.BattleMuteAllButton = btnMute;
 
-            Button btnHelp = CreateFixedWidthButton("BtnHelp", topBar.transform, font, "Trợ giúp [H]", ColBtnNeutral, 18, width: 152f);
+            Button btnHelp = CreateFixedWidthButton("BtnHelp", topBar.transform, font, "Trợ giúp [H]", ColBtnNeutral, 18, width: 148f);
             BindVoid(btnHelp, hud.ToggleHelpReference);
 
-            Button btnPause = CreateFixedWidthButton("BtnPause", topBar.transform, font, "Tạm dừng [Esc]", ColBtnDanger, 18, width: 176f);
+            Button btnPause = CreateFixedWidthButton("BtnPause", topBar.transform, font, "Tạm dừng [Esc]", ColBtnDanger, 18, width: 172f);
             BindVoid(btnPause, hud.TriggerPause);
 
             // --- BOTTOM BAR ---
@@ -748,37 +759,41 @@ namespace HexStrategy.App.Editor
             GameObject panel = CreateFullScreenPanel("PauseOverlayPanel", canvasRoot, ColBackdropDim, raycastTarget: true, isOverlay: true);
             refs.PauseOverlayPanel = panel;
 
-            GameObject card = CreateCenteredCard("PauseCard", panel.transform, new Vector2(560f, 704f), ColCard);
-            AddVerticalLayout(card, spacing: 13f, padding: new RectOffset(44, 44, 32, 32));
+            GameObject card = CreateCenteredCard("PauseCard", panel.transform, new Vector2(560f, 748f), ColCard);
+            AddVerticalLayout(card, spacing: 12f, padding: new RectOffset(44, 44, 30, 30));
 
             CreateText("PauseTitle", card.transform, font, "TẠM DỪNG TRẬN ĐẤU", 34, FontStyle.Bold, ColGold, TextAnchor.MiddleCenter, preferredHeight: 48f);
             CreateDividerLine("PauseTitleDivider", card.transform, ColDividerGold, preferredHeight: 10f);
 
-            Button btnResume = CreateButton("BtnResume", card.transform, font, "Tiếp tục trận đấu", ColBtnPrimary, 22, preferredHeight: 58f, isPrimary: true);
+            Button btnResume = CreateButton("BtnResume", card.transform, font, "Tiếp tục trận đấu", ColBtnPrimary, 22, preferredHeight: 56f, isPrimary: true);
             BindVoid(btnResume, hud.TriggerResume);
 
-            Button btnSave = CreateButton("BtnPauseSave", card.transform, font, "Lưu trận đấu", ColBtnSteel, 21, preferredHeight: 54f);
+            Button btnSave = CreateButton("BtnPauseSave", card.transform, font, "Lưu trận đấu", ColBtnSteel, 21, preferredHeight: 52f);
             BindVoid(btnSave, hud.TriggerSave);
 
-            Button btnLoad = CreateButton("BtnPauseLoad", card.transform, font, "Nạp trận đã lưu", ColBtnSteel, 21, preferredHeight: 54f);
+            Button btnLoad = CreateButton("BtnPauseLoad", card.transform, font, "Nạp trận đã lưu", ColBtnSteel, 21, preferredHeight: 52f);
             BindVoid(btnLoad, hud.TriggerLoad);
 
-            Button btnRestart = CreateButton("BtnPauseRestart", card.transform, font, "Chơi lại màn này (Clean Replay)", ColBtnAmber, 21, preferredHeight: 54f);
+            Button btnRestart = CreateButton("BtnPauseRestart", card.transform, font, "Chơi lại màn này (Clean Replay)", ColBtnAmber, 21, preferredHeight: 52f);
             BindVoid(btnRestart, hud.TriggerRestart);
 
-            GameObject audioRow = CreateContainer("AudioMuteRow", card.transform, preferredHeight: 54f);
+            Button btnSquadPrep = CreateButton("BtnPauseSquadPrep", card.transform, font, "Chọn lại đội hình màn này", ColBtnAmber, 21, preferredHeight: 52f);
+            BindVoid(btnSquadPrep, hud.TriggerReturnToSquadPrep);
+            refs.PauseSquadPrepButton = btnSquadPrep;
+
+            GameObject audioRow = CreateContainer("AudioMuteRow", card.transform, preferredHeight: 52f);
             AddHorizontalLayout(audioRow, spacing: 12f);
-            Button btnBgm = CreateButton("BtnToggleBgmMute", audioRow.transform, font, "BGM: BẬT", ColBtnSteel, 19, preferredHeight: 52f);
+            Button btnBgm = CreateButton("BtnToggleBgmMute", audioRow.transform, font, "BGM: BẬT", ColBtnSteel, 19, preferredHeight: 50f);
             BindVoid(btnBgm, hud.TriggerToggleBgmMute);
             refs.PauseToggleBgmButton = btnBgm;
-            Button btnSfx = CreateButton("BtnToggleSfxMute", audioRow.transform, font, "SFX: BẬT", ColBtnSteel, 19, preferredHeight: 52f);
+            Button btnSfx = CreateButton("BtnToggleSfxMute", audioRow.transform, font, "SFX: BẬT", ColBtnSteel, 19, preferredHeight: 50f);
             BindVoid(btnSfx, hud.TriggerToggleSfxMute);
             refs.PauseToggleSfxButton = btnSfx;
 
-            Button btnHelp = CreateButton("BtnPauseHelp", card.transform, font, "Hướng dẫn & Phím tắt [H]", ColBtnNeutral, 20, preferredHeight: 52f);
+            Button btnHelp = CreateButton("BtnPauseHelp", card.transform, font, "Hướng dẫn & Phím tắt [H]", ColBtnNeutral, 20, preferredHeight: 50f);
             BindVoid(btnHelp, hud.ToggleHelpReference);
 
-            Button btnMenu = CreateButton("BtnPauseMainMenu", card.transform, font, "Về Menu Chính", ColBtnDanger, 21, preferredHeight: 54f);
+            Button btnMenu = CreateButton("BtnPauseMainMenu", card.transform, font, "Về Menu Chính", ColBtnDanger, 21, preferredHeight: 52f);
             BindVoid(btnMenu, hud.TriggerBackToMenu);
 
             panel.SetActive(false);
@@ -792,13 +807,54 @@ namespace HexStrategy.App.Editor
             GameObject panel = CreateFullScreenPanel("ResultOverlayPanel", canvasRoot, ColBackdropDim, raycastTarget: true, isOverlay: true);
             refs.ResultOverlayPanel = panel;
 
-            GameObject card = CreateCenteredCard("ResultCard", panel.transform, new Vector2(760f, 696f), ColCard);
-            AddVerticalLayout(card, spacing: 16f, padding: new RectOffset(44, 44, 34, 34));
+            GameObject card = CreateCenteredCard("ResultCard", panel.transform, new Vector2(780f, 756f), ColCard);
+            AddVerticalLayout(card, spacing: 14f, padding: new RectOffset(44, 44, 30, 30));
 
-            CreateText("ResultTitle", card.transform, font, "KẾT QUẢ TRẬN ĐẤU", 36, FontStyle.Bold, ColGold, TextAnchor.MiddleCenter, preferredHeight: 48f);
-            CreateDividerLine("ResultTitleDivider", card.transform, ColDividerGold, preferredHeight: 10f);
+            // Medieval Victory / Defeat Crest Banner (dynamically themed in HudView.ShowBattleResult)
+            GameObject bannerBox = CreatePanelBox("ResultBannerBox", card.transform, new Color(0.13f, 0.30f, 0.23f, 0.96f), preferredHeight: 128f);
+            Image bannerBg = bannerBox.GetComponent<Image>();
+            bannerBg.raycastTarget = false;
+            refs.ResultBannerBackground = bannerBg;
 
-            GameObject summaryBox = CreatePanelBox("ResultSummaryBox", card.transform, ColSubPanel, preferredHeight: 330f);
+            var bannerBorderGo = new GameObject("ResultBannerBorder", typeof(RectTransform), typeof(Image));
+            bannerBorderGo.transform.SetParent(bannerBox.transform, worldPositionStays: false);
+            StretchFull(bannerBorderGo.GetComponent<RectTransform>());
+            Image bannerBorderImg = bannerBorderGo.GetComponent<Image>();
+            ApplySlicedSprite(bannerBorderImg, _activeTheme?.SelectionFrame);
+            bannerBorderImg.color = new Color(0.98f, 0.82f, 0.34f, 0.96f);
+            bannerBorderImg.raycastTarget = false;
+            refs.ResultBannerBorder = bannerBorderImg;
+
+            var bannerContent = new GameObject("ResultBannerContent", typeof(RectTransform));
+            bannerContent.transform.SetParent(bannerBox.transform, worldPositionStays: false);
+            StretchFull(bannerContent.GetComponent<RectTransform>());
+            VerticalLayoutGroup bannerLayout = bannerContent.AddComponent<VerticalLayoutGroup>();
+            bannerLayout.spacing = 2f;
+            bannerLayout.padding = new RectOffset(16, 16, 10, 10);
+            bannerLayout.childAlignment = TextAnchor.MiddleCenter;
+            bannerLayout.childControlWidth = true;
+            bannerLayout.childControlHeight = true;
+            bannerLayout.childForceExpandWidth = true;
+            bannerLayout.childForceExpandHeight = false;
+
+            Text resultTitle = CreateText("ResultTitle", bannerContent.transform, font, "VICTORY", 64, FontStyle.Bold, new Color(1.0f, 0.87f, 0.34f, 1.0f), TextAnchor.MiddleCenter, preferredHeight: 74f);
+            resultTitle.raycastTarget = false;
+            Outline titleOutline = resultTitle.gameObject.AddComponent<Outline>();
+            titleOutline.effectColor = new Color(0.24f, 0.15f, 0.03f, 0.96f);
+            titleOutline.effectDistance = new Vector2(2.5f, -2.5f);
+            Shadow titleShadow = resultTitle.gameObject.AddComponent<Shadow>();
+            titleShadow.effectColor = new Color(0.04f, 0.10f, 0.07f, 0.86f);
+            titleShadow.effectDistance = new Vector2(0f, -5f);
+            refs.ResultTitleText = resultTitle;
+
+            Text resultSubtitle = CreateText("ResultSubtitle", bannerContent.transform, font, "CHIẾN THẮNG MÀN 1", 20, FontStyle.Bold, new Color(0.62f, 0.94f, 0.76f, 1.0f), TextAnchor.MiddleCenter, preferredHeight: 28f);
+            resultSubtitle.raycastTarget = false;
+            refs.ResultSubtitleText = resultSubtitle;
+
+            GameObject dividerGo = CreateDividerLine("ResultTitleDivider", card.transform, ColDividerGold, preferredHeight: 10f);
+            refs.ResultDividerImage = dividerGo.GetComponent<Image>();
+
+            GameObject summaryBox = CreatePanelBox("ResultSummaryBox", card.transform, ColSubPanel, preferredHeight: 318f);
             refs.ResultSummaryText = CreateStretchedText(
                 "ResultSummaryText",
                 summaryBox.transform,
@@ -810,6 +866,7 @@ namespace HexStrategy.App.Editor
                 TextAnchor.MiddleCenter,
                 paddingX: 24f,
                 paddingY: 18f);
+            refs.ResultSummaryText.supportRichText = true;
 
             Button btnNext = CreateButton("BtnNextLevel", card.transform, font, "Màn tiếp theo", ColBtnPrimary, 23, preferredHeight: 58f, isPrimary: true);
             BindVoid(btnNext, hud.TriggerNextLevel);
@@ -1020,6 +1077,11 @@ namespace HexStrategy.App.Editor
             SetObjectProperty(so, "_objectiveText", refs.ObjectiveText);
             SetObjectProperty(so, "_selectedUnitText", refs.SelectedUnitText);
             SetObjectProperty(so, "_combatPreviewText", refs.CombatPreviewText);
+            SetObjectProperty(so, "_resultTitleText", refs.ResultTitleText);
+            SetObjectProperty(so, "_resultSubtitleText", refs.ResultSubtitleText);
+            SetObjectProperty(so, "_resultBannerBackground", refs.ResultBannerBackground);
+            SetObjectProperty(so, "_resultBannerBorder", refs.ResultBannerBorder);
+            SetObjectProperty(so, "_resultDividerImage", refs.ResultDividerImage);
             SetObjectProperty(so, "_resultSummaryText", refs.ResultSummaryText);
             SetObjectProperty(so, "_highScoresText", refs.HighScoresText);
             SetObjectProperty(so, "_squadPrepSummaryText", refs.SquadPrepSummaryText);
@@ -1032,6 +1094,8 @@ namespace HexStrategy.App.Editor
             SetObjectProperty(so, "_tacticalSkill1Button", refs.TacticalSkill1Button);
             SetObjectProperty(so, "_tacticalSkill2Button", refs.TacticalSkill2Button);
             SetObjectProperty(so, "_endTurnButton", refs.EndTurnButton);
+            SetObjectProperty(so, "_battleSquadPrepButton", refs.BattleSquadPrepButton);
+            SetObjectProperty(so, "_pauseSquadPrepButton", refs.PauseSquadPrepButton);
             SetObjectProperty(so, "_battleMuteAllButton", refs.BattleMuteAllButton);
             SetObjectProperty(so, "_pauseToggleBgmButton", refs.PauseToggleBgmButton);
             SetObjectProperty(so, "_pauseToggleSfxButton", refs.PauseToggleSfxButton);

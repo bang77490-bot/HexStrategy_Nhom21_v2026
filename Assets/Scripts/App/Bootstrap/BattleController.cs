@@ -95,7 +95,10 @@ namespace HexStrategy.App.Bootstrap
         public void Detach()
         {
             DetachInputEvents();
+            _battleView?.ClearHighlights();
+            _battleView?.SetPlaybackPaused(false);
             _audioController?.SetPausedDucking(false);
+            _turnManager = null;
             _isInitialized = false;
             _selectedUnitId = null;
             _activeSkillId = null;

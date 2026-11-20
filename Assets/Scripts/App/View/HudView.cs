@@ -34,6 +34,27 @@ namespace HexStrategy.App.View
         private static readonly Color ColLevelSelectedBg = new Color(0.54f, 0.39f, 0.22f, 1.0f);
         private static readonly Color ColLevelNormalBg = new Color(0.35f, 0.41f, 0.48f, 1.0f);
 
+        // Distinct medieval Victory (radiant gold + royal emerald) vs Defeat (deep crimson + somber ash) palettes
+        private static readonly Color ColVictoryTitle = new Color(1.0f, 0.87f, 0.34f, 1.0f);
+        private static readonly Color ColVictoryTitleOutline = new Color(0.24f, 0.15f, 0.03f, 0.96f);
+        private static readonly Color ColVictoryTitleShadow = new Color(0.04f, 0.10f, 0.07f, 0.86f);
+        private static readonly Color ColVictorySubtitle = new Color(0.62f, 0.94f, 0.76f, 1.0f);
+        private static readonly Color ColVictoryBannerBg = new Color(0.13f, 0.30f, 0.23f, 0.96f);
+        private static readonly Color ColVictoryBannerBorder = new Color(0.98f, 0.82f, 0.34f, 0.96f);
+        private static readonly Color ColVictoryDivider = new Color(0.96f, 0.80f, 0.36f, 0.92f);
+        private static readonly Color ColVictoryCardBg = new Color(0.35f, 0.28f, 0.19f, 0.97f);
+        private static readonly Color ColVictorySummaryText = new Color(0.97f, 0.95f, 0.88f, 1.0f);
+
+        private static readonly Color ColDefeatTitle = new Color(0.88f, 0.26f, 0.24f, 1.0f);
+        private static readonly Color ColDefeatTitleOutline = new Color(0.14f, 0.04f, 0.05f, 0.96f);
+        private static readonly Color ColDefeatTitleShadow = new Color(0.04f, 0.03f, 0.03f, 0.90f);
+        private static readonly Color ColDefeatSubtitle = new Color(0.75f, 0.70f, 0.70f, 1.0f);
+        private static readonly Color ColDefeatBannerBg = new Color(0.24f, 0.11f, 0.12f, 0.96f);
+        private static readonly Color ColDefeatBannerBorder = new Color(0.68f, 0.24f, 0.24f, 0.88f);
+        private static readonly Color ColDefeatDivider = new Color(0.62f, 0.25f, 0.25f, 0.84f);
+        private static readonly Color ColDefeatCardBg = new Color(0.25f, 0.21f, 0.21f, 0.97f);
+        private static readonly Color ColDefeatSummaryText = new Color(0.84f, 0.80f, 0.80f, 1.0f);
+
         [Header("Top-Level Panels (Optional Inspector Bindings)")]
         [SerializeField] private GameObject _mainMenuPanel;
         [SerializeField] private GameObject _squadPrepPanel;
@@ -50,6 +71,11 @@ namespace HexStrategy.App.View
         [SerializeField] private Text _objectiveText;
         [SerializeField] private Text _selectedUnitText;
         [SerializeField] private Text _combatPreviewText;
+        [SerializeField] private Text _resultTitleText;
+        [SerializeField] private Text _resultSubtitleText;
+        [SerializeField] private Image _resultBannerBackground;
+        [SerializeField] private Image _resultBannerBorder;
+        [SerializeField] private Image _resultDividerImage;
         [SerializeField] private Text _resultSummaryText;
         [SerializeField] private Text _highScoresText;
         [SerializeField] private Text _squadPrepSummaryText;
@@ -61,6 +87,8 @@ namespace HexStrategy.App.View
         [SerializeField] private Button _tacticalSkill1Button;
         [SerializeField] private Button _tacticalSkill2Button;
         [SerializeField] private Button _endTurnButton;
+        [SerializeField] private Button _battleSquadPrepButton;
+        [SerializeField] private Button _pauseSquadPrepButton;
         [SerializeField] private Button _battleMuteAllButton;
         [SerializeField] private Button _pauseToggleBgmButton;
         [SerializeField] private Button _pauseToggleSfxButton;
@@ -118,6 +146,7 @@ namespace HexStrategy.App.View
         public event Action<string> OnLevelSelected;
         public event Action<IReadOnlyList<SquadSlotSelection>> OnStartBattleClicked;
         public event Action OnBackToMenuClicked;
+        public event Action OnReturnToSquadPrepClicked;
         public event Action OnPauseClicked;
         public event Action OnResumeClicked;
         public event Action OnSaveClicked;
@@ -251,6 +280,7 @@ namespace HexStrategy.App.View
         {
             if (paused)
             {
+                EnsurePauseOverlaySquadPrepButtonBound();
                 SetScreen(AppScreenState.Paused);
                 RefreshAudioButtonStates(_lastBgmMuted, _lastSfxMuted);
             }
@@ -259,6 +289,18 @@ namespace HexStrategy.App.View
                 SetScreen(AppScreenState.Battle);
                 RefreshAudioButtonStates(_lastBgmMuted, _lastSfxMuted);
             }
+        }
+
+        public void ClearActiveBattleState()
+        {
+            _activeSession = null;
+            _activeMaxTurnLimit = 0;
+            ShowAiActionBanner(null);
+            HideCombatPreview();
+            _isHelpVisible = false;
+            SetActiveSafe(_helpReferencePanel, false);
+            _notificationTimer = 0f;
+            SetActiveSafe(_notificationPanel, false);
         }
 
         public void RefreshAudioButtonStates(bool isBgmMuted, bool isSfxMuted)
@@ -867,36 +909,247 @@ namespace HexStrategy.App.View
         {
             ShowAiActionBanner(null);
             SetScreen(AppScreenState.Result);
+            EnsureResultHeaderElementsBound();
+
+            bool isVictory = outcome == BattleOutcome.Victory;
             if (_nextLevelButton != null)
             {
-                _nextLevelButton.gameObject.SetActive(outcome == BattleOutcome.Victory && hasNextLevel);
+                _nextLevelButton.gameObject.SetActive(isVictory && hasNextLevel);
             }
+
+            ApplyResultBannerTheme(isVictory, levelIndex, hasNextLevel);
 
             if (_resultSummaryText != null)
             {
-                if (outcome == BattleOutcome.Victory)
+                _resultSummaryText.supportRichText = true;
+                _resultSummaryText.color = isVictory ? ColVictorySummaryText : ColDefeatSummaryText;
+
+                if (isVictory)
                 {
-                    string header = !hasNextLevel
-                        ? "CHIẾN THẮNG CHIẾN DỊCH! (CAMPAIGN CLEARED)"
-                        : $"CHIẾN THẮNG MÀN {levelIndex}!";
                     _resultSummaryText.text =
-                        $"{header}\n" +
                         $"Điểm hoàn thành: +{breakdown.BaseClearScore}\n" +
                         $"Tiêu diệt địch: +{breakdown.KillScore}\n" +
                         $"Quân sống sót: +{breakdown.SurvivalScore}\n" +
                         $"Thưởng vượt lượt chuẩn: +{breakdown.ParTurnScore}\n" +
                         $"Đánh kẹp đôi (Flank): +{breakdown.FlankScore}\n" +
-                        $"Đẩy va chạm (Collision): +{breakdown.CollisionScore}\n" +
-                        $"TỔNG ĐIỂM: {breakdown.TotalScore}";
+                        $"Đẩy va chạm (Collision): +{breakdown.CollisionScore}\n\n" +
+                        $"<color=#FFE066><b>TỔNG ĐIỂM: {breakdown.TotalScore}</b></color>";
                 }
                 else
                 {
                     _resultSummaryText.text =
-                        $"THẤT BẠI Ở MÀN {levelIndex}\n" +
-                        "Tổng điểm màn: 0\n" +
+                        "<color=#D96A66><b>Tổng điểm màn: 0</b></color>\n\n" +
+                        "Phòng tuyến đã thất thủ trước quân địch.\n" +
                         "Hãy điều chỉnh đội hình hoặc vị trí chiến thuật rồi thử lại!";
                 }
             }
+        }
+
+        private void ApplyResultBannerTheme(bool isVictory, int levelIndex, bool hasNextLevel)
+        {
+            if (_resultTitleText != null)
+            {
+                _resultTitleText.text = isVictory ? "VICTORY" : "DEFEAT";
+                _resultTitleText.fontSize = 64;
+                _resultTitleText.fontStyle = FontStyle.Bold;
+                _resultTitleText.color = isVictory ? ColVictoryTitle : ColDefeatTitle;
+
+                Outline outline = _resultTitleText.GetComponent<Outline>();
+                if (outline == null)
+                {
+                    outline = _resultTitleText.gameObject.AddComponent<Outline>();
+                    outline.effectDistance = new Vector2(2.5f, -2.5f);
+                }
+                outline.effectColor = isVictory ? ColVictoryTitleOutline : ColDefeatTitleOutline;
+
+                Shadow shadow = _resultTitleText.GetComponent<Shadow>();
+                if (shadow == null || ReferenceEquals(shadow, outline))
+                {
+                    Shadow[] shadows = _resultTitleText.GetComponents<Shadow>();
+                    shadow = null;
+                    for (int i = 0; i < shadows.Length; i++)
+                    {
+                        if (!(shadows[i] is Outline))
+                        {
+                            shadow = shadows[i];
+                            break;
+                        }
+                    }
+
+                    if (shadow == null)
+                    {
+                        shadow = _resultTitleText.gameObject.AddComponent<Shadow>();
+                        shadow.effectDistance = new Vector2(0f, -5f);
+                    }
+                }
+                shadow.effectColor = isVictory ? ColVictoryTitleShadow : ColDefeatTitleShadow;
+            }
+
+            if (_resultSubtitleText != null)
+            {
+                _resultSubtitleText.text = isVictory
+                    ? (!hasNextLevel ? "CHIẾN THẮNG CHIẾN DỊCH — TOÀN THẮNG 7 MÀN!" : $"CHIẾN THẮNG MÀN {levelIndex}")
+                    : $"THẤT BẠI Ở MÀN {levelIndex}";
+                _resultSubtitleText.color = isVictory ? ColVictorySubtitle : ColDefeatSubtitle;
+            }
+
+            if (_resultBannerBackground != null)
+            {
+                _resultBannerBackground.color = isVictory ? ColVictoryBannerBg : ColDefeatBannerBg;
+            }
+
+            if (_resultBannerBorder != null)
+            {
+                _resultBannerBorder.color = isVictory ? ColVictoryBannerBorder : ColDefeatBannerBorder;
+            }
+
+            if (_resultDividerImage != null)
+            {
+                _resultDividerImage.color = isVictory ? ColVictoryDivider : ColDefeatDivider;
+            }
+
+            if (_resultOverlayPanel != null)
+            {
+                Transform cardTf = _resultOverlayPanel.transform.Find("ResultCard");
+                if (cardTf != null)
+                {
+                    Image cardImg = cardTf.GetComponent<Image>();
+                    if (cardImg != null)
+                    {
+                        cardImg.color = isVictory ? ColVictoryCardBg : ColDefeatCardBg;
+                    }
+                }
+            }
+        }
+
+        private void EnsureResultHeaderElementsBound()
+        {
+            if (_resultOverlayPanel == null)
+            {
+                return;
+            }
+
+            Transform card = _resultOverlayPanel.transform.Find("ResultCard");
+            if (card == null)
+            {
+                return;
+            }
+
+            if (_resultDividerImage == null)
+            {
+                Transform divTf = card.Find("ResultTitleDivider");
+                if (divTf != null)
+                {
+                    _resultDividerImage = divTf.GetComponent<Image>();
+                }
+            }
+
+            Transform bannerBox = card.Find("ResultBannerBox");
+            if (bannerBox != null)
+            {
+                if (_resultBannerBackground == null) _resultBannerBackground = bannerBox.GetComponent<Image>();
+                if (_resultBannerBorder == null)
+                {
+                    Transform borderTf = bannerBox.Find("ResultBannerBorder");
+                    if (borderTf != null) _resultBannerBorder = borderTf.GetComponent<Image>();
+                }
+
+                Transform contentTf = bannerBox.Find("ResultBannerContent");
+                if (contentTf != null)
+                {
+                    if (_resultTitleText == null)
+                    {
+                        Transform titleTf = contentTf.Find("ResultTitle");
+                        if (titleTf != null) _resultTitleText = titleTf.GetComponent<Text>();
+                    }
+
+                    if (_resultSubtitleText == null)
+                    {
+                        Transform subTf = contentTf.Find("ResultSubtitle");
+                        if (subTf != null) _resultSubtitleText = subTf.GetComponent<Text>();
+                    }
+                }
+
+                return;
+            }
+
+            // Runtime upgrade for older saved scenes that still have a plain single-line ResultTitle
+            Transform legacyTitle = card.Find("ResultTitle");
+            if (legacyTitle == null)
+            {
+                return;
+            }
+
+            RectTransform cardRt = card.GetComponent<RectTransform>();
+            if (cardRt != null && cardRt.sizeDelta.y < 756f)
+            {
+                cardRt.sizeDelta = new Vector2(Mathf.Max(cardRt.sizeDelta.x, 780f), 756f);
+            }
+
+            int insertIdx = legacyTitle.GetSiblingIndex();
+            var bannerGo = new GameObject("ResultBannerBox", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            bannerGo.transform.SetParent(card, worldPositionStays: false);
+            bannerGo.transform.SetSiblingIndex(insertIdx);
+            Image bannerImg = bannerGo.GetComponent<Image>();
+            ApplySlicedUiSprite(bannerImg, ResolveUiSprite(UiSpriteKind.SubPanel));
+            bannerImg.color = ColVictoryBannerBg;
+            bannerImg.raycastTarget = false;
+            LayoutElement bannerLe = bannerGo.GetComponent<LayoutElement>();
+            bannerLe.preferredHeight = 128f;
+            bannerLe.minHeight = 128f;
+            _resultBannerBackground = bannerImg;
+
+            var borderGo = new GameObject("ResultBannerBorder", typeof(RectTransform), typeof(Image));
+            borderGo.transform.SetParent(bannerGo.transform, worldPositionStays: false);
+            RectTransform brt = borderGo.GetComponent<RectTransform>();
+            brt.anchorMin = Vector2.zero;
+            brt.anchorMax = Vector2.one;
+            brt.offsetMin = Vector2.zero;
+            brt.offsetMax = Vector2.zero;
+            Image borderImg = borderGo.GetComponent<Image>();
+            ApplySlicedUiSprite(borderImg, ResolveBorderFrameSprite());
+            borderImg.color = ColVictoryBannerBorder;
+            borderImg.raycastTarget = false;
+            _resultBannerBorder = borderImg;
+
+            var contentGo = new GameObject("ResultBannerContent", typeof(RectTransform), typeof(VerticalLayoutGroup));
+            contentGo.transform.SetParent(bannerGo.transform, worldPositionStays: false);
+            RectTransform crt = contentGo.GetComponent<RectTransform>();
+            crt.anchorMin = Vector2.zero;
+            crt.anchorMax = Vector2.one;
+            crt.offsetMin = Vector2.zero;
+            crt.offsetMax = Vector2.zero;
+            VerticalLayoutGroup cvlg = contentGo.GetComponent<VerticalLayoutGroup>();
+            cvlg.spacing = 2f;
+            cvlg.padding = new RectOffset(16, 16, 10, 10);
+            cvlg.childAlignment = TextAnchor.MiddleCenter;
+            cvlg.childControlWidth = true;
+            cvlg.childControlHeight = true;
+            cvlg.childForceExpandWidth = true;
+            cvlg.childForceExpandHeight = false;
+
+            legacyTitle.SetParent(contentGo.transform, worldPositionStays: false);
+            _resultTitleText = legacyTitle.GetComponent<Text>();
+            if (_resultTitleText != null)
+            {
+                _resultTitleText.fontSize = 64;
+                _resultTitleText.fontStyle = FontStyle.Bold;
+                _resultTitleText.alignment = TextAnchor.MiddleCenter;
+                _resultTitleText.raycastTarget = false;
+            }
+            LayoutElement titleLe = legacyTitle.GetComponent<LayoutElement>() ?? legacyTitle.gameObject.AddComponent<LayoutElement>();
+            titleLe.preferredHeight = 74f;
+            titleLe.minHeight = 74f;
+
+            _resultSubtitleText = CreateRuntimeText(
+                "ResultSubtitle",
+                contentGo.transform,
+                string.Empty,
+                20,
+                FontStyle.Bold,
+                ColVictorySubtitle,
+                TextAnchor.MiddleCenter,
+                preferredHeight: 28f);
         }
 
         public void ShowNotification(string message, bool isError = false, float? durationOverride = null)
@@ -1029,6 +1282,7 @@ namespace HexStrategy.App.View
         }
 
         public void TriggerBackToMenu() => OnBackToMenuClicked?.Invoke();
+        public void TriggerReturnToSquadPrep() => OnReturnToSquadPrepClicked?.Invoke();
         public void TriggerPause() => OnPauseClicked?.Invoke();
         public void TriggerResume() => OnResumeClicked?.Invoke();
         public void TriggerSave() => OnSaveClicked?.Invoke();
@@ -1923,6 +2177,31 @@ namespace HexStrategy.App.View
                 return;
             }
 
+            Transform topBar = _battleHudPanel.transform.Find("TopBar");
+            if (topBar != null && _battleSquadPrepButton == null)
+            {
+                Transform existing = topBar.Find("BtnBattleSquadPrep");
+                if (existing != null)
+                {
+                    _battleSquadPrepButton = existing.GetComponent<Button>();
+                }
+                else
+                {
+                    Transform btnLoad = topBar.Find("BtnLoad");
+                    int squadIdx = btnLoad != null ? btnLoad.GetSiblingIndex() + 1 : Mathf.Max(1, topBar.childCount - 3);
+                    _battleSquadPrepButton = CreateRuntimeActionButton(
+                        topBar,
+                        "BtnBattleSquadPrep",
+                        "Đổi đội hình",
+                        new Color(0.72f, 0.48f, 0.21f, 1.0f),
+                        fontSize: 18,
+                        preferredWidth: 148f,
+                        preferredHeight: 0f,
+                        siblingIndex: squadIdx);
+                    _battleSquadPrepButton.onClick.AddListener(TriggerReturnToSquadPrep);
+                }
+            }
+
             Transform bottomBar = _battleHudPanel.transform.Find("BottomBar");
             if (bottomBar == null)
             {
@@ -1982,6 +2261,115 @@ namespace HexStrategy.App.View
                     _tacticalSkill2Button.onClick.AddListener(() => TriggerTacticalSkillSlot(1));
                 }
             }
+        }
+
+        private void EnsurePauseOverlaySquadPrepButtonBound()
+        {
+            if (_pauseOverlayPanel == null || _pauseSquadPrepButton != null)
+            {
+                return;
+            }
+
+            Transform card = _pauseOverlayPanel.transform.Find("PauseCard");
+            if (card == null)
+            {
+                return;
+            }
+
+            Transform existing = card.Find("BtnPauseSquadPrep");
+            if (existing != null)
+            {
+                _pauseSquadPrepButton = existing.GetComponent<Button>();
+                return;
+            }
+
+            RectTransform cardRt = card.GetComponent<RectTransform>();
+            if (cardRt != null && cardRt.sizeDelta.y < 748f)
+            {
+                cardRt.sizeDelta = new Vector2(cardRt.sizeDelta.x, 748f);
+            }
+
+            VerticalLayoutGroup vlg = card.GetComponent<VerticalLayoutGroup>();
+            if (vlg != null)
+            {
+                vlg.spacing = 12f;
+            }
+
+            Transform restartTf = card.Find("BtnPauseRestart");
+            int insertIdx = restartTf != null ? restartTf.GetSiblingIndex() + 1 : Mathf.Max(0, card.childCount - 3);
+            _pauseSquadPrepButton = CreateRuntimeActionButton(
+                card,
+                "BtnPauseSquadPrep",
+                "Chọn lại đội hình màn này",
+                new Color(0.72f, 0.48f, 0.21f, 1.0f),
+                fontSize: 21,
+                preferredWidth: 0f,
+                preferredHeight: 52f,
+                siblingIndex: insertIdx);
+            _pauseSquadPrepButton.onClick.AddListener(TriggerReturnToSquadPrep);
+        }
+
+        private Button CreateRuntimeActionButton(
+            Transform parent,
+            string name,
+            string labelText,
+            Color bgColor,
+            int fontSize,
+            float preferredWidth,
+            float preferredHeight,
+            int siblingIndex)
+        {
+            var btnGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+            btnGo.transform.SetParent(parent, worldPositionStays: false);
+            btnGo.transform.SetSiblingIndex(Mathf.Clamp(siblingIndex, 0, parent.childCount - 1));
+
+            Image img = btnGo.GetComponent<Image>();
+            ApplySlicedUiSprite(img, ResolveUiSprite(UiSpriteKind.ButtonStandard));
+            img.color = bgColor;
+
+            LayoutElement le = btnGo.GetComponent<LayoutElement>();
+            if (preferredWidth > 0f)
+            {
+                le.preferredWidth = preferredWidth;
+                le.minWidth = preferredWidth;
+                le.flexibleWidth = 0f;
+            }
+
+            if (preferredHeight > 0f)
+            {
+                le.preferredHeight = preferredHeight;
+                le.minHeight = preferredHeight;
+            }
+
+            Button btn = btnGo.GetComponent<Button>();
+            btn.targetGraphic = img;
+            ColorBlock colors = btn.colors;
+            colors.normalColor = new Color(0.88f, 0.90f, 0.93f, 1f);
+            colors.highlightedColor = Color.white;
+            colors.pressedColor = new Color(0.72f, 0.74f, 0.78f, 1f);
+            colors.disabledColor = new Color(0.45f, 0.47f, 0.52f, 0.62f);
+            btn.colors = colors;
+
+            var textGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            textGo.transform.SetParent(btnGo.transform, worldPositionStays: false);
+            RectTransform trt = textGo.GetComponent<RectTransform>();
+            trt.anchorMin = Vector2.zero;
+            trt.anchorMax = Vector2.one;
+            trt.offsetMin = new Vector2(10f, 4f);
+            trt.offsetMax = new Vector2(-10f, -4f);
+
+            Text txt = textGo.GetComponent<Text>();
+            txt.font = ResolveUiFont();
+            txt.text = labelText;
+            txt.fontSize = fontSize;
+            txt.fontStyle = FontStyle.Bold;
+            txt.color = new Color(0.96f, 0.93f, 0.86f, 1.0f);
+            txt.alignment = TextAnchor.MiddleCenter;
+            txt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            txt.verticalOverflow = VerticalWrapMode.Overflow;
+            txt.raycastTarget = false;
+
+            return btn;
         }
 
         private void EnsureSkillButtonIconsBound()

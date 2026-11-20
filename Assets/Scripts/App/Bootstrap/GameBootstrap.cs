@@ -148,16 +148,23 @@ namespace HexStrategy.App.Bootstrap
 
         public void OpenSquadPrep(string levelId)
         {
+            OpenSquadPrep(levelId, initialSquadOverride: null);
+        }
+
+        public void OpenSquadPrep(string levelId, IReadOnlyList<SquadSlotSelection> initialSquadOverride)
+        {
             if (!_isBootstrapped)
             {
                 return;
             }
 
+            TeardownActiveBattle();
+
             try
             {
                 LevelDefinition level = _levelRepository.LoadLevel(levelId);
                 _activeLevel = level;
-                _activeInitialSquad = BuildDefaultSquadSelections(level);
+                _activeInitialSquad = NormalizeSquadSelectionsForLevel(level, initialSquadOverride);
                 _hudView?.ShowSquadPrep(level, _unlockedLevelIndex, _activeInitialSquad);
                 _audioController?.PlayMenuBgm();
             }
@@ -166,6 +173,36 @@ namespace HexStrategy.App.Bootstrap
                 Debug.LogError($"[GameBootstrap] Invalid level '{levelId}': {ex.Message}");
                 _audioController?.PlayErrorCue();
                 _hudView?.ShowNotification($"Không thể mở màn '{levelId}': {ex.Message}", isError: true);
+            }
+        }
+
+        public void ReturnToCurrentLevelSquadPrep()
+        {
+            if (!_isBootstrapped)
+            {
+                return;
+            }
+
+            string currentLevelId = _activeLevel != null
+                ? _activeLevel.LevelId
+                : _activeTurnManager?.Session?.LevelId;
+
+            if (string.IsNullOrEmpty(currentLevelId))
+            {
+                OpenMainMenu();
+                return;
+            }
+
+            List<SquadSlotSelection> preservedSquad = _activeInitialSquad != null && _activeInitialSquad.Count > 0
+                ? new List<SquadSlotSelection>(_activeInitialSquad)
+                : null;
+
+            OpenSquadPrep(currentLevelId, preservedSquad);
+
+            if (_activeLevel != null)
+            {
+                _hudView?.ShowNotification(
+                    $"Đã quay lại chọn đội hình Màn {_activeLevel.LevelIndex} (xếp quân trong 2 hàng đầu).");
             }
         }
 
@@ -525,7 +562,7 @@ namespace HexStrategy.App.Bootstrap
                 _battleView.ClearBoard();
             }
 
-            _hudView?.ShowAiActionBanner(null);
+            _hudView?.ClearActiveBattleState();
 
             if (_inputAdapter != null)
             {
@@ -562,6 +599,7 @@ namespace HexStrategy.App.Bootstrap
             _hudView.OnLevelSelected += HandleLevelSelected;
             _hudView.OnStartBattleClicked += HandleStartBattleClicked;
             _hudView.OnBackToMenuClicked += HandleBackToMenuClicked;
+            _hudView.OnReturnToSquadPrepClicked += HandleReturnToSquadPrepClicked;
             _hudView.OnPauseClicked += HandlePauseClicked;
             _hudView.OnResumeClicked += HandleResumeClicked;
             _hudView.OnSaveClicked += HandleSaveClicked;
@@ -607,6 +645,7 @@ namespace HexStrategy.App.Bootstrap
             _hudView.OnLevelSelected -= HandleLevelSelected;
             _hudView.OnStartBattleClicked -= HandleStartBattleClicked;
             _hudView.OnBackToMenuClicked -= HandleBackToMenuClicked;
+            _hudView.OnReturnToSquadPrepClicked -= HandleReturnToSquadPrepClicked;
             _hudView.OnPauseClicked -= HandlePauseClicked;
             _hudView.OnResumeClicked -= HandleResumeClicked;
             _hudView.OnSaveClicked -= HandleSaveClicked;
@@ -670,6 +709,12 @@ namespace HexStrategy.App.Bootstrap
         {
             _audioController?.PlayUiClick();
             OpenMainMenu();
+        }
+
+        private void HandleReturnToSquadPrepClicked()
+        {
+            _audioController?.PlayUiClick();
+            ReturnToCurrentLevelSquadPrep();
         }
 
         private void HandleRestartClicked()
@@ -848,6 +893,33 @@ namespace HexStrategy.App.Bootstrap
             }
 
             return null;
+        }
+
+        private static List<SquadSlotSelection> NormalizeSquadSelectionsForLevel(
+            LevelDefinition level,
+            IReadOnlyList<SquadSlotSelection> sourceSelections)
+        {
+            if (sourceSelections == null || sourceSelections.Count == 0)
+            {
+                return BuildDefaultSquadSelections(level);
+            }
+
+            int maxAllowed = Math.Min(level.MaxSquadSlots, level.PlayerSpawnTiles.Count);
+            var normalized = new List<SquadSlotSelection>(maxAllowed);
+            for (int i = 0; i < sourceSelections.Count && normalized.Count < maxAllowed; i++)
+            {
+                UnitClass unitClass = sourceSelections[i].UnitClass;
+                if (unitClass == UnitClass.Boss)
+                {
+                    continue;
+                }
+
+                // Always map onto the level's validated player spawn tiles (strictly within the first 2 rows)
+                HexCoord spawnCoord = level.PlayerSpawnTiles[normalized.Count];
+                normalized.Add(new SquadSlotSelection(unitClass, spawnCoord));
+            }
+
+            return normalized.Count > 0 ? normalized : BuildDefaultSquadSelections(level);
         }
 
         private static List<SquadSlotSelection> BuildDefaultSquadSelections(LevelDefinition level)
