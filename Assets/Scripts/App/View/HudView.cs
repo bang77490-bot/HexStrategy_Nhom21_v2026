@@ -30,9 +30,9 @@ namespace HexStrategy.App.View
         private const string SquadPrepDeploymentPrompt =
             "Ấn vào quân để sắp xếp đội hình (giới hạn 2 hàng đầu), sau đó nhấn BẮT ĐẦU TRẬN [Enter]!";
 
-        private static readonly Color ColLevelSelectedBorder = new Color(0.96f, 0.16f, 0.18f, 1.0f);
-        private static readonly Color ColLevelSelectedBg = new Color(0.28f, 0.36f, 0.54f, 1.0f);
-        private static readonly Color ColLevelNormalBg = new Color(0.18f, 0.29f, 0.44f, 1.0f);
+        private static readonly Color ColLevelSelectedBorder = new Color(0.92f, 0.22f, 0.20f, 1.0f);
+        private static readonly Color ColLevelSelectedBg = new Color(0.54f, 0.39f, 0.22f, 1.0f);
+        private static readonly Color ColLevelNormalBg = new Color(0.35f, 0.41f, 0.48f, 1.0f);
 
         [Header("Top-Level Panels (Optional Inspector Bindings)")]
         [SerializeField] private GameObject _mainMenuPanel;
@@ -61,6 +61,10 @@ namespace HexStrategy.App.View
         [SerializeField] private Button _tacticalSkill1Button;
         [SerializeField] private Button _tacticalSkill2Button;
         [SerializeField] private Button _endTurnButton;
+        [SerializeField] private Button _battleMuteAllButton;
+        [SerializeField] private Button _pauseToggleBgmButton;
+        [SerializeField] private Button _pauseToggleSfxButton;
+        [SerializeField] private Button _mainMenuMuteButton;
 
         [Header("Enhanced Squad Prep & Skill Icons (Optional Inspector Bindings)")]
         [SerializeField] private Button[] _levelButtons;
@@ -76,6 +80,17 @@ namespace HexStrategy.App.View
         [Header("Notification Timing")]
         [SerializeField] private float _notificationDuration = 3.5f;
 
+        [Header("Optional Custom Medieval UI Sprites (Để trống sẽ dùng họa tiết Trung cổ 9-slice)")]
+        [SerializeField] private Sprite _customBackdropVignetteSprite;
+        [SerializeField] private Sprite _customBackdropPatternSprite;
+        [SerializeField] private Sprite _customPanelCardSprite;
+        [SerializeField] private Sprite _customSubPanelSprite;
+        [SerializeField] private Sprite _customHudBarSprite;
+        [SerializeField] private Sprite _customButtonStandardSprite;
+        [SerializeField] private Sprite _customButtonPrimarySprite;
+        [SerializeField] private Sprite _customSelectionFrameSprite;
+        [SerializeField] private Sprite _customDividerLineSprite;
+
         private AppScreenState _currentScreen = AppScreenState.MainMenu;
         private string _lastNotification = string.Empty;
         private float _notificationTimer;
@@ -83,6 +98,8 @@ namespace HexStrategy.App.View
         private bool _isAiActionBannerActive;
         private bool _isHelpVisible;
         private bool _hasSavedBattle;
+        private bool _lastBgmMuted;
+        private bool _lastSfxMuted;
         private int _activeMaxTurnLimit;
         private BattleSession _activeSession;
         private LevelDefinition _prepLevel;
@@ -91,6 +108,7 @@ namespace HexStrategy.App.View
 
         private BattleView _visualSource;
         private ProceduralHexSpriteFactory _fallbackSprites;
+        private ProceduralUiSpriteFactory _uiSprites;
         private readonly Dictionary<Button, Image> _levelSelectionBorders = new Dictionary<Button, Image>();
 
         public event Action OnNewCampaignClicked;
@@ -118,6 +136,7 @@ namespace HexStrategy.App.View
         public event Action OnToggleBgmMuteClicked;
         public event Action OnToggleSfxMuteClicked;
         public event Action OnToggleAllAudioMuteClicked;
+        public event Action OnUiFeedbackClicked;
 
         public AppScreenState CurrentScreen => _currentScreen;
         public string LastNotification => _lastNotification;
@@ -131,6 +150,7 @@ namespace HexStrategy.App.View
             SetActiveSafe(_helpReferencePanel, false);
             SetActiveSafe(_combatPreviewPanel, false);
             SetActiveSafe(_notificationPanel, false);
+            ApplyMinimalistUiThemeFallback();
         }
 
         private void OnDestroy()
@@ -139,6 +159,12 @@ namespace HexStrategy.App.View
             {
                 _fallbackSprites.Dispose();
                 _fallbackSprites = null;
+            }
+
+            if (_uiSprites != null)
+            {
+                _uiSprites.Dispose();
+                _uiSprites = null;
             }
         }
 
@@ -165,6 +191,7 @@ namespace HexStrategy.App.View
             ShowAiActionBanner(null);
             SetScreen(AppScreenState.MainMenu);
             HideLegacyMainMenuSubtitle();
+            RefreshAudioButtonStates(_lastBgmMuted, _lastSfxMuted);
             if (_continueButton != null)
             {
                 _continueButton.interactable = _hasSavedBattle;
@@ -200,6 +227,7 @@ namespace HexStrategy.App.View
             SetScreen(AppScreenState.Battle);
             EnsureBattleHudActionButtonsBound();
             EnsureSkillButtonIconsBound();
+            RefreshAudioButtonStates(_lastBgmMuted, _lastSfxMuted);
             _activeSession = session;
             if (session == null)
             {
@@ -224,10 +252,93 @@ namespace HexStrategy.App.View
             if (paused)
             {
                 SetScreen(AppScreenState.Paused);
+                RefreshAudioButtonStates(_lastBgmMuted, _lastSfxMuted);
             }
             else if (_currentScreen == AppScreenState.Paused)
             {
                 SetScreen(AppScreenState.Battle);
+                RefreshAudioButtonStates(_lastBgmMuted, _lastSfxMuted);
+            }
+        }
+
+        public void RefreshAudioButtonStates(bool isBgmMuted, bool isSfxMuted)
+        {
+            _lastBgmMuted = isBgmMuted;
+            _lastSfxMuted = isSfxMuted;
+            EnsureAudioButtonsBound();
+
+            bool allMuted = isBgmMuted && isSfxMuted;
+            bool partialMuted = isBgmMuted != isSfxMuted;
+
+            Color activeCol = new Color(0.25f, 0.56f, 0.34f, 1.0f);
+            Color partialCol = new Color(0.72f, 0.48f, 0.21f, 1.0f);
+            Color mutedCol = new Color(0.68f, 0.24f, 0.22f, 1.0f);
+
+            UpdateAudioToggleButton(
+                _battleMuteAllButton,
+                allMuted ? "Loa: TẮT" : (partialMuted ? "Loa: 1 PHẦN" : "Loa: BẬT"),
+                allMuted ? mutedCol : (partialMuted ? partialCol : activeCol));
+
+            UpdateAudioToggleButton(
+                _mainMenuMuteButton,
+                allMuted ? "Âm thanh: TẮT" : (partialMuted ? "Âm thanh: 1 PHẦN" : "Âm thanh: BẬT"),
+                allMuted ? mutedCol : (partialMuted ? partialCol : activeCol));
+
+            UpdateAudioToggleButton(
+                _pauseToggleBgmButton,
+                isBgmMuted ? "BGM: TẮT" : "BGM: BẬT",
+                isBgmMuted ? mutedCol : activeCol);
+
+            UpdateAudioToggleButton(
+                _pauseToggleSfxButton,
+                isSfxMuted ? "SFX: TẮT" : "SFX: BẬT",
+                isSfxMuted ? mutedCol : activeCol);
+        }
+
+        private void EnsureAudioButtonsBound()
+        {
+            if (_battleMuteAllButton == null && _battleHudPanel != null)
+            {
+                Transform tf = _battleHudPanel.transform.Find("TopBar/BtnMuteAudio");
+                if (tf != null) _battleMuteAllButton = tf.GetComponent<Button>();
+            }
+
+            if (_pauseToggleBgmButton == null && _pauseOverlayPanel != null)
+            {
+                Transform tf = _pauseOverlayPanel.transform.Find("PauseCard/AudioMuteRow/BtnToggleBgmMute");
+                if (tf != null) _pauseToggleBgmButton = tf.GetComponent<Button>();
+            }
+
+            if (_pauseToggleSfxButton == null && _pauseOverlayPanel != null)
+            {
+                Transform tf = _pauseOverlayPanel.transform.Find("PauseCard/AudioMuteRow/BtnToggleSfxMute");
+                if (tf != null) _pauseToggleSfxButton = tf.GetComponent<Button>();
+            }
+
+            if (_mainMenuMuteButton == null && _mainMenuPanel != null)
+            {
+                Transform tf = _mainMenuPanel.transform.Find("MenuCard/MainMenuUtilityRow/BtnMainMenuAudio");
+                if (tf != null) _mainMenuMuteButton = tf.GetComponent<Button>();
+            }
+        }
+
+        private static void UpdateAudioToggleButton(Button button, string labelText, Color bgColor)
+        {
+            if (button == null)
+            {
+                return;
+            }
+
+            Text txt = button.GetComponentInChildren<Text>();
+            if (txt != null)
+            {
+                txt.text = labelText;
+            }
+
+            Image img = button.GetComponent<Image>();
+            if (img != null)
+            {
+                img.color = bgColor;
             }
         }
 
@@ -266,56 +377,57 @@ namespace HexStrategy.App.View
                     "  - <b>Đồi (Hill):</b> 2 MP, <b>+2 DEF</b>, <b>+10% ATK</b>, <b>+1 tầm bắn</b> cho Cung thủ.\n" +
                     "  - <b>Chướng ngại (Obstacle):</b> Chặn di chuyển & đâm xuyên; Cung thủ bắn qua được.\n" +
                     "  - <b>Chốt Phòng thủ (DefensePoint):</b> Ô cờ vàng cần bảo vệ trong màn Thủ thành.",
-                    new Color(0.96f, 0.78f, 0.34f, 1.0f),
-                    new Color(0.18f, 0.16f, 0.12f, 0.98f)),
+                    new Color(0.95f, 0.80f, 0.44f, 1.0f),
+                    new Color(0.22f, 0.17f, 0.12f, 0.98f)),
                 new HelpSectionSpec(
                     "Card_UnitSkills",
                     "II. KỸ NĂNG ĐƠN VỊ (SKILL 1 & SKILL 2)",
-                    "<color=#56D4FF><b>• Skill 1 [1] — Hồi máu (Heal, mọi binh chủng):</b></color>\n" +
+                    "<color=#9AD4EB><b>• Skill 1 [1] — Hồi máu (Heal, mọi binh chủng):</b></color>\n" +
                     "  Hồi <b>+25 HP</b> cho bản thân hoặc đồng minh kề cận (tầm 0–1), <b>tối đa 1 lần/trận</b>.\n" +
-                    "<color=#56D4FF><b>• Skill 2 [2] — Kỹ năng riêng từng lớp:</b></color>\n" +
+                    "<color=#9AD4EB><b>• Skill 2 [2] — Kỹ năng riêng từng lớp:</b></color>\n" +
                     "  - <b>Kiếm (Sword, CD 3):</b> Tăng <b>+35% ATK</b> cho đòn kế tiếp và <b>đánh ngay trong lượt</b> (không mất lượt hành động).\n" +
                     "  - <b>Rìu (Axe, CD 4):</b> Chém quay gây sát thương lên toàn bộ địch trong <b>1 ô xung quanh (6 ô kề)</b>, không bị phản công.\n" +
                     "  - <b>Thương (Lance, CD 4):</b> Đâm xuyên thẳng <b>2 ô liên tiếp</b> theo hướng chọn, không phản công (dừng ngay khi gặp Obstacle).\n" +
                     "  - <b>Khiên (Shield, CD 5):</b> Cấp cho bản thân và mỗi đồng minh trong <b>1 ô lục giác xung quanh (6 ô kề)</b> khả năng <b>đỡ 1 lần sát thương (0 ST)</b>, hết hiệu lực sau khi đỡ 1 đòn.\n" +
                     "  - <b>Cung (Archer, CD 4):</b> Bắn mục tiêu (không phản công) rồi <b>nhảy lùi tối đa 2 ô</b> ngược hướng bắn (dừng khi gặp Obstacle, biên hoặc đơn vị khác).",
-                    new Color(0.34f, 0.83f, 1.0f, 1.0f),
-                    new Color(0.10f, 0.19f, 0.27f, 0.98f)),
+                    new Color(0.60f, 0.83f, 0.92f, 1.0f),
+                    new Color(0.16f, 0.18f, 0.21f, 0.98f)),
                 new HelpSectionSpec(
                     "Card_RulesObjectives",
                     "III. XẾP QUÂN, DI CHUYỂN & MỤC TIÊU",
-                    "<color=#52E088><b>• Xếp đội hình đầu trận:</b></color> Nhấp quân phe ta rồi chọn ô sáng xanh ngọc để di chuyển hoặc hoán đổi vị trí trong <b>2 hàng đầu</b>, sau đó nhấn <b>BẮT ĐẦU TRẬN [Enter]</b>.\n" +
-                    "<color=#52E088><b>• Di chuyển & Đường vòng:</b></color> Mỗi đơn vị có <b>2 MP/lượt</b>; hệ thống tự tính <b>đường vòng</b> qua ô trống khi bị Obstacle, địch hoặc đồng minh chắn lối.\n" +
-                    "<color=#52E088><b>• 2 Kỹ năng Chiến thuật của Người chơi:</b></color>\n" +
+                    "<color=#8AD89A><b>• Xếp đội hình đầu trận:</b></color> Nhấp quân phe ta rồi chọn ô sáng xanh ngọc để di chuyển hoặc hoán đổi vị trí trong <b>2 hàng đầu</b>, sau đó nhấn <b>BẮT ĐẦU TRẬN [Enter]</b>.\n" +
+                    "<color=#8AD89A><b>• Di chuyển & Đường vòng:</b></color> Mỗi đơn vị có <b>2 MP/lượt</b>; hệ thống tự tính <b>đường vòng</b> qua ô trống khi bị Obstacle, địch hoặc đồng minh chắn lối.\n" +
+                    "<color=#8AD89A><b>• 2 Kỹ năng Chiến thuật của Người chơi:</b></color>\n" +
                     "  - <b>[3] Pháo Bắn Đá (CD 5, tầm 6):</b> Oanh tạc sát thương mạnh diện rộng 1 vòng.\n" +
                     "  - <b>[4] Mưa Tên Lửa (CD 4, tầm 7):</b> Mưa tên tầm xa diện rộng 1 vòng lên cụm địch.\n" +
-                    "<color=#52E088><b>• Mục tiêu Chiến dịch 7 Màn:</b></color>\n" +
+                    "<color=#8AD89A><b>• Mục tiêu Chiến dịch 7 Màn:</b></color>\n" +
                     "  - <b>Tiêu diệt:</b> Hạ hết quân địch trong giới hạn lượt.\n" +
                     "  - <b>Thủ thành:</b> Giữ chốt cờ vàng đủ số lượt (hoặc diệt hết địch sớm).\n" +
                     "  - <b>Hạ Thủ lĩnh (Màn 7):</b> Hạ Boss (chuyển Pha 2 mạnh hơn khi HP ≤ 50%).",
-                    new Color(0.32f, 0.88f, 0.53f, 1.0f),
-                    new Color(0.10f, 0.21f, 0.16f, 0.98f)),
+                    new Color(0.54f, 0.85f, 0.60f, 1.0f),
+                    new Color(0.14f, 0.20f, 0.14f, 0.98f)),
                 new HelpSectionSpec(
                     "Card_ControlsHotkeys",
                     "IV. ĐIỀU KHIỂN & PHÍM TẮT WINDOWS",
-                    "<color=#FF9866><b>• Chuột trái (LMB):</b></color> Chọn quân / Di chuyển (ô xanh) / Tấn công (ô đỏ hoặc cam Flank) / Dùng kỹ năng (ô tím).\n" +
-                    "<color=#FF9866><b>• Chuột phải (RMB):</b></color> Hủy chọn đơn vị hoặc hủy chế độ chọn mục tiêu kỹ năng.\n" +
-                    "<color=#FF9866><b>• WASD / Mũi tên:</b></color> Di chuyển Camera  |  <color=#FF9866><b>Cuộn chuột (Scroll):</b></color> Phóng to / thu nhỏ.\n" +
-                    "<color=#FF9866><b>• Tab:</b></color> Đổi nhanh sang đơn vị đồng minh tiếp theo chưa hành động.\n" +
-                    "<color=#FF9866><b>• Phím 1 / 2:</b></color> Bật Skill 1 (Heal) / Skill 2 riêng của đơn vị đang chọn.\n" +
-                    "<color=#FF9866><b>• Phím 3 / 4:</b></color> Bật Kỹ năng Chiến thuật (Pháo Bắn Đá / Mưa Tên Lửa).\n" +
-                    "<color=#FF9866><b>• Space / E:</b></color> Chờ kết thúc lượt đơn vị đang chọn (tự qua lượt khi cả đội xong).\n" +
-                    "<color=#FF9866><b>• Enter:</b></color> Bắt đầu trận (lúc xếp quân) / Kết thúc lượt Người chơi ngay.\n" +
-                    "<color=#FF9866><b>• F5 / F9:</b></color> Lưu nhanh (Save) / Nạp nhanh (Load) trận đấu.\n" +
-                    "<color=#FF9866><b>• H:</b></color> Mở / Đóng bảng Hướng dẫn này  |  <color=#FF9866><b>Esc:</b></color> Tạm dừng (Pause).",
-                    new Color(1.0f, 0.58f, 0.38f, 1.0f),
-                    new Color(0.24f, 0.14f, 0.13f, 0.98f))
+                    "<color=#F2A66B><b>• Chuột trái (LMB):</b></color> Chọn quân / Di chuyển (ô xanh) / Tấn công (ô đỏ hoặc cam Flank) / Dùng kỹ năng (ô tím).\n" +
+                    "<color=#F2A66B><b>• Chuột phải (RMB):</b></color> Hủy chọn đơn vị hoặc hủy chế độ chọn mục tiêu kỹ năng.\n" +
+                    "<color=#F2A66B><b>• WASD / Mũi tên:</b></color> Di chuyển Camera  |  <color=#F2A66B><b>Cuộn chuột (Scroll):</b></color> Phóng to / thu nhỏ.\n" +
+                    "<color=#F2A66B><b>• Tab:</b></color> Đổi nhanh sang đơn vị đồng minh tiếp theo chưa hành động.\n" +
+                    "<color=#F2A66B><b>• Phím 1 / 2:</b></color> Bật Skill 1 (Heal) / Skill 2 riêng của đơn vị đang chọn.\n" +
+                    "<color=#F2A66B><b>• Phím 3 / 4:</b></color> Bật Kỹ năng Chiến thuật (Pháo Bắn Đá / Mưa Tên Lửa).\n" +
+                    "<color=#F2A66B><b>• Space / E:</b></color> Chờ kết thúc lượt đơn vị đang chọn (tự qua lượt khi cả đội xong).\n" +
+                    "<color=#F2A66B><b>• Enter:</b></color> Bắt đầu trận (lúc xếp quân) / Kết thúc lượt Người chơi ngay.\n" +
+                    "<color=#F2A66B><b>• F5 / F9:</b></color> Lưu nhanh (Save) / Nạp nhanh (Load) trận đấu.\n" +
+                    "<color=#F2A66B><b>• H:</b></color> Mở / Đóng bảng Hướng dẫn này  |  <color=#F2A66B><b>Esc:</b></color> Tạm dừng (Pause).",
+                    new Color(0.95f, 0.65f, 0.42f, 1.0f),
+                    new Color(0.24f, 0.14f, 0.12f, 0.98f))
             };
         }
 
         public void ToggleHelpReference()
         {
             _isHelpVisible = !_isHelpVisible;
+            OnUiFeedbackClicked?.Invoke();
             if (_helpReferencePanel != null)
             {
                 if (_isHelpVisible)
@@ -852,6 +964,7 @@ namespace HexStrategy.App.View
             }
 
             _prepDraftClasses.Add(parsed);
+            OnUiFeedbackClicked?.Invoke();
             RefreshSquadPrepSummary();
             RefreshSquadQueueVisuals();
         }
@@ -876,6 +989,7 @@ namespace HexStrategy.App.View
             }
 
             _prepDraftClasses.RemoveAt(lastIndex);
+            OnUiFeedbackClicked?.Invoke();
             RefreshSquadPrepSummary();
             RefreshSquadQueueVisuals();
         }
@@ -888,6 +1002,7 @@ namespace HexStrategy.App.View
             }
 
             _prepDraftClasses.RemoveAt(slotIndex);
+            OnUiFeedbackClicked?.Invoke();
             RefreshSquadPrepSummary();
             RefreshSquadQueueVisuals();
         }
@@ -900,6 +1015,7 @@ namespace HexStrategy.App.View
             }
 
             _prepDraftClasses.RemoveAt(_prepDraftClasses.Count - 1);
+            OnUiFeedbackClicked?.Invoke();
             RefreshSquadPrepSummary();
             RefreshSquadQueueVisuals();
         }
@@ -907,6 +1023,7 @@ namespace HexStrategy.App.View
         public void TriggerClearSquad()
         {
             _prepDraftClasses.Clear();
+            OnUiFeedbackClicked?.Invoke();
             RefreshSquadPrepSummary();
             RefreshSquadQueueVisuals();
         }
@@ -1334,7 +1451,9 @@ namespace HexStrategy.App.View
 
             var enemyBox = new GameObject("EnemyPreviewBox", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(LayoutElement));
             enemyBox.transform.SetParent(rowGo.transform, worldPositionStays: false);
-            enemyBox.GetComponent<Image>().color = new Color(0.14f, 0.08f, 0.12f, 0.95f);
+            Image enemyBoxImg = enemyBox.GetComponent<Image>();
+            ApplySlicedUiSprite(enemyBoxImg, ResolveUiSprite(UiSpriteKind.SubPanel));
+            enemyBoxImg.color = new Color(0.42f, 0.20f, 0.18f, 0.96f);
 
             LayoutElement enemyLe = enemyBox.GetComponent<LayoutElement>();
             enemyLe.preferredHeight = 148f;
@@ -1385,7 +1504,9 @@ namespace HexStrategy.App.View
             var queueBox = new GameObject("SquadQueueBox", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(LayoutElement));
             queueBox.transform.SetParent(card, worldPositionStays: false);
             queueBox.transform.SetSiblingIndex(Mathf.Clamp(insertIndex, 0, card.childCount - 1));
-            queueBox.GetComponent<Image>().color = new Color(0.08f, 0.13f, 0.21f, 0.96f);
+            Image queueBoxImg = queueBox.GetComponent<Image>();
+            ApplySlicedUiSprite(queueBoxImg, ResolveUiSprite(UiSpriteKind.SubPanel));
+            queueBoxImg.color = new Color(0.31f, 0.25f, 0.19f, 0.96f);
 
             LayoutElement qLe = queueBox.GetComponent<LayoutElement>();
             qLe.preferredHeight = 104f;
@@ -1547,6 +1668,7 @@ namespace HexStrategy.App.View
             ClearChildren(_squadQueueContainer);
 
             int maxSlots = Math.Max(1, _prepLevel.MaxSquadSlots);
+            Sprite subPanelSprite = ResolveUiSprite(UiSpriteKind.SubPanel);
             Sprite frameSprite = ResolveBorderFrameSprite();
             Sprite discSprite = ResolveUnitDiscSprite();
 
@@ -1562,11 +1684,12 @@ namespace HexStrategy.App.View
                 le.flexibleWidth = 0f;
 
                 Image bg = slotGo.GetComponent<Image>();
+                ApplySlicedUiSprite(bg, subPanelSprite);
                 bg.color = isFilled
-                    ? new Color(0.14f, 0.24f, 0.38f, 0.98f)
-                    : new Color(0.10f, 0.13f, 0.19f, 0.72f);
+                    ? new Color(0.42f, 0.33f, 0.23f, 0.98f)
+                    : new Color(0.24f, 0.20f, 0.16f, 0.80f);
 
-                // Crisp slot border
+                // Crisp medieval iron/bronze slot border
                 var borderGo = new GameObject("SlotBorder", typeof(RectTransform), typeof(Image));
                 borderGo.transform.SetParent(slotGo.transform, worldPositionStays: false);
                 RectTransform brt = borderGo.GetComponent<RectTransform>();
@@ -1578,8 +1701,8 @@ namespace HexStrategy.App.View
                 borderImg.sprite = frameSprite;
                 borderImg.type = Image.Type.Sliced;
                 borderImg.color = isFilled
-                    ? new Color(0.32f, 0.74f, 1.0f, 0.92f)
-                    : new Color(0.32f, 0.38f, 0.48f, 0.55f);
+                    ? new Color(0.90f, 0.72f, 0.36f, 0.92f)
+                    : new Color(0.46f, 0.39f, 0.31f, 0.55f);
                 borderImg.raycastTarget = false;
 
                 if (isFilled)
@@ -1701,6 +1824,7 @@ namespace HexStrategy.App.View
                 UnitClass.Shield
             };
 
+            Sprite subPanelSprite = ResolveUiSprite(UiSpriteKind.SubPanel);
             Sprite frameSprite = ResolveBorderFrameSprite();
             Sprite discSprite = ResolveUnitDiscSprite();
 
@@ -1722,9 +1846,10 @@ namespace HexStrategy.App.View
                 le.flexibleWidth = 0f;
 
                 Image bg = chipGo.GetComponent<Image>();
+                ApplySlicedUiSprite(bg, subPanelSprite);
                 bg.color = isBoss
-                    ? new Color(0.32f, 0.08f, 0.16f, 0.96f)
-                    : new Color(0.22f, 0.10f, 0.12f, 0.94f);
+                    ? new Color(0.56f, 0.18f, 0.18f, 0.96f)
+                    : new Color(0.45f, 0.21f, 0.19f, 0.95f);
 
                 var borderGo = new GameObject("ChipBorder", typeof(RectTransform), typeof(Image));
                 borderGo.transform.SetParent(chipGo.transform, worldPositionStays: false);
@@ -1921,6 +2046,7 @@ namespace HexStrategy.App.View
             btnGo.transform.SetSiblingIndex(Mathf.Clamp(siblingIndex, 0, parent.childCount - 1));
 
             Image img = btnGo.GetComponent<Image>();
+            ApplySlicedUiSprite(img, ResolveUiSprite(UiSpriteKind.ButtonStandard));
             img.color = bgColor;
 
             LayoutElement le = btnGo.GetComponent<LayoutElement>();
@@ -2122,12 +2248,7 @@ namespace HexStrategy.App.View
 
         private Sprite ResolveBorderFrameSprite()
         {
-            if (_visualSource != null)
-            {
-                return _visualSource.GetUiBorderFrameSprite();
-            }
-
-            return EnsureFallbackSprites().GetUiBorderFrameSprite();
+            return ResolveUiSprite(UiSpriteKind.SelectionFrame);
         }
 
         private Sprite ResolveUnitDiscSprite()
@@ -2143,6 +2264,276 @@ namespace HexStrategy.App.View
             }
 
             return _fallbackSprites;
+        }
+
+        private ProceduralUiSpriteFactory EnsureUiSprites()
+        {
+            if (_uiSprites == null)
+            {
+                _uiSprites = new ProceduralUiSpriteFactory();
+            }
+
+            return _uiSprites;
+        }
+
+        private Sprite GetCustomUiSpriteOverride(UiSpriteKind kind)
+        {
+            switch (kind)
+            {
+                case UiSpriteKind.HexPatternTile: return _customBackdropPatternSprite;
+                case UiSpriteKind.BackdropVignette: return _customBackdropVignetteSprite;
+                case UiSpriteKind.PanelCard: return _customPanelCardSprite;
+                case UiSpriteKind.SubPanel: return _customSubPanelSprite;
+                case UiSpriteKind.HudBar: return _customHudBarSprite;
+                case UiSpriteKind.ButtonStandard: return _customButtonStandardSprite;
+                case UiSpriteKind.ButtonPrimary: return _customButtonPrimarySprite;
+                case UiSpriteKind.SelectionFrame: return _customSelectionFrameSprite;
+                case UiSpriteKind.DividerLine: return _customDividerLineSprite;
+                default: return null;
+            }
+        }
+
+        private Sprite ResolveUiSprite(UiSpriteKind kind)
+        {
+            Sprite custom = GetCustomUiSpriteOverride(kind);
+            return custom != null ? custom : EnsureUiSprites().GetSprite(kind);
+        }
+
+        private static void ApplySlicedUiSprite(Image img, Sprite sprite)
+        {
+            if (img == null || sprite == null)
+            {
+                return;
+            }
+
+            img.sprite = sprite;
+            img.type = Image.Type.Sliced;
+        }
+
+        private void ApplyMinimalistUiThemeFallback()
+        {
+            ApplyBackdropTheme(_mainMenuPanel, isOverlay: false);
+            ApplyBackdropTheme(_squadPrepPanel, isOverlay: false);
+            ApplyBackdropTheme(_highScoresPanel, isOverlay: false);
+            ApplyBackdropTheme(_pauseOverlayPanel, isOverlay: true);
+            ApplyBackdropTheme(_resultOverlayPanel, isOverlay: true);
+            ApplyBackdropTheme(_helpReferencePanel, isOverlay: true);
+
+            ApplyPanelCardTheme(_mainMenuPanel, "MenuCard");
+            ApplyPanelCardTheme(_squadPrepPanel, "SquadPrepCard");
+            ApplyPanelCardTheme(_pauseOverlayPanel, "PauseCard");
+            ApplyPanelCardTheme(_resultOverlayPanel, "ResultCard");
+            ApplyPanelCardTheme(_highScoresPanel, "HighScoresCard");
+            ApplyPanelCardTheme(_helpReferencePanel, "HelpCard");
+
+            ApplySubPanelTheme(_combatPreviewPanel);
+            ApplySubPanelTheme(_notificationPanel);
+
+            if (_battleHudPanel != null)
+            {
+                Sprite customHudBar = GetCustomUiSpriteOverride(UiSpriteKind.HudBar);
+                Transform topBar = _battleHudPanel.transform.Find("TopBar");
+                if (topBar != null)
+                {
+                    Image img = topBar.GetComponent<Image>();
+                    if (img != null && (customHudBar != null || img.sprite == null))
+                    {
+                        ApplySlicedUiSprite(img, ResolveUiSprite(UiSpriteKind.HudBar));
+                        if (customHudBar == null)
+                        {
+                            img.color = new Color(0.25f, 0.20f, 0.16f, 0.94f);
+                        }
+                    }
+                }
+
+                Transform bottomBar = _battleHudPanel.transform.Find("BottomBar");
+                if (bottomBar != null)
+                {
+                    Image img = bottomBar.GetComponent<Image>();
+                    if (img != null && (customHudBar != null || img.sprite == null))
+                    {
+                        ApplySlicedUiSprite(img, ResolveUiSprite(UiSpriteKind.HudBar));
+                        if (customHudBar == null)
+                        {
+                            img.color = new Color(0.25f, 0.20f, 0.16f, 0.94f);
+                        }
+                    }
+
+                    Transform selectedBox = bottomBar.Find("SelectedUnitBox");
+                    if (selectedBox != null)
+                    {
+                        ApplySubPanelTheme(selectedBox.gameObject);
+                    }
+                }
+            }
+
+            ApplyButtonsTheme(_mainMenuPanel);
+            ApplyButtonsTheme(_squadPrepPanel);
+            ApplyButtonsTheme(_battleHudPanel);
+            ApplyButtonsTheme(_pauseOverlayPanel);
+            ApplyButtonsTheme(_resultOverlayPanel);
+            ApplyButtonsTheme(_highScoresPanel);
+            ApplyButtonsTheme(_helpReferencePanel);
+        }
+
+        private void ApplyBackdropTheme(GameObject panel, bool isOverlay)
+        {
+            if (panel == null)
+            {
+                return;
+            }
+
+            Sprite customBackdrop = GetCustomUiSpriteOverride(UiSpriteKind.BackdropVignette);
+            Image bg = panel.GetComponent<Image>();
+            if (bg != null && (customBackdrop != null || bg.sprite == null))
+            {
+                bg.sprite = ResolveUiSprite(UiSpriteKind.BackdropVignette);
+                bg.type = Image.Type.Simple;
+                if (customBackdrop == null)
+                {
+                    bg.color = isOverlay
+                        ? new Color(0.07f, 0.055f, 0.045f, 0.84f)
+                        : new Color(0.11f, 0.085f, 0.065f, 0.96f);
+                }
+            }
+
+            Sprite customPattern = GetCustomUiSpriteOverride(UiSpriteKind.HexPatternTile);
+            Transform existingPattern = panel.transform.Find("HexPatternOverlay");
+            if (existingPattern != null)
+            {
+                if (customPattern != null)
+                {
+                    Image patternImg = existingPattern.GetComponent<Image>();
+                    if (patternImg != null)
+                    {
+                        patternImg.sprite = customPattern;
+                        patternImg.type = Image.Type.Tiled;
+                    }
+                }
+            }
+            else
+            {
+                var patternGo = new GameObject("HexPatternOverlay", typeof(RectTransform), typeof(Image));
+                patternGo.transform.SetParent(panel.transform, worldPositionStays: false);
+                patternGo.transform.SetAsFirstSibling();
+                RectTransform rt = patternGo.GetComponent<RectTransform>();
+                rt.anchorMin = Vector2.zero;
+                rt.anchorMax = Vector2.one;
+                rt.offsetMin = Vector2.zero;
+                rt.offsetMax = Vector2.zero;
+                Image patternImg = patternGo.GetComponent<Image>();
+                patternImg.sprite = ResolveUiSprite(UiSpriteKind.HexPatternTile);
+                patternImg.type = Image.Type.Tiled;
+                patternImg.pixelsPerUnitMultiplier = 1.0f;
+                patternImg.color = isOverlay
+                    ? new Color(0.72f, 0.57f, 0.38f, 0.09f)
+                    : new Color(0.72f, 0.57f, 0.38f, 0.14f);
+                patternImg.raycastTarget = false;
+            }
+        }
+
+        private void ApplyPanelCardTheme(GameObject panel, string cardName)
+        {
+            if (panel == null)
+            {
+                return;
+            }
+
+            Transform card = panel.transform.Find(cardName);
+            if (card == null)
+            {
+                return;
+            }
+
+            Sprite customCard = GetCustomUiSpriteOverride(UiSpriteKind.PanelCard);
+            Image img = card.GetComponent<Image>();
+            if (img != null && (customCard != null || img.sprite == null))
+            {
+                ApplySlicedUiSprite(img, ResolveUiSprite(UiSpriteKind.PanelCard));
+                if (customCard == null)
+                {
+                    img.color = new Color(0.35f, 0.27f, 0.20f, 0.97f);
+                }
+            }
+
+            Sprite customDivider = GetCustomUiSpriteOverride(UiSpriteKind.DividerLine);
+            if (customDivider != null)
+            {
+                for (int i = 0; i < card.childCount; i++)
+                {
+                    Transform child = card.GetChild(i);
+                    if (child.name.EndsWith("Divider", StringComparison.Ordinal) ||
+                        child.name == "HelpAccentRule")
+                    {
+                        ApplySlicedUiSprite(child.GetComponent<Image>(), customDivider);
+                    }
+                }
+            }
+        }
+
+        private void ApplySubPanelTheme(GameObject box)
+        {
+            if (box == null)
+            {
+                return;
+            }
+
+            Sprite customSub = GetCustomUiSpriteOverride(UiSpriteKind.SubPanel);
+            Image img = box.GetComponent<Image>();
+            if (img != null && (customSub != null || img.sprite == null))
+            {
+                ApplySlicedUiSprite(img, ResolveUiSprite(UiSpriteKind.SubPanel));
+                if (customSub == null)
+                {
+                    img.color = new Color(0.28f, 0.22f, 0.17f, 0.96f);
+                }
+            }
+        }
+
+        private void ApplyButtonsTheme(GameObject panel)
+        {
+            if (panel == null)
+            {
+                return;
+            }
+
+            Sprite customStd = GetCustomUiSpriteOverride(UiSpriteKind.ButtonStandard);
+            Sprite customPri = GetCustomUiSpriteOverride(UiSpriteKind.ButtonPrimary);
+            Button[] buttons = panel.GetComponentsInChildren<Button>(includeInactive: true);
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                Image img = buttons[i].GetComponent<Image>();
+                if (img == null)
+                {
+                    continue;
+                }
+
+                string n = buttons[i].name;
+                bool isPrimary =
+                    n == "BtnNewCampaign" ||
+                    n == "BtnStartBattle" ||
+                    n == "BtnEndTurn" ||
+                    n == "BtnResume" ||
+                    n == "BtnNextLevel" ||
+                    n == "BtnHighScoresBack" ||
+                    n == "BtnCloseHelp";
+
+                Sprite custom = isPrimary ? customPri : customStd;
+                if (custom != null)
+                {
+                    ApplySlicedUiSprite(img, custom);
+                }
+                else if (img.sprite == null)
+                {
+                    ApplySlicedUiSprite(img, ResolveUiSprite(isPrimary ? UiSpriteKind.ButtonPrimary : UiSpriteKind.ButtonStandard));
+                    Color c = img.color;
+                    img.color = new Color(
+                        Mathf.Min(1f, c.r * 1.32f),
+                        Mathf.Min(1f, c.g * 1.32f),
+                        Mathf.Min(1f, c.b * 1.32f),
+                        c.a);
+                }
+            }
         }
 
         private Font ResolveUiFont()

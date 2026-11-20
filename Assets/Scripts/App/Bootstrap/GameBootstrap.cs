@@ -79,6 +79,11 @@ namespace HexStrategy.App.Bootstrap
         {
             if (_isBootstrapped)
             {
+                if (_audioController != null)
+                {
+                    _hudView?.RefreshAudioButtonStates(_audioController.IsBgmMuted, _audioController.IsSfxMuted);
+                }
+
                 OpenMainMenu();
             }
         }
@@ -508,6 +513,11 @@ namespace HexStrategy.App.Bootstrap
                 _activeTurnManager = null;
             }
 
+            if (_audioController != null)
+            {
+                _audioController.SetPausedDucking(false);
+            }
+
             if (_battleView != null)
             {
                 _battleView.ClearDownstreamObservers();
@@ -535,6 +545,11 @@ namespace HexStrategy.App.Bootstrap
 
         private void BindHudEvents()
         {
+            if (_audioController != null)
+            {
+                _audioController.OnAudioStateChanged += HandleAudioStateChanged;
+            }
+
             if (_hudView == null)
             {
                 return;
@@ -542,17 +557,17 @@ namespace HexStrategy.App.Bootstrap
 
             _hudView.OnNewCampaignClicked += HandleNewCampaignClicked;
             _hudView.OnContinueClicked += HandleContinueClicked;
-            _hudView.OnHighScoresClicked += OpenHighScores;
+            _hudView.OnHighScoresClicked += HandleHighScoresClicked;
             _hudView.OnExitGameClicked += HandleExitGameClicked;
-            _hudView.OnLevelSelected += OpenSquadPrep;
+            _hudView.OnLevelSelected += HandleLevelSelected;
             _hudView.OnStartBattleClicked += HandleStartBattleClicked;
-            _hudView.OnBackToMenuClicked += OpenMainMenu;
+            _hudView.OnBackToMenuClicked += HandleBackToMenuClicked;
             _hudView.OnPauseClicked += HandlePauseClicked;
             _hudView.OnResumeClicked += HandleResumeClicked;
             _hudView.OnSaveClicked += HandleSaveClicked;
             _hudView.OnLoadClicked += HandleContinueClicked;
-            _hudView.OnRestartClicked += RestartCurrentBattle;
-            _hudView.OnNextLevelClicked += ProceedToNextLevel;
+            _hudView.OnRestartClicked += HandleRestartClicked;
+            _hudView.OnNextLevelClicked += HandleNextLevelClicked;
             _hudView.OnEndTurnClicked += HandleEndTurnClicked;
             _hudView.OnWaitClicked += HandleWaitClicked;
             _hudView.OnCycleUnitClicked += HandleCycleUnitClicked;
@@ -565,10 +580,21 @@ namespace HexStrategy.App.Bootstrap
             _hudView.OnToggleBgmMuteClicked += HandleToggleBgmMuteClicked;
             _hudView.OnToggleSfxMuteClicked += HandleToggleSfxMuteClicked;
             _hudView.OnToggleAllAudioMuteClicked += HandleToggleAllAudioMuteClicked;
+            _hudView.OnUiFeedbackClicked += HandleUiFeedbackClicked;
+
+            if (_audioController != null)
+            {
+                _hudView.RefreshAudioButtonStates(_audioController.IsBgmMuted, _audioController.IsSfxMuted);
+            }
         }
 
         private void UnbindHudEvents()
         {
+            if (_audioController != null)
+            {
+                _audioController.OnAudioStateChanged -= HandleAudioStateChanged;
+            }
+
             if (_hudView == null)
             {
                 return;
@@ -576,17 +602,17 @@ namespace HexStrategy.App.Bootstrap
 
             _hudView.OnNewCampaignClicked -= HandleNewCampaignClicked;
             _hudView.OnContinueClicked -= HandleContinueClicked;
-            _hudView.OnHighScoresClicked -= OpenHighScores;
+            _hudView.OnHighScoresClicked -= HandleHighScoresClicked;
             _hudView.OnExitGameClicked -= HandleExitGameClicked;
-            _hudView.OnLevelSelected -= OpenSquadPrep;
+            _hudView.OnLevelSelected -= HandleLevelSelected;
             _hudView.OnStartBattleClicked -= HandleStartBattleClicked;
-            _hudView.OnBackToMenuClicked -= OpenMainMenu;
+            _hudView.OnBackToMenuClicked -= HandleBackToMenuClicked;
             _hudView.OnPauseClicked -= HandlePauseClicked;
             _hudView.OnResumeClicked -= HandleResumeClicked;
             _hudView.OnSaveClicked -= HandleSaveClicked;
             _hudView.OnLoadClicked -= HandleContinueClicked;
-            _hudView.OnRestartClicked -= RestartCurrentBattle;
-            _hudView.OnNextLevelClicked -= ProceedToNextLevel;
+            _hudView.OnRestartClicked -= HandleRestartClicked;
+            _hudView.OnNextLevelClicked -= HandleNextLevelClicked;
             _hudView.OnEndTurnClicked -= HandleEndTurnClicked;
             _hudView.OnWaitClicked -= HandleWaitClicked;
             _hudView.OnCycleUnitClicked -= HandleCycleUnitClicked;
@@ -599,6 +625,17 @@ namespace HexStrategy.App.Bootstrap
             _hudView.OnToggleBgmMuteClicked -= HandleToggleBgmMuteClicked;
             _hudView.OnToggleSfxMuteClicked -= HandleToggleSfxMuteClicked;
             _hudView.OnToggleAllAudioMuteClicked -= HandleToggleAllAudioMuteClicked;
+            _hudView.OnUiFeedbackClicked -= HandleUiFeedbackClicked;
+        }
+
+        private void HandleAudioStateChanged(bool isBgmMuted, bool isSfxMuted)
+        {
+            _hudView?.RefreshAudioButtonStates(isBgmMuted, isSfxMuted);
+        }
+
+        private void HandleUiFeedbackClicked()
+        {
+            _audioController?.PlayUiClick();
         }
 
         private void HandleNewCampaignClicked()
@@ -615,6 +652,36 @@ namespace HexStrategy.App.Bootstrap
         {
             _audioController?.PlayUiClick();
             LoadSavedBattle();
+        }
+
+        private void HandleHighScoresClicked()
+        {
+            _audioController?.PlayUiClick();
+            OpenHighScores();
+        }
+
+        private void HandleLevelSelected(string levelId)
+        {
+            _audioController?.PlayUiClick();
+            OpenSquadPrep(levelId);
+        }
+
+        private void HandleBackToMenuClicked()
+        {
+            _audioController?.PlayUiClick();
+            OpenMainMenu();
+        }
+
+        private void HandleRestartClicked()
+        {
+            _audioController?.PlayUiClick();
+            RestartCurrentBattle();
+        }
+
+        private void HandleNextLevelClicked()
+        {
+            _audioController?.PlayUiClick();
+            ProceedToNextLevel();
         }
 
         private void HandleStartBattleClicked(IReadOnlyList<SquadSlotSelection> selections)
@@ -662,7 +729,6 @@ namespace HexStrategy.App.Bootstrap
 
         private void HandleEndTurnClicked()
         {
-            _audioController?.PlayUiClick();
             _battleController?.RequestEndTurn();
         }
 
@@ -698,12 +764,14 @@ namespace HexStrategy.App.Bootstrap
             try
             {
                 _saveStorage.SaveHighScores(Array.Empty<HighScoreEntry>());
+                _audioController?.PlayUiClick();
                 _hudView?.ShowHighScores(Array.Empty<HighScoreEntry>());
                 _hudView?.ShowNotification("Đã đặt lại Bảng Xếp hạng sạch.");
             }
             catch (SaveCorruptedException ex)
             {
                 Debug.LogError($"[GameBootstrap] Failed to reset highscores: {ex.Message}");
+                _audioController?.PlayErrorCue();
                 _hudView?.ShowNotification($"Không thể đặt lại BXH: {ex.Message}", isError: true);
             }
         }
@@ -719,6 +787,7 @@ namespace HexStrategy.App.Bootstrap
             }
 
             _audioController.ToggleBgmMute();
+            _audioController.PlayUiClick();
             _hudView?.ShowNotification(_audioController.IsBgmMuted ? "Đã tắt nhạc nền (BGM)." : "Đã bật nhạc nền (BGM).");
         }
 
@@ -730,6 +799,11 @@ namespace HexStrategy.App.Bootstrap
             }
 
             _audioController.ToggleSfxMute();
+            if (!_audioController.IsSfxMuted)
+            {
+                _audioController.PlayUiClick();
+            }
+
             _hudView?.ShowNotification(_audioController.IsSfxMuted ? "Đã tắt hiệu ứng âm thanh (SFX)." : "Đã bật hiệu ứng âm thanh (SFX).");
         }
 
@@ -740,9 +814,12 @@ namespace HexStrategy.App.Bootstrap
                 return;
             }
 
-            bool nextMuted = !(_audioController.IsBgmMuted && _audioController.IsSfxMuted);
-            _audioController.SetBgmMuted(nextMuted);
-            _audioController.SetSfxMuted(nextMuted);
+            bool nextMuted = _audioController.ToggleAllMute();
+            if (!nextMuted)
+            {
+                _audioController.PlayUiClick();
+            }
+
             _hudView?.ShowNotification(nextMuted ? "Đã tắt toàn bộ âm thanh (BGM & SFX)." : "Đã bật lại âm thanh (BGM & SFX).");
         }
 

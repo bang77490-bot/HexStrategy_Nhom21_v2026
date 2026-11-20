@@ -4,6 +4,7 @@
     "references": [
         "HexStrategy.Core",
         "HexStrategy.Data",
+        "HexStrategy.App",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

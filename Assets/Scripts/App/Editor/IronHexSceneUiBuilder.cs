@@ -1,3 +1,4 @@
+using System.IO;
 using HexStrategy.App.Audio;
 using HexStrategy.App.Bootstrap;
 using HexStrategy.App.Input;
@@ -16,6 +17,7 @@ namespace HexStrategy.App.Editor
 {
     /// <summary>
     /// Unity Editor utility that constructs the complete IronHex UI hierarchy in the active scene,
+    /// bakes minimalist 9-slice procedural tactical hex UI sprites to Assets/Art/UI/Generated,
     /// wires all 9 panels, Texts, and Buttons to HudView on GameSystem, ensures EventSystem uses
     /// InputSystemUIInputModule, and verifies GameBootstrap & UnityInputAdapter references.
     /// Editor-only assembly (excluded from Windows Standalone .exe builds).
@@ -25,20 +27,44 @@ namespace HexStrategy.App.Editor
         private const string CanvasName = "IronHexCanvas";
         private const string GameSystemName = "GameSystem";
         private const string EventSystemName = "EventSystem";
+        private const string GeneratedUiAssetFolder = "Assets/Art/UI/Generated";
 
-        // Medieval dark-slate visual palette
-        private static readonly Color ColBackdropFull = new Color(0.06f, 0.09f, 0.14f, 0.94f);
-        private static readonly Color ColBackdropDim = new Color(0.04f, 0.06f, 0.10f, 0.78f);
-        private static readonly Color ColCard = new Color(0.12f, 0.16f, 0.24f, 0.96f);
-        private static readonly Color ColHudBar = new Color(0.08f, 0.11f, 0.17f, 0.90f);
-        private static readonly Color ColGold = new Color(0.96f, 0.78f, 0.34f, 1.0f);
-        private static readonly Color ColTextPrimary = new Color(0.95f, 0.96f, 0.98f, 1.0f);
-        private static readonly Color ColTextMuted = new Color(0.76f, 0.82f, 0.90f, 1.0f);
-        private static readonly Color ColBtnPrimary = new Color(0.14f, 0.48f, 0.30f, 1.0f);
-        private static readonly Color ColBtnSteel = new Color(0.18f, 0.29f, 0.44f, 1.0f);
-        private static readonly Color ColBtnAmber = new Color(0.60f, 0.38f, 0.12f, 1.0f);
-        private static readonly Color ColBtnDanger = new Color(0.58f, 0.18f, 0.20f, 1.0f);
-        private static readonly Color ColBtnNeutral = new Color(0.24f, 0.27f, 0.34f, 1.0f);
+        // Minimalist Medieval Warfare palette (dark oak, aged parchment, wrought iron, antique bronze)
+        // Calibrated for 9-slice procedural luminance shading so frames/rivets pop cleanly without clutter
+        private static readonly Color ColBackdropFull = new Color(0.11f, 0.085f, 0.065f, 0.96f);
+        private static readonly Color ColBackdropDim = new Color(0.07f, 0.055f, 0.045f, 0.84f);
+        private static readonly Color ColHexPatternFull = new Color(0.72f, 0.57f, 0.38f, 0.14f);
+        private static readonly Color ColHexPatternOverlay = new Color(0.72f, 0.57f, 0.38f, 0.09f);
+        private static readonly Color ColCard = new Color(0.35f, 0.27f, 0.20f, 0.97f);
+        private static readonly Color ColSubPanel = new Color(0.28f, 0.22f, 0.17f, 0.96f);
+        private static readonly Color ColSubPanelEnemy = new Color(0.42f, 0.20f, 0.18f, 0.96f);
+        private static readonly Color ColSubPanelQueue = new Color(0.31f, 0.25f, 0.19f, 0.96f);
+        private static readonly Color ColSubPanelClass = new Color(0.34f, 0.27f, 0.20f, 0.97f);
+        private static readonly Color ColHudBar = new Color(0.25f, 0.20f, 0.16f, 0.94f);
+        private static readonly Color ColGold = new Color(0.95f, 0.80f, 0.44f, 1.0f);
+        private static readonly Color ColDividerGold = new Color(0.88f, 0.70f, 0.36f, 0.78f);
+        private static readonly Color ColTextPrimary = new Color(0.96f, 0.93f, 0.86f, 1.0f);
+        private static readonly Color ColTextMuted = new Color(0.81f, 0.75f, 0.65f, 1.0f);
+        private static readonly Color ColBtnPrimary = new Color(0.25f, 0.56f, 0.34f, 1.0f);
+        private static readonly Color ColBtnSteel = new Color(0.35f, 0.41f, 0.48f, 1.0f);
+        private static readonly Color ColBtnAmber = new Color(0.72f, 0.48f, 0.21f, 1.0f);
+        private static readonly Color ColBtnDanger = new Color(0.68f, 0.24f, 0.22f, 1.0f);
+        private static readonly Color ColBtnNeutral = new Color(0.42f, 0.35f, 0.28f, 1.0f);
+
+        private sealed class UiThemeAssets
+        {
+            public Sprite HexPatternTile;
+            public Sprite BackdropVignette;
+            public Sprite PanelCard;
+            public Sprite SubPanel;
+            public Sprite HudBar;
+            public Sprite ButtonStandard;
+            public Sprite ButtonPrimary;
+            public Sprite SelectionFrame;
+            public Sprite DividerLine;
+        }
+
+        private static UiThemeAssets _activeTheme;
 
         private sealed class WiredUiRefs
         {
@@ -68,6 +94,10 @@ namespace HexStrategy.App.Editor
             public Button TacticalSkill1Button;
             public Button TacticalSkill2Button;
             public Button EndTurnButton;
+            public Button BattleMuteAllButton;
+            public Button PauseToggleBgmButton;
+            public Button PauseToggleSfxButton;
+            public Button MainMenuMuteButton;
 
             public Button[] LevelButtons;
             public Text SquadQueueTitleText;
@@ -102,6 +132,7 @@ namespace HexStrategy.App.Editor
                 out AudioController audioController);
 
             Font uiFont = LoadBuiltInFont();
+            _activeTheme = EnsureGeneratedUiSprites();
             GameObject canvasGo = RecreateCanvas();
             var refs = new WiredUiRefs();
 
@@ -126,8 +157,71 @@ namespace HexStrategy.App.Editor
             EditorSceneManager.MarkSceneDirty(activeScene);
 
             Debug.Log(
-                "[IronHexSceneUiBuilder] Completed! Built 9 UI panels on IronHexCanvas, configured InputSystemUIInputModule, " +
-                "and wired GameSystem (GameBootstrap, UnityInputAdapter, HudView). Press Ctrl+S to save the scene.");
+                "[IronHexSceneUiBuilder] Completed! Baked minimalist Medieval Warfare 9-slice UI sprites into " +
+                GeneratedUiAssetFolder + ", built 9 themed UI panels on IronHexCanvas, and wired GameSystem. Press Ctrl+S to save the scene.");
+        }
+
+        private static UiThemeAssets EnsureGeneratedUiSprites()
+        {
+            string absoluteFolder = Path.Combine(Directory.GetCurrentDirectory(), GeneratedUiAssetFolder);
+            if (!Directory.Exists(absoluteFolder))
+            {
+                Directory.CreateDirectory(absoluteFolder);
+            }
+
+            return new UiThemeAssets
+            {
+                HexPatternTile = BakeOrLoadUiSprite(UiSpriteKind.HexPatternTile),
+                BackdropVignette = BakeOrLoadUiSprite(UiSpriteKind.BackdropVignette),
+                PanelCard = BakeOrLoadUiSprite(UiSpriteKind.PanelCard),
+                SubPanel = BakeOrLoadUiSprite(UiSpriteKind.SubPanel),
+                HudBar = BakeOrLoadUiSprite(UiSpriteKind.HudBar),
+                ButtonStandard = BakeOrLoadUiSprite(UiSpriteKind.ButtonStandard),
+                ButtonPrimary = BakeOrLoadUiSprite(UiSpriteKind.ButtonPrimary),
+                SelectionFrame = BakeOrLoadUiSprite(UiSpriteKind.SelectionFrame),
+                DividerLine = BakeOrLoadUiSprite(UiSpriteKind.DividerLine)
+            };
+        }
+
+        private static Sprite BakeOrLoadUiSprite(UiSpriteKind kind)
+        {
+            UiSpriteSpec spec = ProceduralUiSpriteFactory.GetSpec(kind);
+            string assetPath = $"{GeneratedUiAssetFolder}/{spec.AssetFileName}";
+            string fullPath = Path.Combine(Directory.GetCurrentDirectory(), assetPath);
+
+            Color[] pixels = ProceduralUiSpriteFactory.GeneratePixels(kind);
+            var tex = new Texture2D(spec.Width, spec.Height, TextureFormat.RGBA32, mipChain: false);
+            tex.SetPixels(pixels);
+            tex.Apply();
+            byte[] pngBytes = tex.EncodeToPNG();
+            Object.DestroyImmediate(tex);
+
+            File.WriteAllBytes(fullPath, pngBytes);
+            AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceUpdate);
+
+            if (AssetImporter.GetAtPath(assetPath) is TextureImporter importer)
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.spritePixelsPerUnit = spec.PixelsPerUnit;
+                importer.spriteBorder = spec.Border;
+                importer.filterMode = FilterMode.Bilinear;
+                importer.wrapMode = spec.WrapMode;
+                importer.mipmapEnabled = false;
+                importer.alphaIsTransparency = true;
+                importer.textureCompression = TextureImporterCompression.Uncompressed;
+
+                var settings = new TextureImporterSettings();
+                importer.ReadTextureSettings(settings);
+                settings.spriteMeshType = SpriteMeshType.FullRect;
+                settings.spriteBorder = spec.Border;
+                settings.spritePixelsPerUnit = spec.PixelsPerUnit;
+                importer.SetTextureSettings(settings);
+
+                importer.SaveAndReimport();
+            }
+
+            return AssetDatabase.LoadAssetAtPath<Sprite>(assetPath);
         }
 
         private static Camera EnsureMainCamera()
@@ -143,8 +237,12 @@ namespace HexStrategy.App.Editor
                 var camGo = new GameObject("Main Camera");
                 camGo.tag = "MainCamera";
                 cam = camGo.AddComponent<Camera>();
-                camGo.AddComponent<AudioListener>();
                 camGo.transform.position = new Vector3(0f, 0f, -10f);
+            }
+
+            if (cam.GetComponent<AudioListener>() == null)
+            {
+                cam.gameObject.AddComponent<AudioListener>();
             }
 
             cam.orthographic = true;
@@ -153,7 +251,7 @@ namespace HexStrategy.App.Editor
                 cam.orthographicSize = 6.5f;
             }
 
-            cam.backgroundColor = new Color(0.08f, 0.11f, 0.16f, 1.0f);
+            cam.backgroundColor = new Color(0.11f, 0.09f, 0.07f, 1.0f);
             EditorUtility.SetDirty(cam);
             return cam;
         }
@@ -240,26 +338,34 @@ namespace HexStrategy.App.Editor
         // =====================================================================
         private static void BuildMainMenuPanel(Transform canvasRoot, Font font, HudView hud, WiredUiRefs refs)
         {
-            GameObject panel = CreateFullScreenPanel("MainMenuPanel", canvasRoot, ColBackdropFull, raycastTarget: true);
+            GameObject panel = CreateFullScreenPanel("MainMenuPanel", canvasRoot, ColBackdropFull, raycastTarget: true, isOverlay: false);
             refs.MainMenuPanel = panel;
 
-            GameObject card = CreateCenteredCard("MenuCard", panel.transform, new Vector2(640f, 590f), ColCard);
-            AddVerticalLayout(card, spacing: 18f, padding: new RectOffset(48, 48, 44, 44));
+            GameObject card = CreateCenteredCard("MenuCard", panel.transform, new Vector2(650f, 616f), ColCard);
+            AddVerticalLayout(card, spacing: 16f, padding: new RectOffset(48, 48, 40, 40));
 
-            CreateText("TitleText", card.transform, font, "IRONHEX: TACTICAL SIEGE", 42, FontStyle.Bold, ColGold, TextAnchor.MiddleCenter, preferredHeight: 68f);
+            CreateText("TitleText", card.transform, font, "IRONHEX: TACTICAL SIEGE", 42, FontStyle.Bold, ColGold, TextAnchor.MiddleCenter, preferredHeight: 62f);
+            CreateDividerLine("MenuTitleDivider", card.transform, ColDividerGold, preferredHeight: 10f);
 
-            Button btnNew = CreateButton("BtnNewCampaign", card.transform, font, "Chiến dịch mới (Chọn màn 1..7)", ColBtnPrimary, 24, preferredHeight: 66f);
+            Button btnNew = CreateButton("BtnNewCampaign", card.transform, font, "Chiến dịch mới (Chọn màn 1..7)", ColBtnPrimary, 24, preferredHeight: 66f, isPrimary: true);
             BindVoid(btnNew, hud.TriggerNewCampaign);
 
-            Button btnContinue = CreateButton("BtnContinue", card.transform, font, "Tiếp tục trận đã lưu", ColBtnSteel, 24, preferredHeight: 66f);
+            Button btnContinue = CreateButton("BtnContinue", card.transform, font, "Tiếp tục trận đã lưu", ColBtnSteel, 24, preferredHeight: 64f);
             BindVoid(btnContinue, hud.TriggerContinue);
             refs.ContinueButton = btnContinue;
 
-            Button btnScores = CreateButton("BtnHighScores", card.transform, font, "Bảng Xếp Hạng (Top 10)", ColBtnSteel, 24, preferredHeight: 62f);
+            Button btnScores = CreateButton("BtnHighScores", card.transform, font, "Bảng Xếp Hạng (Top 10)", ColBtnSteel, 24, preferredHeight: 60f);
             BindVoid(btnScores, hud.TriggerHighScores);
 
-            Button btnHelp = CreateButton("BtnHelp", card.transform, font, "Hướng dẫn & Phím tắt [H]", ColBtnNeutral, 22, preferredHeight: 58f);
+            GameObject utilityRow = CreateContainer("MainMenuUtilityRow", card.transform, preferredHeight: 58f);
+            AddHorizontalLayout(utilityRow, spacing: 14f);
+
+            Button btnHelp = CreateButton("BtnHelp", utilityRow.transform, font, "Hướng dẫn [H]", ColBtnNeutral, 20, preferredHeight: 58f);
             BindVoid(btnHelp, hud.ToggleHelpReference);
+
+            Button btnMainMenuAudio = CreateButton("BtnMainMenuAudio", utilityRow.transform, font, "Âm thanh: BẬT", ColBtnSteel, 20, preferredHeight: 58f);
+            BindVoid(btnMainMenuAudio, hud.TriggerToggleAllAudioMute);
+            refs.MainMenuMuteButton = btnMainMenuAudio;
 
             Button btnExit = CreateButton("BtnExitGame", card.transform, font, "Thoát trò chơi", ColBtnDanger, 22, preferredHeight: 58f);
             BindVoid(btnExit, hud.TriggerExitGame);
@@ -272,7 +378,7 @@ namespace HexStrategy.App.Editor
         // =====================================================================
         private static void BuildSquadPrepPanel(Transform canvasRoot, Font font, HudView hud, WiredUiRefs refs)
         {
-            GameObject panel = CreateFullScreenPanel("SquadPrepPanel", canvasRoot, ColBackdropFull, raycastTarget: true);
+            GameObject panel = CreateFullScreenPanel("SquadPrepPanel", canvasRoot, ColBackdropFull, raycastTarget: true, isOverlay: false);
             refs.SquadPrepPanel = panel;
 
             GameObject card = CreateCenteredCard("SquadPrepCard", panel.transform, new Vector2(1580f, 1000f), ColCard);
@@ -305,7 +411,8 @@ namespace HexStrategy.App.Editor
                 borderGo.transform.SetParent(lvlBtn.transform, worldPositionStays: false);
                 StretchFull(borderGo.GetComponent<RectTransform>());
                 Image borderImg = borderGo.GetComponent<Image>();
-                borderImg.color = new Color(0.96f, 0.16f, 0.18f, 1.0f);
+                ApplySlicedSprite(borderImg, _activeTheme?.SelectionFrame);
+                borderImg.color = new Color(0.92f, 0.22f, 0.20f, 1.0f);
                 borderImg.raycastTarget = false;
                 borderImg.enabled = false;
 
@@ -322,7 +429,7 @@ namespace HexStrategy.App.Editor
             infoRowLayout.childForceExpandWidth = false;
             infoRowLayout.childForceExpandHeight = true;
 
-            GameObject summaryBox = CreatePanelBox("SummaryBox", infoAndEnemyRow.transform, new Color(0.08f, 0.11f, 0.18f, 0.95f), preferredHeight: 138f);
+            GameObject summaryBox = CreatePanelBox("SummaryBox", infoAndEnemyRow.transform, ColSubPanel, preferredHeight: 138f);
             summaryBox.GetComponent<LayoutElement>().flexibleWidth = 1.15f;
             Text summaryText = CreateStretchedText(
                 "SquadPrepSummaryText",
@@ -337,7 +444,7 @@ namespace HexStrategy.App.Editor
                 paddingY: 10f);
             refs.SquadPrepSummaryText = summaryText;
 
-            GameObject enemyBox = CreatePanelBox("EnemyPreviewBox", infoAndEnemyRow.transform, new Color(0.14f, 0.08f, 0.12f, 0.96f), preferredHeight: 138f);
+            GameObject enemyBox = CreatePanelBox("EnemyPreviewBox", infoAndEnemyRow.transform, ColSubPanelEnemy, preferredHeight: 138f);
             enemyBox.GetComponent<LayoutElement>().flexibleWidth = 1.0f;
             AddVerticalLayout(enemyBox, spacing: 6f, padding: new RectOffset(16, 16, 10, 10));
             refs.EnemyPreviewHeaderText = CreateText(
@@ -363,7 +470,7 @@ namespace HexStrategy.App.Editor
             refs.EnemyPreviewContainer = enemyListGo.transform;
 
             // Row 3: Visual Squad Roster Queue Bar (displays logos of selected units)
-            GameObject queueBox = CreatePanelBox("SquadQueueBox", card.transform, new Color(0.08f, 0.13f, 0.21f, 0.96f), preferredHeight: 100f);
+            GameObject queueBox = CreatePanelBox("SquadQueueBox", card.transform, ColSubPanelQueue, preferredHeight: 100f);
             AddVerticalLayout(queueBox, spacing: 6f, padding: new RectOffset(16, 16, 8, 8));
             refs.SquadQueueTitleText = CreateText(
                 "SquadQueueTitle",
@@ -405,7 +512,7 @@ namespace HexStrategy.App.Editor
             for (int i = 0; i < classes.Length; i++)
             {
                 (string classId, string title, string role) info = classes[i];
-                GameObject col = CreatePanelBox($"ClassCard_{info.classId}", classRow.transform, new Color(0.15f, 0.20f, 0.30f, 0.96f), preferredHeight: 340f);
+                GameObject col = CreatePanelBox($"ClassCard_{info.classId}", classRow.transform, ColSubPanelClass, preferredHeight: 340f);
                 AddVerticalLayout(col, spacing: 8f, padding: new RectOffset(14, 14, 12, 12));
 
                 // Unit Emblem Icon Holder (populated cleanly by HudView at runtime)
@@ -463,7 +570,7 @@ namespace HexStrategy.App.Editor
             Button btnClear = CreateButton("BtnClearSquad", footerRow.transform, font, "Xóa tất cả slot", ColBtnDanger, 20, preferredHeight: 58f);
             BindVoid(btnClear, hud.TriggerClearSquad);
 
-            Button btnStart = CreateButton("BtnStartBattle", footerRow.transform, font, "BẮT ĐẦU TRẬN ĐẤU", ColBtnPrimary, 23, preferredHeight: 58f);
+            Button btnStart = CreateButton("BtnStartBattle", footerRow.transform, font, "BẮT ĐẦU TRẬN ĐẤU", ColBtnPrimary, 23, preferredHeight: 58f, isPrimary: true);
             BindVoid(btnStart, hud.TriggerStartBattleCurrentSquad);
 
             panel.SetActive(false);
@@ -489,7 +596,9 @@ namespace HexStrategy.App.Editor
             topRt.pivot = new Vector2(0.5f, 1f);
             topRt.anchoredPosition = Vector2.zero;
             topRt.sizeDelta = new Vector2(0f, 88f);
-            topBar.GetComponent<Image>().color = ColHudBar;
+            Image topBg = topBar.GetComponent<Image>();
+            ApplySlicedSprite(topBg, _activeTheme?.HudBar);
+            topBg.color = ColHudBar;
 
             HorizontalLayoutGroup topLayout = topBar.AddComponent<HorizontalLayoutGroup>();
             topLayout.spacing = 12f;
@@ -514,8 +623,9 @@ namespace HexStrategy.App.Editor
             Button btnLoad = CreateFixedWidthButton("BtnLoad", topBar.transform, font, "Nạp [F9]", ColBtnSteel, 18, width: 124f);
             BindVoid(btnLoad, hud.TriggerLoad);
 
-            Button btnMute = CreateFixedWidthButton("BtnMuteAudio", topBar.transform, font, "Tắt/Bật Loa", ColBtnNeutral, 18, width: 148f);
+            Button btnMute = CreateFixedWidthButton("BtnMuteAudio", topBar.transform, font, "Loa: BẬT", ColBtnSteel, 18, width: 152f);
             BindVoid(btnMute, hud.TriggerToggleAllAudioMute);
+            refs.BattleMuteAllButton = btnMute;
 
             Button btnHelp = CreateFixedWidthButton("BtnHelp", topBar.transform, font, "Trợ giúp [H]", ColBtnNeutral, 18, width: 152f);
             BindVoid(btnHelp, hud.ToggleHelpReference);
@@ -532,7 +642,9 @@ namespace HexStrategy.App.Editor
             botRt.pivot = new Vector2(0.5f, 0f);
             botRt.anchoredPosition = Vector2.zero;
             botRt.sizeDelta = new Vector2(0f, 132f);
-            bottomBar.GetComponent<Image>().color = ColHudBar;
+            Image botBg = bottomBar.GetComponent<Image>();
+            ApplySlicedSprite(botBg, _activeTheme?.HudBar);
+            botBg.color = ColHudBar;
 
             HorizontalLayoutGroup botLayout = bottomBar.AddComponent<HorizontalLayoutGroup>();
             botLayout.spacing = 12f;
@@ -543,7 +655,7 @@ namespace HexStrategy.App.Editor
             botLayout.childForceExpandWidth = false;
             botLayout.childForceExpandHeight = true;
 
-            GameObject unitInfoBox = CreatePanelBox("SelectedUnitBox", bottomBar.transform, new Color(0.12f, 0.16f, 0.24f, 0.94f), preferredHeight: 104f);
+            GameObject unitInfoBox = CreatePanelBox("SelectedUnitBox", bottomBar.transform, ColSubPanel, preferredHeight: 104f);
             unitInfoBox.GetComponent<LayoutElement>().flexibleWidth = 1f;
             refs.SelectedUnitText = CreateStretchedText(
                 "SelectedUnitText",
@@ -583,7 +695,7 @@ namespace HexStrategy.App.Editor
             Button btnWait = CreateFixedWidthButton("BtnWait", bottomBar.transform, font, "Chờ lượt\n[Space]", ColBtnSteel, 16, width: 112f);
             BindVoid(btnWait, hud.TriggerWait);
 
-            Button btnEndTurn = CreateFixedWidthButton("BtnEndTurn", bottomBar.transform, font, "KẾT THÚC LƯỢT\n[Enter]", ColBtnPrimary, 17, width: 176f);
+            Button btnEndTurn = CreateFixedWidthButton("BtnEndTurn", bottomBar.transform, font, "KẾT THÚC LƯỢT\n[Enter]", ColBtnPrimary, 17, width: 176f, isPrimary: true);
             BindVoid(btnEndTurn, hud.TriggerEndTurn);
             refs.EndTurnButton = btnEndTurn;
 
@@ -606,7 +718,8 @@ namespace HexStrategy.App.Editor
             rt.sizeDelta = new Vector2(460f, 138f);
 
             Image bg = panel.GetComponent<Image>();
-            bg.color = new Color(0.08f, 0.12f, 0.20f, 0.94f);
+            ApplySlicedSprite(bg, _activeTheme?.SubPanel);
+            bg.color = ColSubPanel;
             bg.raycastTarget = false;
 
             Text txt = CreateStretchedText(
@@ -632,15 +745,16 @@ namespace HexStrategy.App.Editor
         // =====================================================================
         private static void BuildPauseOverlayPanel(Transform canvasRoot, Font font, HudView hud, WiredUiRefs refs)
         {
-            GameObject panel = CreateFullScreenPanel("PauseOverlayPanel", canvasRoot, ColBackdropDim, raycastTarget: true);
+            GameObject panel = CreateFullScreenPanel("PauseOverlayPanel", canvasRoot, ColBackdropDim, raycastTarget: true, isOverlay: true);
             refs.PauseOverlayPanel = panel;
 
-            GameObject card = CreateCenteredCard("PauseCard", panel.transform, new Vector2(560f, 680f), ColCard);
-            AddVerticalLayout(card, spacing: 14f, padding: new RectOffset(44, 44, 34, 34));
+            GameObject card = CreateCenteredCard("PauseCard", panel.transform, new Vector2(560f, 704f), ColCard);
+            AddVerticalLayout(card, spacing: 13f, padding: new RectOffset(44, 44, 32, 32));
 
-            CreateText("PauseTitle", card.transform, font, "TẠM DỪNG TRẬN ĐẤU", 34, FontStyle.Bold, ColGold, TextAnchor.MiddleCenter, preferredHeight: 54f);
+            CreateText("PauseTitle", card.transform, font, "TẠM DỪNG TRẬN ĐẤU", 34, FontStyle.Bold, ColGold, TextAnchor.MiddleCenter, preferredHeight: 48f);
+            CreateDividerLine("PauseTitleDivider", card.transform, ColDividerGold, preferredHeight: 10f);
 
-            Button btnResume = CreateButton("BtnResume", card.transform, font, "Tiếp tục trận đấu", ColBtnPrimary, 22, preferredHeight: 58f);
+            Button btnResume = CreateButton("BtnResume", card.transform, font, "Tiếp tục trận đấu", ColBtnPrimary, 22, preferredHeight: 58f, isPrimary: true);
             BindVoid(btnResume, hud.TriggerResume);
 
             Button btnSave = CreateButton("BtnPauseSave", card.transform, font, "Lưu trận đấu", ColBtnSteel, 21, preferredHeight: 54f);
@@ -654,10 +768,12 @@ namespace HexStrategy.App.Editor
 
             GameObject audioRow = CreateContainer("AudioMuteRow", card.transform, preferredHeight: 54f);
             AddHorizontalLayout(audioRow, spacing: 12f);
-            Button btnBgm = CreateButton("BtnToggleBgmMute", audioRow.transform, font, "Tắt/Bật BGM", ColBtnNeutral, 19, preferredHeight: 52f);
+            Button btnBgm = CreateButton("BtnToggleBgmMute", audioRow.transform, font, "BGM: BẬT", ColBtnSteel, 19, preferredHeight: 52f);
             BindVoid(btnBgm, hud.TriggerToggleBgmMute);
-            Button btnSfx = CreateButton("BtnToggleSfxMute", audioRow.transform, font, "Tắt/Bật SFX", ColBtnNeutral, 19, preferredHeight: 52f);
+            refs.PauseToggleBgmButton = btnBgm;
+            Button btnSfx = CreateButton("BtnToggleSfxMute", audioRow.transform, font, "SFX: BẬT", ColBtnSteel, 19, preferredHeight: 52f);
             BindVoid(btnSfx, hud.TriggerToggleSfxMute);
+            refs.PauseToggleSfxButton = btnSfx;
 
             Button btnHelp = CreateButton("BtnPauseHelp", card.transform, font, "Hướng dẫn & Phím tắt [H]", ColBtnNeutral, 20, preferredHeight: 52f);
             BindVoid(btnHelp, hud.ToggleHelpReference);
@@ -673,15 +789,16 @@ namespace HexStrategy.App.Editor
         // =====================================================================
         private static void BuildResultOverlayPanel(Transform canvasRoot, Font font, HudView hud, WiredUiRefs refs)
         {
-            GameObject panel = CreateFullScreenPanel("ResultOverlayPanel", canvasRoot, ColBackdropDim, raycastTarget: true);
+            GameObject panel = CreateFullScreenPanel("ResultOverlayPanel", canvasRoot, ColBackdropDim, raycastTarget: true, isOverlay: true);
             refs.ResultOverlayPanel = panel;
 
-            GameObject card = CreateCenteredCard("ResultCard", panel.transform, new Vector2(760f, 680f), ColCard);
-            AddVerticalLayout(card, spacing: 18f, padding: new RectOffset(44, 44, 36, 36));
+            GameObject card = CreateCenteredCard("ResultCard", panel.transform, new Vector2(760f, 696f), ColCard);
+            AddVerticalLayout(card, spacing: 16f, padding: new RectOffset(44, 44, 34, 34));
 
-            CreateText("ResultTitle", card.transform, font, "KẾT QUẢ TRẬN ĐẤU", 36, FontStyle.Bold, ColGold, TextAnchor.MiddleCenter, preferredHeight: 54f);
+            CreateText("ResultTitle", card.transform, font, "KẾT QUẢ TRẬN ĐẤU", 36, FontStyle.Bold, ColGold, TextAnchor.MiddleCenter, preferredHeight: 48f);
+            CreateDividerLine("ResultTitleDivider", card.transform, ColDividerGold, preferredHeight: 10f);
 
-            GameObject summaryBox = CreatePanelBox("ResultSummaryBox", card.transform, new Color(0.08f, 0.11f, 0.18f, 0.95f), preferredHeight: 330f);
+            GameObject summaryBox = CreatePanelBox("ResultSummaryBox", card.transform, ColSubPanel, preferredHeight: 330f);
             refs.ResultSummaryText = CreateStretchedText(
                 "ResultSummaryText",
                 summaryBox.transform,
@@ -694,7 +811,7 @@ namespace HexStrategy.App.Editor
                 paddingX: 24f,
                 paddingY: 18f);
 
-            Button btnNext = CreateButton("BtnNextLevel", card.transform, font, "Màn tiếp theo", ColBtnPrimary, 23, preferredHeight: 58f);
+            Button btnNext = CreateButton("BtnNextLevel", card.transform, font, "Màn tiếp theo", ColBtnPrimary, 23, preferredHeight: 58f, isPrimary: true);
             BindVoid(btnNext, hud.TriggerNextLevel);
             refs.NextLevelButton = btnNext;
 
@@ -718,15 +835,16 @@ namespace HexStrategy.App.Editor
         // =====================================================================
         private static void BuildHighScoresPanel(Transform canvasRoot, Font font, HudView hud, WiredUiRefs refs)
         {
-            GameObject panel = CreateFullScreenPanel("HighScoresPanel", canvasRoot, ColBackdropFull, raycastTarget: true);
+            GameObject panel = CreateFullScreenPanel("HighScoresPanel", canvasRoot, ColBackdropFull, raycastTarget: true, isOverlay: false);
             refs.HighScoresPanel = panel;
 
-            GameObject card = CreateCenteredCard("HighScoresCard", panel.transform, new Vector2(960f, 760f), ColCard);
-            AddVerticalLayout(card, spacing: 18f, padding: new RectOffset(44, 44, 36, 36));
+            GameObject card = CreateCenteredCard("HighScoresCard", panel.transform, new Vector2(960f, 774f), ColCard);
+            AddVerticalLayout(card, spacing: 16f, padding: new RectOffset(44, 44, 34, 34));
 
-            CreateText("HighScoresTitle", card.transform, font, "BẢNG XẾP HẠNG CHIẾN DỊCH (TOP 10)", 34, FontStyle.Bold, ColGold, TextAnchor.MiddleCenter, preferredHeight: 54f);
+            CreateText("HighScoresTitle", card.transform, font, "BẢNG XẾP HẠNG CHIẾN DỊCH (TOP 10)", 34, FontStyle.Bold, ColGold, TextAnchor.MiddleCenter, preferredHeight: 48f);
+            CreateDividerLine("HighScoresDivider", card.transform, ColDividerGold, preferredHeight: 10f);
 
-            GameObject listBox = CreatePanelBox("HighScoresListBox", card.transform, new Color(0.08f, 0.11f, 0.18f, 0.95f), preferredHeight: 500f);
+            GameObject listBox = CreatePanelBox("HighScoresListBox", card.transform, ColSubPanel, preferredHeight: 500f);
             refs.HighScoresText = CreateStretchedText(
                 "HighScoresText",
                 listBox.transform,
@@ -745,7 +863,7 @@ namespace HexStrategy.App.Editor
             Button btnReset = CreateButton("BtnResetHighScores", footer.transform, font, "Đặt lại Bảng Xếp Hạng", ColBtnDanger, 21, preferredHeight: 60f);
             BindVoid(btnReset, hud.TriggerResetHighScores);
 
-            Button btnBack = CreateButton("BtnHighScoresBack", footer.transform, font, "Về Menu Chính", ColBtnPrimary, 21, preferredHeight: 60f);
+            Button btnBack = CreateButton("BtnHighScoresBack", footer.transform, font, "Về Menu Chính", ColBtnPrimary, 21, preferredHeight: 60f, isPrimary: true);
             BindVoid(btnBack, hud.TriggerBackToMenu);
 
             panel.SetActive(false);
@@ -756,27 +874,25 @@ namespace HexStrategy.App.Editor
         // =====================================================================
         private static void BuildHelpReferencePanel(Transform canvasRoot, Font font, HudView hud, WiredUiRefs refs)
         {
-            GameObject panel = CreateFullScreenPanel("HelpReferencePanel", canvasRoot, ColBackdropDim, raycastTarget: true);
+            GameObject panel = CreateFullScreenPanel("HelpReferencePanel", canvasRoot, ColBackdropDim, raycastTarget: true, isOverlay: true);
             refs.HelpReferencePanel = panel;
 
             GameObject card = CreateCenteredCard("HelpCard", panel.transform, new Vector2(1560f, 980f), ColCard);
             AddVerticalLayout(card, spacing: 12f, padding: new RectOffset(32, 32, 22, 22));
 
             CreateText("HelpTitle", card.transform, font, "HƯỚNG DẪN CHIẾN THUẬT & PHÍM TẮT", 32, FontStyle.Bold, ColGold, TextAnchor.MiddleCenter, preferredHeight: 40f);
-
-            GameObject divider = CreatePanelBox("HelpAccentRule", card.transform, new Color(0.96f, 0.78f, 0.34f, 0.45f), preferredHeight: 3f);
-            divider.GetComponent<Image>().raycastTarget = false;
+            CreateDividerLine("HelpAccentRule", card.transform, ColDividerGold, preferredHeight: 10f);
 
             // 2x2 Visual Card Grid for crisp, scannable tactical reference
-            GameObject gridContainer = CreateContainer("HelpGridContainer", card.transform, preferredHeight: 790f);
+            GameObject gridContainer = CreateContainer("HelpGridContainer", card.transform, preferredHeight: 784f);
             gridContainer.GetComponent<LayoutElement>().flexibleHeight = 1f;
             AddVerticalLayout(gridContainer, spacing: 14f, padding: new RectOffset(0, 0, 0, 0));
 
-            GameObject topRow = CreateContainer("HelpRowTop", gridContainer.transform, preferredHeight: 416f);
+            GameObject topRow = CreateContainer("HelpRowTop", gridContainer.transform, preferredHeight: 412f);
             topRow.GetComponent<LayoutElement>().flexibleHeight = 1f;
             AddHorizontalLayout(topRow, spacing: 16f);
 
-            GameObject bottomRow = CreateContainer("HelpRowBottom", gridContainer.transform, preferredHeight: 358f);
+            GameObject bottomRow = CreateContainer("HelpRowBottom", gridContainer.transform, preferredHeight: 356f);
             bottomRow.GetComponent<LayoutElement>().flexibleHeight = 1f;
             AddHorizontalLayout(bottomRow, spacing: 16f);
 
@@ -795,7 +911,7 @@ namespace HexStrategy.App.Editor
             footerLayout.childForceExpandWidth = false;
             footerLayout.childForceExpandHeight = true;
 
-            Button btnClose = CreateFixedWidthButton("BtnCloseHelp", footerRow.transform, font, "Đóng hướng dẫn [H]", ColBtnPrimary, 21, width: 360f);
+            Button btnClose = CreateFixedWidthButton("BtnCloseHelp", footerRow.transform, font, "Đóng hướng dẫn [H]", ColBtnPrimary, 21, width: 360f, isPrimary: true);
             BindVoid(btnClose, hud.ToggleHelpReference);
 
             panel.SetActive(false);
@@ -803,14 +919,14 @@ namespace HexStrategy.App.Editor
 
         private static void BuildHelpSectionCard(Transform rowParent, Font font, HudView.HelpSectionSpec spec)
         {
-            GameObject sectionCard = CreatePanelBox(spec.CardName, rowParent, new Color(0.08f, 0.11f, 0.18f, 0.96f), preferredHeight: 340f);
+            GameObject sectionCard = CreatePanelBox(spec.CardName, rowParent, ColSubPanel, preferredHeight: 340f);
             sectionCard.GetComponent<LayoutElement>().minHeight = 300f;
-            AddVerticalLayout(sectionCard, spacing: 0f, padding: new RectOffset(0, 0, 0, 0));
+            AddVerticalLayout(sectionCard, spacing: 0f, padding: new RectOffset(3, 3, 3, 3));
 
-            GameObject topAccent = CreatePanelBox("TopAccentBar", sectionCard.transform, spec.AccentColor, preferredHeight: 4f);
+            GameObject topAccent = CreateSolidBox("TopAccentBar", sectionCard.transform, spec.AccentColor, preferredHeight: 4f);
             topAccent.GetComponent<Image>().raycastTarget = false;
 
-            GameObject headerBox = CreatePanelBox("CardHeader", sectionCard.transform, spec.HeaderBgColor, preferredHeight: 38f);
+            GameObject headerBox = CreateSolidBox("CardHeader", sectionCard.transform, spec.HeaderBgColor, preferredHeight: 38f);
             headerBox.GetComponent<Image>().raycastTarget = false;
             Text headerTxt = CreateStretchedText(
                 "CardTitle",
@@ -862,7 +978,8 @@ namespace HexStrategy.App.Editor
             rt.sizeDelta = new Vector2(960f, 68f);
 
             Image bg = panel.GetComponent<Image>();
-            bg.color = new Color(0.07f, 0.10f, 0.16f, 0.94f);
+            ApplySlicedSprite(bg, _activeTheme?.SubPanel);
+            bg.color = ColSubPanel;
             bg.raycastTarget = false;
 
             Text txt = CreateStretchedText(
@@ -915,6 +1032,10 @@ namespace HexStrategy.App.Editor
             SetObjectProperty(so, "_tacticalSkill1Button", refs.TacticalSkill1Button);
             SetObjectProperty(so, "_tacticalSkill2Button", refs.TacticalSkill2Button);
             SetObjectProperty(so, "_endTurnButton", refs.EndTurnButton);
+            SetObjectProperty(so, "_battleMuteAllButton", refs.BattleMuteAllButton);
+            SetObjectProperty(so, "_pauseToggleBgmButton", refs.PauseToggleBgmButton);
+            SetObjectProperty(so, "_pauseToggleSfxButton", refs.PauseToggleSfxButton);
+            SetObjectProperty(so, "_mainMenuMuteButton", refs.MainMenuMuteButton);
 
             SetObjectArrayProperty(so, "_levelButtons", refs.LevelButtons);
             SetObjectProperty(so, "_squadQueueTitleText", refs.SquadQueueTitleText);
@@ -1008,14 +1129,51 @@ namespace HexStrategy.App.Editor
             return font;
         }
 
-        private static GameObject CreateFullScreenPanel(string name, Transform parent, Color bgColor, bool raycastTarget)
+        private static void ApplySlicedSprite(Image img, Sprite sprite)
+        {
+            if (img == null || sprite == null)
+            {
+                return;
+            }
+
+            img.sprite = sprite;
+            img.type = Image.Type.Sliced;
+        }
+
+        private static GameObject CreateFullScreenPanel(
+            string name,
+            Transform parent,
+            Color bgColor,
+            bool raycastTarget,
+            bool isOverlay = false)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Image));
             go.transform.SetParent(parent, worldPositionStays: false);
             StretchFull(go.GetComponent<RectTransform>());
             Image img = go.GetComponent<Image>();
+            if (_activeTheme?.BackdropVignette != null)
+            {
+                img.sprite = _activeTheme.BackdropVignette;
+                img.type = Image.Type.Simple;
+            }
+
             img.color = bgColor;
             img.raycastTarget = raycastTarget;
+
+            // Subtle non-blocking tiled hex lattice background pattern
+            if (_activeTheme?.HexPatternTile != null)
+            {
+                var patternGo = new GameObject("HexPatternOverlay", typeof(RectTransform), typeof(Image));
+                patternGo.transform.SetParent(go.transform, worldPositionStays: false);
+                StretchFull(patternGo.GetComponent<RectTransform>());
+                Image patternImg = patternGo.GetComponent<Image>();
+                patternImg.sprite = _activeTheme.HexPatternTile;
+                patternImg.type = Image.Type.Tiled;
+                patternImg.pixelsPerUnitMultiplier = 1.0f;
+                patternImg.color = isOverlay ? ColHexPatternOverlay : ColHexPatternFull;
+                patternImg.raycastTarget = false;
+            }
+
             return go;
         }
 
@@ -1029,7 +1187,9 @@ namespace HexStrategy.App.Editor
             rt.pivot = new Vector2(0.5f, 0.5f);
             rt.anchoredPosition = Vector2.zero;
             rt.sizeDelta = size;
-            go.GetComponent<Image>().color = bgColor;
+            Image img = go.GetComponent<Image>();
+            ApplySlicedSprite(img, _activeTheme?.PanelCard);
+            img.color = bgColor;
             return go;
         }
 
@@ -1037,7 +1197,34 @@ namespace HexStrategy.App.Editor
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(LayoutElement));
             go.transform.SetParent(parent, worldPositionStays: false);
+            Image img = go.GetComponent<Image>();
+            ApplySlicedSprite(img, _activeTheme?.SubPanel);
+            img.color = bgColor;
+            LayoutElement le = go.GetComponent<LayoutElement>();
+            le.preferredHeight = preferredHeight;
+            le.minHeight = preferredHeight;
+            return go;
+        }
+
+        private static GameObject CreateSolidBox(string name, Transform parent, Color bgColor, float preferredHeight)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            go.transform.SetParent(parent, worldPositionStays: false);
             go.GetComponent<Image>().color = bgColor;
+            LayoutElement le = go.GetComponent<LayoutElement>();
+            le.preferredHeight = preferredHeight;
+            le.minHeight = preferredHeight;
+            return go;
+        }
+
+        private static GameObject CreateDividerLine(string name, Transform parent, Color tint, float preferredHeight)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            go.transform.SetParent(parent, worldPositionStays: false);
+            Image img = go.GetComponent<Image>();
+            ApplySlicedSprite(img, _activeTheme?.DividerLine);
+            img.color = tint;
+            img.raycastTarget = false;
             LayoutElement le = go.GetComponent<LayoutElement>();
             le.preferredHeight = preferredHeight;
             le.minHeight = preferredHeight;
@@ -1149,12 +1336,13 @@ namespace HexStrategy.App.Editor
             string label,
             Color bgColor,
             int fontSize,
-            float preferredHeight)
+            float preferredHeight,
+            bool isPrimary = false)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
             go.transform.SetParent(parent, worldPositionStays: false);
 
-            ConfigureButtonVisuals(go, font, label, bgColor, fontSize);
+            ConfigureButtonVisuals(go, font, label, bgColor, fontSize, isPrimary);
 
             LayoutElement le = go.GetComponent<LayoutElement>();
             le.preferredHeight = preferredHeight;
@@ -1170,12 +1358,13 @@ namespace HexStrategy.App.Editor
             string label,
             Color bgColor,
             int fontSize,
-            float width)
+            float width,
+            bool isPrimary = false)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
             go.transform.SetParent(parent, worldPositionStays: false);
 
-            ConfigureButtonVisuals(go, font, label, bgColor, fontSize);
+            ConfigureButtonVisuals(go, font, label, bgColor, fontSize, isPrimary);
 
             LayoutElement le = go.GetComponent<LayoutElement>();
             le.preferredWidth = width;
@@ -1198,15 +1387,16 @@ namespace HexStrategy.App.Editor
             go.transform.SetParent(parent, worldPositionStays: false);
 
             Image img = go.GetComponent<Image>();
+            ApplySlicedSprite(img, _activeTheme?.ButtonStandard);
             img.color = bgColor;
 
             Button btn = go.GetComponent<Button>();
             btn.targetGraphic = img;
             ColorBlock cb = btn.colors;
-            cb.normalColor = new Color(0.92f, 0.92f, 0.92f, 1f);
+            cb.normalColor = new Color(0.88f, 0.90f, 0.93f, 1f);
             cb.highlightedColor = Color.white;
-            cb.pressedColor = new Color(0.75f, 0.75f, 0.75f, 1f);
-            cb.disabledColor = new Color(0.45f, 0.45f, 0.48f, 0.65f);
+            cb.pressedColor = new Color(0.72f, 0.74f, 0.78f, 1f);
+            cb.disabledColor = new Color(0.45f, 0.47f, 0.52f, 0.62f);
             btn.colors = cb;
 
             LayoutElement le = go.GetComponent<LayoutElement>();
@@ -1248,18 +1438,25 @@ namespace HexStrategy.App.Editor
             return btn;
         }
 
-        private static void ConfigureButtonVisuals(GameObject go, Font font, string label, Color bgColor, int fontSize)
+        private static void ConfigureButtonVisuals(
+            GameObject go,
+            Font font,
+            string label,
+            Color bgColor,
+            int fontSize,
+            bool isPrimary = false)
         {
             Image img = go.GetComponent<Image>();
+            ApplySlicedSprite(img, isPrimary ? _activeTheme?.ButtonPrimary : _activeTheme?.ButtonStandard);
             img.color = bgColor;
 
             Button btn = go.GetComponent<Button>();
             btn.targetGraphic = img;
             ColorBlock cb = btn.colors;
-            cb.normalColor = new Color(0.92f, 0.92f, 0.92f, 1f);
+            cb.normalColor = new Color(0.88f, 0.90f, 0.93f, 1f);
             cb.highlightedColor = Color.white;
-            cb.pressedColor = new Color(0.75f, 0.75f, 0.75f, 1f);
-            cb.disabledColor = new Color(0.45f, 0.45f, 0.48f, 0.65f);
+            cb.pressedColor = new Color(0.72f, 0.74f, 0.78f, 1f);
+            cb.disabledColor = new Color(0.45f, 0.47f, 0.52f, 0.62f);
             btn.colors = cb;
 
             Text txt = CreateStretchedText(
@@ -1271,7 +1468,7 @@ namespace HexStrategy.App.Editor
                 FontStyle.Bold,
                 ColTextPrimary,
                 TextAnchor.MiddleCenter,
-                paddingX: 8f,
+                paddingX: 12f,
                 paddingY: 4f);
             txt.raycastTarget = false;
         }

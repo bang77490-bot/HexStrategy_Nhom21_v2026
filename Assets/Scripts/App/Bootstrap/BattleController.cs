@@ -95,6 +95,7 @@ namespace HexStrategy.App.Bootstrap
         public void Detach()
         {
             DetachInputEvents();
+            _audioController?.SetPausedDucking(false);
             _isInitialized = false;
             _selectedUnitId = null;
             _activeSkillId = null;
@@ -169,6 +170,7 @@ namespace HexStrategy.App.Bootstrap
         {
             _isPaused = paused;
             _battleView?.SetPlaybackPaused(paused);
+            _audioController?.SetPausedDucking(paused);
             if (_unityInputAdapter != null)
             {
                 _unityInputAdapter.SetBoardInputEnabled(!paused);
@@ -627,6 +629,7 @@ namespace HexStrategy.App.Bootstrap
             if (!string.IsNullOrEmpty(_activeTacticalSkillId))
             {
                 _activeTacticalSkillId = null;
+                _audioController?.PlayUiClick();
                 _hudView?.RefreshTacticalSkillButtons(_turnManager?.Session, null);
                 RefreshSelectionHighlights();
                 return;
@@ -635,8 +638,14 @@ namespace HexStrategy.App.Bootstrap
             if (!string.IsNullOrEmpty(_activeSkillId))
             {
                 _activeSkillId = null;
+                _audioController?.PlayUiClick();
                 RefreshSelectionHighlights();
                 return;
+            }
+
+            if (!string.IsNullOrEmpty(_selectedUnitId))
+            {
+                _audioController?.PlayUiClick();
             }
 
             ClearSelection();
@@ -647,6 +656,7 @@ namespace HexStrategy.App.Bootstrap
             if (!string.IsNullOrEmpty(_activeTacticalSkillId))
             {
                 _activeTacticalSkillId = null;
+                _audioController?.PlayUiClick();
                 _hudView?.RefreshTacticalSkillButtons(_turnManager?.Session, null);
                 RefreshSelectionHighlights();
                 return;
@@ -655,10 +665,12 @@ namespace HexStrategy.App.Bootstrap
             if (!string.IsNullOrEmpty(_activeSkillId))
             {
                 _activeSkillId = null;
+                _audioController?.PlayUiClick();
                 RefreshSelectionHighlights();
                 return;
             }
 
+            _audioController?.PlayUiClick();
             TogglePause();
         }
 
@@ -737,6 +749,7 @@ namespace HexStrategy.App.Bootstrap
             if (occupant != null && string.Equals(occupant.Id, _selectedUnitId, StringComparison.Ordinal))
             {
                 _selectedUnitId = null;
+                _audioController?.PlayUiClick();
                 RefreshSelectionHighlights();
                 return;
             }
