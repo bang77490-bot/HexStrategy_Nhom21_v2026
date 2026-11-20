@@ -1,0 +1,106 @@
+@startuml IronHex_State_Machine
+title Sơ đồ Máy Trạng thái (State Machine) — Vòng đời Trận đấu, Đơn vị & Chuyển pha BossAI
+
+skinparam shadowing false
+skinparam roundcorner 10
+
+' ============================================================================
+' PHẦN A: VÒNG ĐỜI TRẬN ĐẤU (TurnManager / BattleSession)
+' ============================================================================
+state "Vòng đời Trận đấu (Battle Lifecycle)" as BattleSM {
+  [*] --> MainMenu
+
+  state MainMenu : Màn hình Menu chính\n(UC01 / UC07)
+  state SquadPrep : Chọn màn & Lập đội hình\n(3–5 slot, không tiền tệ)
+
+  state ActiveBattle {
+    [*] --> PlayerPhase
+
+    state PlayerPhase {
+      [*] --> WaitingSelection
+      WaitingSelection --> UnitSelected : SelectUnit [unit.IsAlive && !unit.HasActed]\n/ HighlightReachableTiles()
+      UnitSelected --> TargetingSkill : PressSkillKey [skill.IsReady]\n/ HighlightSkillTargets()
+      TargetingSkill --> UnitSelected : Cancel (RMB / Esc)\n/ ClearSkillHighlight()
+      UnitSelected --> WaitingSelection : ActionCompleted / Cancel\n/ ClearHighlights()
+      WaitingSelection : Cho phép Move / Attack / Skill / Wait / Save (F5)
+    }
+
+    state EnemyPhase : Thực thi tuần tự IAIStrategy theo instanceId\nCHẶN lệnh PlayerCommand & CHẶN SaveGame
+    state RoundResolution : Kiểm tra mục tiêu Defense / MaxTurnLimit\nTăng CurrentRound += 1
+
+    state Paused : Bật Pause Overlay\nKHÓA toàn bộ lệnh bàn cờ\n(Chỉ nhận Resume / Save[PlayerPhase] / Restart / Quit)
+
+    PlayerPhase --> EnemyPhase : EndTurn / AllPlayerUnitsActed [Outcome == Ongoing]\n/ EnemyUnits.TickTurnStart(); Notify(OnTurnChanged)
+    EnemyPhase --> RoundResolution : AllEnemyUnitsActed [Outcome == Ongoing]\n/ EvaluateRoundEnd()
+    RoundResolution --> PlayerPhase : NextRound [Outcome == Ongoing]\n/ CurrentRound++; PlayerUnits.TickTurnStart(); Notify(OnTurnChanged)
+
+    ' --- Trạng thái bị vô hiệu / chặn chuyển trạng thái cấm ---
+    EnemyPhase --> EnemyPhase : PlayerInput / SaveCommand [FORBIDDEN]\n/ Reject (InvalidMoveException)
+    PlayerPhase --> Paused : PressPause (Esc)\n/ LockBoardInput()
+    Paused --> PlayerPhase : ClickResume\n/ UnlockBoardInput()
+    Paused --> Paused : BoardClick / Attack [BLOCKED]\n/ Ignore (Input Locked)
+  }
+
+  state Victory <<Terminal>> : Trận kết thúc — CHIẾN THẮNG\nKhóa mọi hành động chiến đấu\nTính ScoreBreakdown & cập nhật HighScore
+  state Defeat <<Terminal>> : Trận kết thúc — THẤT BẠI\nKhóa mọi hành động chiến đấu\nScore = 0, hiển thị nguyên nhân thua
+
+  MainMenu --> SquadPrep : ClickNewCampaign
+  MainMenu --> ActiveBattle : LoadSave [ValidSaveSchema]\n/ RestoreFromSnapshot()
+  MainMenu --> MainMenu : LoadSave [CorruptedJson]\n/ Throw SaveCorruptedException; ShowAlert()
+
+  SquadPrep --> ActiveBattle : ConfirmSquad [1 <= Count <= MaxSlots && ValidSpawns]\n/ InitBattleSession(Round=1); Notify(OnTurnChanged)
+  SquadPrep --> SquadPrep : ConfirmSquad [Count == 0 || DuplicateSpawn]\n/ Reject (InvalidMoveException)
+  SquadPrep --> MainMenu : ClickBack
+
+  ActiveBattle --> Defeat : ResolveStep [AlivePlayers == 0]\n/ SetPhase(Defeat); Notify(OnBattleEnded)
+  ActiveBattle --> Victory : ResolveStep [AlivePlayers > 0 && ObjectiveMet]\n/ SetPhase(Victory); CalcScore(); Notify(OnBattleEnded)
+  ActiveBattle --> Defeat : ResolveStep [DefenseCaptured || (EndOfEnemyPhase && Round >= MaxTurnLimit)]\n/ SetPhase(Defeat); Notify(OnBattleEnded)
+
+  Paused --> SquadPrep : ClickRestart\n/ ResetSessionClean()
+  Paused --> MainMenu : ClickMainMenu\n/ DisposeObservers()
+
+  Victory --> Victory : AnyBattleCommand [FORBIDDEN]\n/ Reject (InvalidMoveException)
+  Defeat --> Defeat : AnyBattleCommand [FORBIDDEN]\n/ Reject (InvalidMoveException)
+
+  Victory --> SquadPrep : ClickNextLevel / ClickReplay
+  Defeat --> SquadPrep : ClickRetry / ChangeSquad
+  Victory --> MainMenu : ClickMainMenu
+  Defeat --> MainMenu : ClickMainMenu
+}
+
+' ============================================================================
+' PHẦN B: VÒNG ĐỜI ĐƠN VỊ (Unit) & CHUYỂN PHA BOSS (BossUnit / BossAI)
+' ============================================================================
+state "Vòng đời Đơn vị & Pha Boss (Unit & Boss Phase)" as UnitSM {
+  state "Trạng thái Lượt Đơn vị (Unit Turn State)" as UnitTurn {
+    [*] --> Ready
+    Ready : HasMoved = false, HasActed = false\nRemainingMovePoints = MovePoints
+    Moved : HasMoved = true, HasActed = false\nCó thể Attack / UseSkill / Wait
+    Acted : HasActed = true (Làm mờ Sprite)\nCHẶN mọi lệnh di chuyển & tấn công
+    Defeated <<Terminal>> : CurrentHp == 0, IsAlive = false\nGỡ khỏi HexTile (_occupant = null)
+
+    Ready --> Moved : Move [ValidPath && Cost <= RemainingMP]\n/ MoveTo(dest, cost)
+    Ready --> Acted : Attack / UseSkill / Wait [ValidTarget]\n/ ApplyAction(); MarkActed()
+    Moved --> Acted : Attack / UseSkill / Wait [ValidTarget]\n/ ApplyAction(); MarkActed()
+    Moved --> Moved : Move [FORBIDDEN: HasMoved == true]\n/ Throw InvalidMoveException
+    Acted --> Acted : Move / Attack / Skill [FORBIDDEN: HasActed == true]\n/ Throw InvalidMoveException
+    Acted --> Ready : OwnerPhaseStarted [IsAlive]\n/ TickTurnStart() (Reset MP, -1 Cooldown, -1 Buff)
+
+    Ready --> Defeated : TakeDamage [CurrentHp == 0]\n/ RemoveFromGrid(); Notify(OnUnitDefeated)
+    Moved --> Defeated : TakeDamage [CurrentHp == 0]\n/ RemoveFromGrid(); Notify(OnUnitDefeated)
+    Acted --> Defeated : TakeDamage [CurrentHp == 0]\n/ RemoveFromGrid(); Notify(OnUnitDefeated)
+    Defeated --> Defeated : AnyCommand [FORBIDDEN: !IsAlive]\n/ Throw InvalidMoveException
+  }
+
+  state "Chuyển pha BossUnit / BossAI (Màn 7)" as BossPhase {
+    [*] --> Phase1_Breaker
+    Phase1_Breaker : _isEnragedPhase = false (HP > 50%)\nƯu tiên phá tuyến trước & PushSkill (+25)
+    Phase2_EnragedFortress : _isEnragedPhase = true (HP <= 50%)\nƯu tiên GuardSkill (+140), chiếm Forest/Hill,\nsăn mục tiêu thấp máu & !CanMeleeCounter (+35)
+
+    Phase1_Breaker --> Phase2_EnragedFortress : TakeDamage [CurrentHp > 0 && CurrentHp * 2 <= MaxHp]\n/ _isEnragedPhase = true; Notify(OnBossPhaseChanged)
+    Phase2_EnragedFortress --> Phase2_EnragedFortress : Heal [One-Way Lock]\n/ Giữ nguyên _isEnragedPhase = true
+    Phase2_EnragedFortress --> [*] : TakeDamage [CurrentHp == 0]\n/ BossDefeated -> Victory (nếu AlivePlayers > 0)
+  }
+}
+
+@enduml

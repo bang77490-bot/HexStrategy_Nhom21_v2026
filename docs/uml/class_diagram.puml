@@ -1,0 +1,693 @@
+@startuml IronHex_Class_Diagram
+title Sơ đồ Lớp UML — IronHex: Tactical Siege (HexStrategy_Nhom21_v2026)
+
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam linetype ortho
+skinparam roundcorner 8
+
+' ============================================================================
+' TẦNG 1: HexStrategy.Core (Pure C#, noEngineReferences: true, 0 UnityEngine)
+' ============================================================================
+package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
+
+  package "Interfaces (DIP / ISP)" #EBF5FB {
+    interface IInputProvider {
+      + PollNextCommand() : BattleCommand
+      + HasPendingCommand() : bool
+    }
+
+    interface ISaveStorage {
+      + SaveBattle(snapshot : BattleSnapshot) : void
+      + LoadBattle() : BattleSnapshot
+      + HasSavedBattle() : bool
+      + SaveHighScores(entries : IReadOnlyList<HighScoreEntry>) : void
+      + LoadHighScores() : IReadOnlyList<HighScoreEntry>
+    }
+
+    interface IGameObserver {
+      + OnUnitMoved(unitId : string, path : IReadOnlyList<HexCoord>) : void
+      + OnUnitDamaged(attackerId : string, targetId : string, damage : int, isCounter : bool, isFlanking : bool) : void
+      + OnSkillUsed(casterId : string, skillType : SkillType, targetCoord : HexCoord, collisionDamage : int) : void
+      + OnUnitDefeated(unitId : string) : void
+      + OnBossPhaseChanged(bossId : string) : void
+      + OnTurnChanged(round : int, phase : TurnPhase) : void
+      + OnBattleEnded(outcome : BattleOutcome, breakdown : ScoreBreakdown) : void
+    }
+
+    interface IRandomProvider {
+      + NextInt(minInclusive : int, maxExclusive : int) : int
+      + NextDouble() : double
+    }
+
+    interface IPathfinder {
+      + GetReachableTiles(grid : HexGrid, unit : Unit) : IReadOnlyDictionary<HexCoord, int>
+      + FindShortestPath(grid : HexGrid, unit : Unit, goal : HexCoord, ignoreMoveLimit : bool) : IReadOnlyList<HexCoord>
+    }
+
+    interface ILevelRepository {
+      + LoadLevel(levelId : string) : LevelDefinition
+      + LoadAllLevels() : IReadOnlyList<LevelDefinition>
+    }
+
+    interface IBalanceRepository {
+      + LoadBalanceConfig() : BalanceConfig
+    }
+  }
+
+  package "Entities & Value Objects" #FFFFFF {
+    struct HexCoord <<ValueObject>> {
+      + {static} Directions : IReadOnlyList<HexCoord>
+      - _q : int
+      - _r : int
+      + Q : int
+      + R : int
+      + S : int
+      + DistanceTo(other : HexCoord) : int
+      + Add(offset : HexCoord) : HexCoord
+      + Subtract(other : HexCoord) : HexCoord
+      + GetNeighbors() : IReadOnlyList<HexCoord>
+      + {static} FromOddR(col : int, row : int) : HexCoord
+    }
+
+    struct CombatPreview <<ValueObject>> {
+      - _expectedDamage : int
+      - _expectedCounterDamage : int
+      - _triangleRelation : TriangleRelation
+      - _isFlanking : bool
+      - _hasHillAttackBonus : bool
+      - _willTriggerCounter : bool
+      - _isLethal : bool
+      + NetDamageTrade() : int
+    }
+
+    struct SkillPreview <<ValueObject>> {
+      - _skillType : SkillType
+      - _estimatedDamage : int
+      - _estimatedHeal : int
+      - _causesCollision : bool
+      - _displacesFromDefensePoint : bool
+      - _displacesFromDefensiveTerrain : bool
+      - _grantedDamageReduction : float
+    }
+
+    struct AIAction <<ValueObject>> {
+      - _actionType : AIActionType
+      - _moveDestination : HexCoord
+      - _movePath : IReadOnlyList<HexCoord>
+      - _skillId : string
+      - _targetCoord : HexCoord?
+      - _evaluationScore : float
+      + {static} CreateWait(pos : HexCoord, path : IReadOnlyList<HexCoord>, score : float) : AIAction
+      + {static} CreateAttack(pos : HexCoord, path : IReadOnlyList<HexCoord>, target : HexCoord, score : float) : AIAction
+      + {static} CreateSkill(pos : HexCoord, path : IReadOnlyList<HexCoord>, skillId : string, target : HexCoord, score : float) : AIAction
+    }
+
+    struct ScoreBreakdown <<ValueObject>> {
+      - _baseClearScore : int
+      - _killScore : int
+      - _survivalScore : int
+      - _parTurnScore : int
+      - _flankScore : int
+      - _collisionScore : int
+      + TotalScore : int
+    }
+
+    class HighScoreEntry <<ValueObject>> {
+      - _playerName : string
+      - _levelId : string
+      - _score : int
+      - _turnsUsed : int
+      - _survivingUnits : int
+      - _achievedAtUtc : DateTime
+      + CompareTo(other : HighScoreEntry) : int
+    }
+
+    enum UnitClass {
+      Sword
+      Axe
+      Lance
+      Archer
+      Shield
+      Boss
+    }
+
+    enum WeaponType {
+      Sword
+      Axe
+      Lance
+      Bow
+      Shield
+      BossHeavy
+    }
+
+    enum TerrainType {
+      Plain
+      Forest
+      Hill
+      Obstacle
+    }
+
+    enum TurnPhase {
+      SquadPrep
+      PlayerPhase
+      EnemyPhase
+      Victory
+      Defeat
+    }
+
+    enum ObjectiveType {
+      Elimination
+      Defense
+      BossKill
+    }
+
+    enum AIType {
+      Aggressive
+      TriangleHunter
+      Boss
+    }
+
+    enum SkillType {
+      Push
+      Guard
+      Heal
+    }
+
+    class StatusBuff {
+      - _buffType : BuffType
+      - _damageReduction : float
+      - _remainingRounds : int
+      + DamageReduction : float
+      + IsExpired : bool
+      + TickRound() : void
+    }
+
+    interface ISkill {
+      + SkillId : string
+      + SkillType : SkillType
+      + MaxCooldown : int
+      + CurrentCooldown : int
+      + IsReady : bool
+      + CanExecute(session : BattleSession, caster : Unit, targetCoord : HexCoord) : bool
+      + PreviewEffect(session : BattleSession, caster : Unit, castPos : HexCoord, targetCoord : HexCoord) : SkillPreview
+      + Execute(session : BattleSession, caster : Unit, targetCoord : HexCoord) : SkillExecutionResult
+      + TickCooldown() : void
+      + RestoreCooldown(cooldown : int) : void
+    }
+
+    abstract class SkillBase {
+      - _skillId : string
+      - _skillType : SkillType
+      - _maxCooldown : int
+      - _currentCooldown : int
+      - _minRange : int
+      - _maxRange : int
+      # TriggerCooldown() : void
+      + CanExecute(session : BattleSession, caster : Unit, targetCoord : HexCoord) : bool
+      + {abstract} PreviewEffect(session : BattleSession, caster : Unit, castPos : HexCoord, targetCoord : HexCoord) : SkillPreview
+      + {abstract} Execute(session : BattleSession, caster : Unit, targetCoord : HexCoord) : SkillExecutionResult
+      + TickCooldown() : void
+      + RestoreCooldown(cooldown : int) : void
+    }
+
+    class PushSkill {
+      - _damageMultiplier : float
+      - _pushDistance : int
+      - _collisionDamage : int
+      - _ruleEngine : RuleEngine
+      + PreviewEffect(...) : SkillPreview
+      + Execute(...) : SkillExecutionResult
+    }
+
+    class GuardSkill {
+      - _damageReduction : float
+      - _durationRounds : int
+      + PreviewEffect(...) : SkillPreview
+      + Execute(...) : SkillExecutionResult
+    }
+
+    class HealSkill {
+      - _healAmount : int
+      + PreviewEffect(...) : SkillPreview
+      + Execute(...) : SkillExecutionResult
+    }
+
+    abstract class Unit {
+      - _id : string
+      - _faction : Faction
+      - _unitClass : UnitClass
+      - _weaponType : WeaponType
+      - _position : HexCoord
+      - _maxHp : int
+      - _currentHp : int
+      - _atk : int
+      - _def : int
+      - _movePoints : int
+      - _remainingMovePoints : int
+      - _minRange : int
+      - _maxRange : int
+      - _hasMoved : bool
+      - _hasActed : bool
+      - _skills : List<ISkill>
+      - _activeBuffs : List<StatusBuff>
+      + IsAlive : bool
+      + CanMeleeCounter : bool
+      + IsEnragedPhase : bool
+      + Skills : IReadOnlyList<ISkill>
+      + ActiveBuffs : IReadOnlyList<StatusBuff>
+      + TakeDamage(amount : int) : void
+      + Heal(amount : int) : int
+      + MoveTo(destination : HexCoord, moveCost : int) : void
+      + ForceDisplaceTo(destination : HexCoord) : void
+      + GetEffectiveMaxRange(terrain : TerrainType) : int
+      + ApplyBuff(buff : StatusBuff) : void
+      + GetTotalDamageReduction() : float
+      + TickTurnStart() : void
+      + MarkActed() : void
+    }
+
+    class SwordUnit {
+      + SwordUnit(...)
+    }
+    class AxeUnit {
+      + AxeUnit(...)
+    }
+    class LanceUnit {
+      + LanceUnit(...)
+    }
+    class ArcherUnit {
+      - _hillRangeBonus : int
+      + CanMeleeCounter : bool
+      + GetEffectiveMaxRange(terrain : TerrainType) : int
+    }
+    class ShieldUnit {
+      + ShieldUnit(...)
+    }
+    class BossUnit {
+      - _isEnragedPhase : bool
+      - _enrageThreshold : float
+      + IsEnragedPhase : bool
+      + TakeDamage(amount : int) : void
+      + RestoreEnragedState(isEnraged : bool) : void
+    }
+
+    class HexTile {
+      - _coord : HexCoord
+      - _terrainType : TerrainType
+      - _moveCost : int
+      - _defenseBonus : int
+      - _attackMultiplier : float
+      - _isPassable : bool
+      - _triggersCollision : bool
+      - _isDefensePoint : bool
+      - _occupant : Unit
+      + IsOccupied : bool
+      + CanPassThrough(moverFaction : Faction) : bool
+      + CanStopOn() : bool
+      + PlaceUnit(unit : Unit) : void
+      + RemoveUnit() : void
+    }
+
+    class HexGrid {
+      - _width : int
+      - _height : int
+      - _tiles : Dictionary<HexCoord, HexTile>
+      - _defensePoint : HexCoord?
+      + Tiles : IReadOnlyDictionary<HexCoord, HexTile>
+      + IsInBounds(coord : HexCoord) : bool
+      + GetTile(coord : HexCoord) : HexTile
+      + GetNeighborTiles(coord : HexCoord) : IReadOnlyList<HexTile>
+      + MoveUnit(unit : Unit, to : HexCoord) : void
+      + IsFlanking(attacker : Unit, attackerPos : HexCoord, target : Unit) : bool
+      + GetPushDestination(casterPos : HexCoord, targetPos : HexCoord) : HexCoord
+    }
+
+    class BattleMetrics {
+      - _enemyKills : int
+      - _flankCount : int
+      - _collisionCount : int
+      + RecordKill() : void
+      + RecordFlank() : void
+      + RecordCollision() : void
+      + Restore(kills : int, flanks : int, collisions : int) : void
+    }
+
+    class BattleSession {
+      - _levelId : string
+      - _grid : HexGrid
+      - _units : List<Unit>
+      - _metrics : BattleMetrics
+      - _currentRound : int
+      - _currentPhase : TurnPhase
+      - _objectiveType : ObjectiveType
+      + Units : IReadOnlyList<Unit>
+      + RegisterUnit(unit : Unit) : void
+      + GetAliveUnits(faction : Faction) : IReadOnlyList<Unit>
+      + GetUnitById(id : string) : Unit
+      + RemoveDefeatedFromGrid() : void
+      + SetPhase(nextPhase : TurnPhase) : void
+      + AdvanceRound() : void
+      + CreateSnapshot(unlockedLevel : int, campaignScore : int) : BattleSnapshot
+    }
+  }
+
+  package "Patterns (Decorator & Factory)" #FEF9E7 {
+    interface IDamageCalculator {
+      + Evaluate(request : DamageRequest) : DamageCalculation
+    }
+
+    class BaseDamageCalculator {
+      + Evaluate(request : DamageRequest) : DamageCalculation
+    }
+
+    abstract class DamageCalculatorDecorator {
+      # _inner : IDamageCalculator
+      + Evaluate(request : DamageRequest) : DamageCalculation
+    }
+
+    class TriangleModifierDecorator {
+      - _advantageMultiplier : float
+      - _disadvantageMultiplier : float
+      + Evaluate(request : DamageRequest) : DamageCalculation
+    }
+
+    class TerrainModifierDecorator {
+      + Evaluate(request : DamageRequest) : DamageCalculation
+    }
+
+    class FlankingModifierDecorator {
+      - _flankingMultiplier : float
+      + Evaluate(request : DamageRequest) : DamageCalculation
+    }
+
+    class GuardShieldDecorator {
+      + Evaluate(request : DamageRequest) : DamageCalculation
+    }
+
+    class CounterAttackDecorator {
+      - _counterMultiplier : float
+      + Evaluate(request : DamageRequest) : DamageCalculation
+    }
+
+    interface IUnitFactory {
+      + CreateUnit(id : string, faction : Faction, unitClass : UnitClass, pos : HexCoord, aiType : AIType?, statScale : float) : Unit
+      + RestoreUnit(snapshot : UnitSnapshot) : Unit
+    }
+
+    class UnitFactory {
+      - _balance : BalanceConfig
+      - _ruleEngine : RuleEngine
+      + CreateUnit(...) : Unit
+      + RestoreUnit(snapshot : UnitSnapshot) : Unit
+    }
+  }
+
+  package "AI (Strategy Pattern)" #FDEDEC {
+    interface IAIStrategy {
+      + DecideAction(session : BattleSession, actingUnit : Unit) : AIAction
+    }
+
+    abstract class AIStrategyBase {
+      # _ruleEngine : RuleEngine
+      # _pathfinder : IPathfinder
+      + DecideAction(session : BattleSession, actingUnit : Unit) : AIAction
+      # {abstract} ScorePosition(...) : float
+      # {abstract} ScoreAttack(...) : float
+      # {abstract} ScoreSkill(...) : float
+      # {abstract} DecideFallbackMove(...) : AIAction
+    }
+
+    class AggressiveAI {
+      # ScorePosition(...) : float
+      # ScoreAttack(...) : float
+      # ScoreSkill(...) : float
+      # DecideFallbackMove(...) : AIAction
+    }
+
+    class TriangleHunterAI {
+      # ScorePosition(...) : float
+      # ScoreAttack(...) : float
+      # ScoreSkill(...) : float
+      # DecideFallbackMove(...) : AIAction
+    }
+
+    class BossAI {
+      # ScorePosition(...) : float
+      # ScoreAttack(...) : float
+      # ScoreSkill(...) : float
+      # DecideFallbackMove(...) : AIAction
+    }
+  }
+
+  package "Rules (Domain Services & Orchestrator)" #EAFAF1 {
+    class RuleEngine {
+      - _balance : BalanceConfig
+      + GetTriangleRelation(atk : WeaponType, def : WeaponType) : TriangleRelation
+      + BuildDamagePipeline(request : DamageRequest) : IDamageCalculator
+      + CalculateAttackPreview(session : BattleSession, attacker : Unit, attackerPos : HexCoord, defender : Unit) : CombatPreview
+      + ResolveAttack(session : BattleSession, attacker : Unit, defender : Unit) : CombatResolution
+      + CalculateSkillDamage(session : BattleSession, caster : Unit, target : Unit, multiplier : float) : int
+      + ApplyCollisionDamage(target : Unit, rawCollisionDmg : int) : int
+    }
+
+    class Pathfinder {
+      + GetReachableTiles(grid : HexGrid, unit : Unit) : IReadOnlyDictionary<HexCoord, int>
+      + FindShortestPath(grid : HexGrid, unit : Unit, goal : HexCoord, ignoreMoveLimit : bool) : IReadOnlyList<HexCoord>
+      - {static} ReconstructPath(...) : IReadOnlyList<HexCoord>
+    }
+
+    class MoveValidator {
+      - _pathfinder : IPathfinder
+      + ValidateMove(session : BattleSession, unit : Unit, destination : HexCoord) : void
+      + ValidateAttack(session : BattleSession, attacker : Unit, target : Unit) : void
+      + ValidateSkill(session : BattleSession, caster : Unit, skillId : string, targetCoord : HexCoord) : void
+    }
+
+    class SquadSetupValidator {
+      + ValidateSquad(level : LevelDefinition, selections : IReadOnlyList<SquadSlotSelection>) : void
+    }
+
+    class VictoryEvaluator {
+      + Evaluate(session : BattleSession, isEndOfEnemyPhase : bool) : BattleOutcome
+    }
+
+    class ScoreCalculator {
+      - _balance : BalanceConfig
+      + Calculate(session : BattleSession, outcome : BattleOutcome) : ScoreBreakdown
+    }
+
+    class HighScoreService {
+      - _storage : ISaveStorage
+      + GetTopScores() : IReadOnlyList<HighScoreEntry>
+      + SubmitScore(entry : HighScoreEntry) : IReadOnlyList<HighScoreEntry>
+    }
+
+    class TurnManager {
+      - _session : BattleSession
+      - _validator : MoveValidator
+      - _ruleEngine : RuleEngine
+      - _pathfinder : IPathfinder
+      - _victoryEvaluator : VictoryEvaluator
+      - _scoreCalculator : ScoreCalculator
+      - _aiStrategies : IReadOnlyDictionary<AIType, IAIStrategy>
+      - _observers : List<IGameObserver>
+      + Subscribe(observer : IGameObserver) : void
+      + Unsubscribe(observer : IGameObserver) : void
+      + ExecutePlayerMove(unitId : string, dest : HexCoord) : void
+      + ExecutePlayerAttack(attackerId : string, targetId : string) : void
+      + ExecutePlayerSkill(casterId : string, skillId : string, targetCoord : HexCoord) : void
+      + ExecutePlayerWait(unitId : string) : void
+      + EndPlayerTurn() : void
+      + ExecuteEnemyPhase() : void
+    }
+  }
+
+  package "Exceptions" #F9EBEA {
+    abstract class GameException
+    class InvalidMoveException
+    class InvalidLevelDataException
+    class SaveCorruptedException
+  }
+}
+
+' ============================================================================
+' TẦNG 2: HexStrategy.Data (JSON Loaders & Storage Adapters)
+' ============================================================================
+package "HexStrategy.Data (Persistence & Config JSON)" #FEF5E7 {
+  class JsonBalanceLoader {
+    - _streamingAssetsRoot : string
+    + LoadBalanceConfig() : BalanceConfig
+  }
+
+  class JsonLevelLoader {
+    - _streamingAssetsRoot : string
+    + LoadLevel(levelId : string) : LevelDefinition
+    + LoadAllLevels() : IReadOnlyList<LevelDefinition>
+  }
+
+  class JsonSaveStorage {
+    - _persistentDataRoot : string
+    + SaveBattle(snapshot : BattleSnapshot) : void
+    + LoadBattle() : BattleSnapshot
+    + HasSavedBattle() : bool
+    + SaveHighScores(entries : IReadOnlyList<HighScoreEntry>) : void
+    + LoadHighScores() : IReadOnlyList<HighScoreEntry>
+  }
+
+  class SystemRandomProvider {
+    - _random : Random
+    + NextInt(minInclusive : int, maxExclusive : int) : int
+    + NextDouble() : double
+  }
+}
+
+' ============================================================================
+' TẦNG 3: HexStrategy.App (Unity MonoBehaviour Thin Adapters & Composition Root)
+' ============================================================================
+package "HexStrategy.App (Unity Thin Adapters)" #F5EEF8 {
+  class GameBootstrap <<CompositionRoot>> {
+    + BuildBattleController(levelId : string, squad : IReadOnlyList<SquadSlotSelection>) : BattleController
+  }
+
+  class BattleController {
+    - _inputProvider : IInputProvider
+    - _turnManager : TurnManager
+    - _saveStorage : ISaveStorage
+    - _isPaused : bool
+    + ProcessInputTick() : void
+    + TogglePause() : void
+    + SaveCurrentBattle() : void
+  }
+
+  class UnityInputAdapter {
+    + PollNextCommand() : BattleCommand
+    + HasPendingCommand() : bool
+  }
+
+  class BattleView {
+    + OnUnitMoved(...) : void
+    + OnUnitDamaged(...) : void
+    + OnSkillUsed(...) : void
+    + OnUnitDefeated(...) : void
+    + OnBossPhaseChanged(...) : void
+    + OnTurnChanged(...) : void
+    + OnBattleEnded(...) : void
+  }
+
+  class HudView {
+    + OnTurnChanged(...) : void
+    + OnBattleEnded(...) : void
+    + ShowCombatPreview(preview : CombatPreview) : void
+  }
+
+  class AudioController {
+    + OnUnitMoved(...) : void
+    + OnUnitDamaged(...) : void
+    + OnSkillUsed(...) : void
+    + OnBattleEnded(...) : void
+  }
+}
+
+' ============================================================================
+' 1. INHERITANCE (Generalization: <|--)
+' ============================================================================
+Unit <|-- SwordUnit
+Unit <|-- AxeUnit
+Unit <|-- LanceUnit
+Unit <|-- ArcherUnit
+Unit <|-- ShieldUnit
+Unit <|-- BossUnit
+
+SkillBase <|-- PushSkill
+SkillBase <|-- GuardSkill
+SkillBase <|-- HealSkill
+
+AIStrategyBase <|-- AggressiveAI
+AIStrategyBase <|-- TriangleHunterAI
+AIStrategyBase <|-- BossAI
+
+DamageCalculatorDecorator <|-- TriangleModifierDecorator
+DamageCalculatorDecorator <|-- TerrainModifierDecorator
+DamageCalculatorDecorator <|-- FlankingModifierDecorator
+DamageCalculatorDecorator <|-- GuardShieldDecorator
+DamageCalculatorDecorator <|-- CounterAttackDecorator
+
+GameException <|-- InvalidMoveException
+GameException <|-- InvalidLevelDataException
+GameException <|-- SaveCorruptedException
+
+' ============================================================================
+' 2. REALIZATION (Interface Implementation: <|..)
+' ============================================================================
+ISkill <|.. SkillBase
+IAIStrategy <|.. AIStrategyBase
+IPathfinder <|.. Pathfinder
+IDamageCalculator <|.. BaseDamageCalculator
+IDamageCalculator <|.. DamageCalculatorDecorator
+IUnitFactory <|.. UnitFactory
+
+IBalanceRepository <|.. JsonBalanceLoader
+ILevelRepository <|.. JsonLevelLoader
+ISaveStorage <|.. JsonSaveStorage
+IRandomProvider <|.. SystemRandomProvider
+
+IInputProvider <|.. UnityInputAdapter
+IGameObserver <|.. BattleView
+IGameObserver <|.. HudView
+IGameObserver <|.. AudioController
+
+' ============================================================================
+' 3. COMPOSITION (Tạo & hủy nội bộ vòng đời chặt: *--)
+' ============================================================================
+HexGrid "1" *-- "35..88" HexTile : owns lifecycle
+BattleSession "1" *-- "1" HexGrid : creates & owns
+BattleSession "1" *-- "1" BattleMetrics : creates & owns
+Unit "1" *-- "0..*" StatusBuff : owns lifecycle
+
+' ============================================================================
+' 4. AGGREGATION (Truyền từ ngoài vào, vòng đời độc lập: o--)
+' ============================================================================
+BattleSession "1" o-- "1..*" Unit : aggregates units
+Unit "1" o-- "1..2" ISkill : injected skills
+TurnManager "1" o-- "0..*" IGameObserver : subscribers
+TurnManager "1" o-- "3" IAIStrategy : injected strategies
+DamageCalculatorDecorator "1" o-- "1" IDamageCalculator : wraps _inner
+
+' ============================================================================
+' 5. ASSOCIATION (Liên kết trường không sở hữu: -->)
+' ============================================================================
+HexTile "1" --> "0..1" Unit : _occupant
+TurnManager --> BattleSession : _session
+TurnManager --> MoveValidator : _validator
+TurnManager --> RuleEngine : _ruleEngine
+TurnManager --> IPathfinder : _pathfinder
+TurnManager --> VictoryEvaluator : _victoryEvaluator
+TurnManager --> ScoreCalculator : _scoreCalculator
+MoveValidator --> IPathfinder : _pathfinder
+AIStrategyBase --> RuleEngine : _ruleEngine
+AIStrategyBase --> IPathfinder : _pathfinder
+PushSkill --> RuleEngine : _ruleEngine
+HighScoreService --> ISaveStorage : _storage
+BattleController --> IInputProvider : _inputProvider
+BattleController --> TurnManager : _turnManager
+BattleController --> ISaveStorage : _saveStorage
+
+' ============================================================================
+' 6. DEPENDENCY (Dùng tạm qua tham số / tạo ngắn hạn / ném ngoại lệ: ..>)
+' ============================================================================
+UnitFactory ..> Unit : <<creates>>
+UnitFactory ..> ISkill : <<creates>>
+RuleEngine ..> IDamageCalculator : <<assembles>>
+RuleEngine ..> CombatPreview : <<creates>>
+ISkill ..> SkillPreview : <<creates>>
+IAIStrategy ..> AIAction : <<creates>>
+ScoreCalculator ..> ScoreBreakdown : <<creates>>
+MoveValidator ..> InvalidMoveException : <<throws>>
+JsonLevelLoader ..> InvalidLevelDataException : <<throws>>
+JsonSaveStorage ..> SaveCorruptedException : <<throws>>
+GameBootstrap ..> TurnManager : <<wires DI>>
+GameBootstrap ..> BattleController : <<wires DI>>
+
+@enduml

@@ -1,0 +1,45 @@
+{
+  "schemaVersion": "1.0",
+  "levelId": "level_07",
+  "levelIndex": 7,
+  "title": "Thành Cổ Thiết Giáp",
+  "gridWidth": 11,
+  "gridHeight": 8,
+  "maxSquadSlots": 5,
+  "objectiveType": "BossKill",
+  "targetTurns": 0,
+  "parTurns": 10,
+  "maxTurnLimit": 15,
+  "baseClearScore": 1500,
+  "defensePoint": null,
+  "playerSpawnTiles": [
+    { "q": 1, "r": 1 },
+    { "q": 0, "r": 2 },
+    { "q": 0, "r": 3 },
+    { "q": -1, "r": 4 },
+    { "q": -1, "r": 5 }
+  ],
+  "specialTiles": [
+    { "q": 4, "r": 0, "terrain": "Obstacle" },
+    { "q": 4, "r": 1, "terrain": "Obstacle" },
+    { "q": 3, "r": 3, "terrain": "Obstacle" },
+    { "q": 2, "r": 4, "terrain": "Obstacle" },
+    { "q": 1, "r": 6, "terrain": "Obstacle" },
+    { "q": 1, "r": 7, "terrain": "Obstacle" },
+    { "q": 2, "r": 1, "terrain": "Hill" },
+    { "q": 0, "r": 6, "terrain": "Hill" },
+    { "q": 6, "r": 1, "terrain": "Hill" },
+    { "q": 4, "r": 6, "terrain": "Hill" },
+    { "q": 5, "r": 2, "terrain": "Forest" },
+    { "q": 5, "r": 3, "terrain": "Forest" },
+    { "q": 4, "r": 4, "terrain": "Forest" },
+    { "q": 4, "r": 5, "terrain": "Forest" }
+  ],
+  "enemies": [
+    { "instanceId": "B01", "unitClass": "Boss", "aiType": "Boss", "q": 7, "r": 3, "statMultiplier": 1.00 },
+    { "instanceId": "E01", "unitClass": "Shield", "aiType": "Aggressive", "q": 6, "r": 3, "statMultiplier": 1.00 },
+    { "instanceId": "E02", "unitClass": "Sword", "aiType": "TriangleHunter", "q": 6, "r": 2, "statMultiplier": 1.00 },
+    { "instanceId": "E03", "unitClass": "Lance", "aiType": "TriangleHunter", "q": 5, "r": 5, "statMultiplier": 1.00 },
+    { "instanceId": "E04", "unitClass": "Archer", "aiType": "TriangleHunter", "q": 6, "r": 1, "statMultiplier": 1.00 }
+  ]
+}

@@ -1,0 +1,123 @@
+@startuml IronHex_Sequence_TurnAction
+title Sơ đồ Tuần tự (Sequence Diagram) — Một Lượt Hành động Chiến thuật (Di chuyển + Tấn công / Phản công / Kỹ năng)
+
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam sequenceMessageAlign center
+
+actor "Player\n(Người chơi)" as Player
+participant "UnityInputAdapter\n<<App: IInputProvider>>" as Input
+participant "BattleController\n<<App>>" as Ctrl
+participant "TurnManager\n<<Core>>" as Turn
+participant "MoveValidator\n<<Core>>" as Val
+participant "RuleEngine\n<<Core>>" as Rule
+participant "IDamageCalculator\n<<Core: Decorator>>" as Calc
+participant "HexGrid & Unit\n<<Core: Entities>>" as Domain
+participant "VictoryEvaluator\n<<Core>>" as Vic
+participant "IGameObserver\n(BattleView / HudView / Audio)\n<<App>>" as Obs
+
+== Pha 1: Di chuyển Đơn vị (Move) ==
+Player -> Input : Click ô đích dest (q, r)
+Input -> Ctrl : PollNextCommand() -> MoveCommand(unitId, dest)
+Ctrl -> Turn : ExecutePlayerMove(unitId, dest)
+activate Turn
+
+Turn -> Val : ValidateMove(session, unit, dest)
+activate Val
+alt Hợp lệ (PlayerPhase, !HasMoved, dest ∈ ReachableTiles)
+  Val --> Turn : OK (moveCost, path)
+  deactivate Val
+  Turn -> Domain : grid.MoveUnit(unit, dest)\nunit.MoveTo(dest, moveCost)
+  activate Domain
+  Domain --> Turn : Đã cập nhật _position & _occupant
+  deactivate Domain
+  Turn -> Obs : OnUnitMoved(unitId, path)
+  activate Obs
+  Obs --> Player : Di chuyển Sprite + phát sfx_move.wav
+  deactivate Obs
+else Bất hợp lệ (Obstacle / hết MovePoints / sai pha)
+  Val --> Turn : <<throw>> InvalidMoveException
+  Turn --> Ctrl : Lan truyền InvalidMoveException
+  Ctrl -> Obs : Hiển thị cảnh báo lỗi + giữ nguyên trạng thái trận
+end
+deactivate Turn
+
+== Pha 2: Tấn công Cận chiến / Tầm xa (+ Tam giác, Flanking, Phản công) ==
+Player -> Input : Click mục tiêu địch targetId
+Input -> Ctrl : PollNextCommand() -> AttackCommand(attackerId, targetId)
+Ctrl -> Turn : ExecutePlayerAttack(attackerId, targetId)
+activate Turn
+
+Turn -> Val : ValidateAttack(session, attacker, target)
+Val --> Turn : OK (trong [MinRange, GetEffectiveMaxRange(terrain)])
+
+Turn -> Rule : ResolveAttack(session, attacker, target)
+activate Rule
+
+Rule -> Domain : grid.IsFlanking(attacker, attacker.Position, target)
+Domain --> Rule : isFlanking (bool)
+
+Rule -> Calc : BuildDamagePipeline(request) -> Evaluate()\n[Base -> Triangle -> Terrain -> Flanking -> GuardShield]
+activate Calc
+Calc --> Rule : DamageCalculation -> primaryDamage (≥ 1)
+deactivate Calc
+
+Rule -> Domain : target.TakeDamage(primaryDamage)
+activate Domain
+opt target là BossUnit và lần đầu CurrentHp * 2 <= MaxHp
+  Domain --> Rule : bossPhaseChanged = true (_isEnragedPhase = true)
+end
+deactivate Domain
+
+opt isFlanking == true
+  Rule -> Domain : session.Metrics.RecordFlank()
+end
+
+' --- Kiểm tra 4 điều kiện Phản công cận chiến (R04) ---
+opt Dist(attacker, target) == 1 && target.IsAlive && target.CanMeleeCounter
+  note right of Rule
+    ArcherUnit có CanMeleeCounter = false
+    và tấn công từ khoảng cách >= 2
+    nên KHÔNG bao giờ kích hoạt nhánh này.
+  end note
+  Rule -> Calc : BuildDamagePipeline(counterRequest)\n[Base -> Triangle -> Terrain -> GuardShield -> Counter(0.75x)]
+  activate Calc
+  Calc --> Rule : counterDamage (≥ 1, không tính Flanking)
+  deactivate Calc
+  Rule -> Domain : attacker.TakeDamage(counterDamage)
+end
+
+Rule --> Turn : CombatResolution(primaryDmg, counterDmg, isFlanking, bossPhaseChanged)
+deactivate Rule
+
+Turn -> Domain : attacker.MarkActed()\nsession.RemoveDefeatedFromGrid()
+
+Turn -> Obs : OnUnitDamaged(attackerId, targetId, primaryDmg, false, isFlanking)
+opt counterDmg > 0
+  Turn -> Obs : OnUnitDamaged(targetId, attackerId, counterDmg, true, false)
+end
+opt bossPhaseChanged == true
+  Turn -> Obs : OnBossPhaseChanged(targetId)
+end
+opt Có đơn vị đạt CurrentHp == 0
+  Turn -> Obs : OnUnitDefeated(defeatedUnitId)
+end
+
+== Pha 3: Đánh giá Thắng/Thua (R10) & Kết thúc Hành động ==
+Turn -> Vic : Evaluate(session, isEndOfEnemyPhase: false)
+activate Vic
+Vic --> Turn : outcome (Ongoing / Victory / Defeat)
+deactivate Vic
+
+alt outcome != Ongoing
+  Turn -> Domain : session.SetPhase(Victory / Defeat)
+  Turn -> Obs : OnBattleEnded(outcome, ScoreBreakdown)
+  Obs --> Player : Mở Result Overlay + phát sfx_victory / sfx_defeat
+else outcome == Ongoing && tất cả quân Player đã HasActed
+  Turn -> Domain : session.SetPhase(TurnPhase.EnemyPhase)
+  Turn -> Obs : OnTurnChanged(round, EnemyPhase)
+  note over Turn : Kích hoạt ExecuteEnemyPhase() (IAIStrategy)
+end
+deactivate Turn
+
+@enduml

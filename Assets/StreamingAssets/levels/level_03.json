@@ -1,0 +1,42 @@
+{
+  "schemaVersion": "1.0",
+  "levelId": "level_03",
+  "levelIndex": 3,
+  "title": "Đỉnh Đồi Xạ Thủ",
+  "gridWidth": 8,
+  "gridHeight": 6,
+  "maxSquadSlots": 4,
+  "objectiveType": "Elimination",
+  "targetTurns": 0,
+  "parTurns": 9,
+  "maxTurnLimit": 13,
+  "baseClearScore": 750,
+  "defensePoint": null,
+  "playerSpawnTiles": [
+    { "q": 0, "r": 1 },
+    { "q": 0, "r": 2 },
+    { "q": 0, "r": 3 },
+    { "q": -1, "r": 4 }
+  ],
+  "specialTiles": [
+    { "q": 3, "r": 2, "terrain": "Hill" },
+    { "q": 4, "r": 2, "terrain": "Hill" },
+    { "q": 3, "r": 3, "terrain": "Hill" },
+    { "q": 4, "r": 3, "terrain": "Hill" },
+    { "q": 3, "r": 1, "terrain": "Obstacle" },
+    { "q": 2, "r": 4, "terrain": "Obstacle" },
+    { "q": 5, "r": 1, "terrain": "Obstacle" },
+    { "q": 4, "r": 4, "terrain": "Obstacle" },
+    { "q": 3, "r": 0, "terrain": "Forest" },
+    { "q": 4, "r": 0, "terrain": "Forest" },
+    { "q": 1, "r": 5, "terrain": "Forest" },
+    { "q": 2, "r": 5, "terrain": "Forest" }
+  ],
+  "enemies": [
+    { "instanceId": "E01", "unitClass": "Archer", "aiType": "Aggressive", "q": 4, "r": 2, "statMultiplier": 1.00 },
+    { "instanceId": "E02", "unitClass": "Archer", "aiType": "Aggressive", "q": 4, "r": 3, "statMultiplier": 1.00 },
+    { "instanceId": "E03", "unitClass": "Shield", "aiType": "TriangleHunter", "q": 3, "r": 2, "statMultiplier": 1.00 },
+    { "instanceId": "E04", "unitClass": "Shield", "aiType": "TriangleHunter", "q": 3, "r": 3, "statMultiplier": 1.00 },
+    { "instanceId": "E05", "unitClass": "Axe", "aiType": "TriangleHunter", "q": 5, "r": 3, "statMultiplier": 1.00 }
+  ]
+}

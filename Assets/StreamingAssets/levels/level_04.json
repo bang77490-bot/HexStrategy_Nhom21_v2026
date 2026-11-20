@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "1.0",
+  "levelId": "level_04",
+  "levelIndex": 4,
+  "title": "Hẻm Núi Kẹp Gọng Kìm",
+  "gridWidth": 9,
+  "gridHeight": 6,
+  "maxSquadSlots": 4,
+  "objectiveType": "Elimination",
+  "targetTurns": 0,
+  "parTurns": 9,
+  "maxTurnLimit": 14,
+  "baseClearScore": 750,
+  "defensePoint": null,
+  "playerSpawnTiles": [
+    { "q": 1, "r": 1 },
+    { "q": 0, "r": 2 },
+    { "q": 0, "r": 3 },
+    { "q": -1, "r": 4 }
+  ],
+  "specialTiles": [
+    { "q": 2, "r": 2, "terrain": "Obstacle" },
+    { "q": 2, "r": 3, "terrain": "Obstacle" },
+    { "q": 4, "r": 2, "terrain": "Obstacle" },
+    { "q": 4, "r": 3, "terrain": "Obstacle" },
+    { "q": 4, "r": 0, "terrain": "Obstacle" },
+    { "q": 2, "r": 5, "terrain": "Obstacle" },
+    { "q": 2, "r": 1, "terrain": "Hill" },
+    { "q": 5, "r": 4, "terrain": "Hill" },
+    { "q": 5, "r": 1, "terrain": "Forest" },
+    { "q": 1, "r": 4, "terrain": "Forest" }
+  ],
+  "enemies": [
+    { "instanceId": "E01", "unitClass": "Sword", "aiType": "TriangleHunter", "q": 6, "r": 1, "statMultiplier": 1.00 },
+    { "instanceId": "E02", "unitClass": "Axe", "aiType": "TriangleHunter", "q": 5, "r": 2, "statMultiplier": 1.00 },
+    { "instanceId": "E03", "unitClass": "Lance", "aiType": "TriangleHunter", "q": 4, "r": 4, "statMultiplier": 1.00 },
+    { "instanceId": "E04", "unitClass": "Archer", "aiType": "TriangleHunter", "q": 5, "r": 4, "statMultiplier": 1.00 },
+    { "instanceId": "E05", "unitClass": "Shield", "aiType": "Aggressive", "q": 5, "r": 3, "statMultiplier": 1.00 }
+  ]
+}

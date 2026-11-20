@@ -1,0 +1,147 @@
+{
+  "schemaVersion": "1.0",
+  "combat": {
+    "triangleAdvantageMultiplier": 1.25,
+    "triangleDisadvantageMultiplier": 0.80,
+    "flankingMultiplier": 1.20,
+    "counterAttackMultiplier": 0.75,
+    "minFinalDamage": 1
+  },
+  "scoring": {
+    "killBonus": 50,
+    "survivingUnitBonus": 150,
+    "parTurnSavedBonus": 100,
+    "flankHitBonus": 30,
+    "collisionHitBonus": 40
+  },
+  "terrains": {
+    "Plain": {
+      "moveCost": 1,
+      "defenseBonus": 0,
+      "attackMultiplier": 1.00,
+      "archerRangeBonus": 0,
+      "isPassable": true,
+      "triggersCollision": false
+    },
+    "Forest": {
+      "moveCost": 2,
+      "defenseBonus": 3,
+      "attackMultiplier": 1.00,
+      "archerRangeBonus": 0,
+      "isPassable": true,
+      "triggersCollision": false
+    },
+    "Hill": {
+      "moveCost": 2,
+      "defenseBonus": 2,
+      "attackMultiplier": 1.10,
+      "archerRangeBonus": 1,
+      "isPassable": true,
+      "triggersCollision": false
+    },
+    "Obstacle": {
+      "moveCost": 999,
+      "defenseBonus": 0,
+      "attackMultiplier": 1.00,
+      "archerRangeBonus": 0,
+      "isPassable": false,
+      "triggersCollision": true
+    }
+  },
+  "skills": {
+    "PushSkill": {
+      "skillType": "Push",
+      "minRange": 1,
+      "maxRange": 1,
+      "cooldown": 2,
+      "damageMultiplier": 0.85,
+      "pushDistance": 1,
+      "collisionDamage": 8,
+      "triggersCounter": false
+    },
+    "GuardSkill": {
+      "skillType": "Guard",
+      "minRange": 0,
+      "maxRange": 0,
+      "cooldown": 2,
+      "damageReduction": 0.40,
+      "durationRounds": 1
+    },
+    "HealSkill": {
+      "skillType": "Heal",
+      "minRange": 0,
+      "maxRange": 1,
+      "cooldown": 3,
+      "healAmount": 25
+    }
+  },
+  "units": {
+    "Sword": {
+      "weaponType": "Sword",
+      "maxHp": 100,
+      "atk": 26,
+      "def": 8,
+      "movePoints": 3,
+      "minRange": 1,
+      "maxRange": 1,
+      "canMeleeCounter": true,
+      "skills": ["HealSkill"]
+    },
+    "Axe": {
+      "weaponType": "Axe",
+      "maxHp": 110,
+      "atk": 30,
+      "def": 6,
+      "movePoints": 3,
+      "minRange": 1,
+      "maxRange": 1,
+      "canMeleeCounter": true,
+      "skills": ["PushSkill"]
+    },
+    "Lance": {
+      "weaponType": "Lance",
+      "maxHp": 105,
+      "atk": 27,
+      "def": 9,
+      "movePoints": 3,
+      "minRange": 1,
+      "maxRange": 1,
+      "canMeleeCounter": true,
+      "skills": ["PushSkill"]
+    },
+    "Archer": {
+      "weaponType": "Bow",
+      "maxHp": 75,
+      "atk": 25,
+      "def": 4,
+      "movePoints": 3,
+      "minRange": 2,
+      "maxRange": 2,
+      "canMeleeCounter": false,
+      "skills": ["HealSkill"]
+    },
+    "Shield": {
+      "weaponType": "Shield",
+      "maxHp": 140,
+      "atk": 18,
+      "def": 14,
+      "movePoints": 2,
+      "minRange": 1,
+      "maxRange": 1,
+      "canMeleeCounter": true,
+      "skills": ["GuardSkill"]
+    },
+    "Boss": {
+      "weaponType": "BossHeavy",
+      "maxHp": 260,
+      "atk": 34,
+      "def": 11,
+      "movePoints": 2,
+      "minRange": 1,
+      "maxRange": 1,
+      "canMeleeCounter": true,
+      "skills": ["PushSkill", "GuardSkill"],
+      "enrageHpThreshold": 0.50
+    }
+  }
+}

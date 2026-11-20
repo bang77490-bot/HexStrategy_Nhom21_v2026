@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "1.0",
+  "levelId": "level_05",
+  "levelIndex": 5,
+  "title": "Cổng Thành Phía Bắc",
+  "gridWidth": 9,
+  "gridHeight": 7,
+  "maxSquadSlots": 4,
+  "objectiveType": "Defense",
+  "targetTurns": 6,
+  "parTurns": 6,
+  "maxTurnLimit": 6,
+  "baseClearScore": 1000,
+  "defensePoint": { "q": 0, "r": 3 },
+  "playerSpawnTiles": [
+    { "q": 1, "r": 2 },
+    { "q": 1, "r": 3 },
+    { "q": 0, "r": 4 },
+    { "q": -1, "r": 3 }
+  ],
+  "specialTiles": [
+    { "q": 2, "r": 0, "terrain": "Obstacle" },
+    { "q": 2, "r": 1, "terrain": "Obstacle" },
+    { "q": 1, "r": 4, "terrain": "Obstacle" },
+    { "q": 1, "r": 5, "terrain": "Obstacle" },
+    { "q": 0, "r": 6, "terrain": "Obstacle" },
+    { "q": 2, "r": 2, "terrain": "Forest" },
+    { "q": 2, "r": 3, "terrain": "Forest" },
+    { "q": 0, "r": 2, "terrain": "Hill" },
+    { "q": -1, "r": 3, "terrain": "Hill" }
+  ],
+  "enemies": [
+    { "instanceId": "E01", "unitClass": "Axe", "aiType": "Aggressive", "q": 6, "r": 1, "statMultiplier": 1.00 },
+    { "instanceId": "E02", "unitClass": "Axe", "aiType": "Aggressive", "q": 5, "r": 2, "statMultiplier": 1.00 },
+    { "instanceId": "E03", "unitClass": "Lance", "aiType": "TriangleHunter", "q": 5, "r": 3, "statMultiplier": 1.00 },
+    { "instanceId": "E04", "unitClass": "Lance", "aiType": "TriangleHunter", "q": 4, "r": 4, "statMultiplier": 1.00 },
+    { "instanceId": "E05", "unitClass": "Sword", "aiType": "Aggressive", "q": 5, "r": 4, "statMultiplier": 1.00 },
+    { "instanceId": "E06", "unitClass": "Archer", "aiType": "TriangleHunter", "q": 6, "r": 3, "statMultiplier": 1.00 }
+  ]
+}

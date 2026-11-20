@@ -1,0 +1,39 @@
+{
+  "schemaVersion": "1.0",
+  "levelId": "level_02",
+  "levelIndex": 2,
+  "title": "Rừng Phục Kích",
+  "gridWidth": 8,
+  "gridHeight": 5,
+  "maxSquadSlots": 3,
+  "objectiveType": "Elimination",
+  "targetTurns": 0,
+  "parTurns": 8,
+  "maxTurnLimit": 12,
+  "baseClearScore": 500,
+  "defensePoint": null,
+  "playerSpawnTiles": [
+    { "q": 0, "r": 1 },
+    { "q": 0, "r": 2 },
+    { "q": -1, "r": 3 }
+  ],
+  "specialTiles": [
+    { "q": 2, "r": 1, "terrain": "Forest" },
+    { "q": 3, "r": 1, "terrain": "Forest" },
+    { "q": 2, "r": 2, "terrain": "Forest" },
+    { "q": 3, "r": 2, "terrain": "Forest" },
+    { "q": 2, "r": 3, "terrain": "Forest" },
+    { "q": 3, "r": 3, "terrain": "Forest" },
+    { "q": 4, "r": 0, "terrain": "Obstacle" },
+    { "q": 4, "r": 2, "terrain": "Obstacle" },
+    { "q": 1, "r": 4, "terrain": "Obstacle" },
+    { "q": 1, "r": 0, "terrain": "Hill" },
+    { "q": 0, "r": 4, "terrain": "Hill" }
+  ],
+  "enemies": [
+    { "instanceId": "E01", "unitClass": "Lance", "aiType": "TriangleHunter", "q": 5, "r": 1, "statMultiplier": 1.00 },
+    { "instanceId": "E02", "unitClass": "Lance", "aiType": "TriangleHunter", "q": 4, "r": 3, "statMultiplier": 1.00 },
+    { "instanceId": "E03", "unitClass": "Sword", "aiType": "Aggressive", "q": 5, "r": 2, "statMultiplier": 1.00 },
+    { "instanceId": "E04", "unitClass": "Archer", "aiType": "Aggressive", "q": 6, "r": 2, "statMultiplier": 1.00 }
+  ]
+}

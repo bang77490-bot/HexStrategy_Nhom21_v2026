@@ -1,0 +1,32 @@
+{
+  "schemaVersion": "1.0",
+  "levelId": "level_01",
+  "levelIndex": 1,
+  "title": "Trận Tiền Đồn Đồng Cỏ",
+  "gridWidth": 7,
+  "gridHeight": 5,
+  "maxSquadSlots": 3,
+  "objectiveType": "Elimination",
+  "targetTurns": 0,
+  "parTurns": 6,
+  "maxTurnLimit": 10,
+  "baseClearScore": 500,
+  "defensePoint": null,
+  "playerSpawnTiles": [
+    { "q": 0, "r": 1 },
+    { "q": 0, "r": 2 },
+    { "q": 0, "r": 3 }
+  ],
+  "specialTiles": [
+    { "q": 2, "r": 2, "terrain": "Forest" },
+    { "q": 3, "r": 2, "terrain": "Forest" },
+    { "q": 3, "r": 1, "terrain": "Obstacle" },
+    { "q": 2, "r": 3, "terrain": "Obstacle" },
+    { "q": 1, "r": 4, "terrain": "Hill" }
+  ],
+  "enemies": [
+    { "instanceId": "E01", "unitClass": "Axe", "aiType": "Aggressive", "q": 5, "r": 1, "statMultiplier": 0.85 },
+    { "instanceId": "E02", "unitClass": "Axe", "aiType": "Aggressive", "q": 4, "r": 2, "statMultiplier": 0.85 },
+    { "instanceId": "E03", "unitClass": "Sword", "aiType": "Aggressive", "q": 4, "r": 3, "statMultiplier": 0.85 }
+  ]
+}
