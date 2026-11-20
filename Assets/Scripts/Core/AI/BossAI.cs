@@ -97,6 +97,34 @@ namespace HexStrategy.Core.AI
 
             switch (skillPreview.SkillType)
             {
+                case SkillType.Heal:
+                    if (isPhase2 && targetCoord == pos && unit.CurrentHp * 100 <= unit.MaxHp * 45)
+                    {
+                        return 150.0f;
+                    }
+
+                    return -1.0f;
+
+                case SkillType.SiegeQuake:
+                {
+                    if (isPhase2 && unit.GetTotalDamageReduction() <= 0f)
+                    {
+                        return 140.0f + skillPreview.EstimatedDamage * 1.3f;
+                    }
+
+                    if (skillPreview.AffectedTargetsCount >= 2)
+                    {
+                        return skillPreview.EstimatedDamage * 1.5f + 45.0f;
+                    }
+
+                    if (!isPhase2 && skillPreview.AffectedTargetsCount >= 1)
+                    {
+                        return skillPreview.EstimatedDamage * 1.4f + 15.0f;
+                    }
+
+                    return -1.0f;
+                }
+
                 case SkillType.Guard:
                     if (isPhase2 && unit.GetTotalDamageReduction() <= 0f)
                     {
@@ -104,27 +132,6 @@ namespace HexStrategy.Core.AI
                     }
 
                     return -1.0f;
-
-                case SkillType.Push:
-                {
-                    float score = skillPreview.EstimatedDamage * 1.4f;
-                    if (skillPreview.CausesCollision)
-                    {
-                        score += 45.0f;
-                    }
-
-                    if (!isPhase2)
-                    {
-                        score += 25.0f;
-                    }
-
-                    if (skillPreview.DisplacesFromDefensiveTerrain)
-                    {
-                        score += 15.0f;
-                    }
-
-                    return score;
-                }
 
                 default:
                     return -1.0f;

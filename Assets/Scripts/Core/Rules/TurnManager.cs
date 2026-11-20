@@ -63,6 +63,86 @@ namespace HexStrategy.Core.Rules
             NotifyTurnChanged(_session.CurrentRound, _session.CurrentPhase);
         }
 
+        public void RepositionDeploymentUnit(string unitId, HexCoord destination)
+        {
+            Unit unit = RequireUnit(unitId);
+            _validator.ValidateDeploymentReposition(_session, unit, destination);
+
+            HexCoord origin = unit.Position;
+            if (origin == destination)
+            {
+                return;
+            }
+
+            HexTile originTile = _session.Grid.GetTile(origin);
+            HexTile destTile = _session.Grid.GetTile(destination);
+            Unit otherPlayerUnit = destTile.Occupant;
+
+            if (otherPlayerUnit != null && otherPlayerUnit.Faction == Faction.Player)
+            {
+                originTile.RemoveUnit();
+                destTile.RemoveUnit();
+                destTile.PlaceUnit(unit);
+                originTile.PlaceUnit(otherPlayerUnit);
+                unit.ForceDisplaceTo(destination);
+                otherPlayerUnit.ForceDisplaceTo(origin);
+
+                _session.CaptureCurrentDeployment();
+                NotifyUnitMoved(unit.Id, new[] { origin, destination });
+                NotifyUnitMoved(otherPlayerUnit.Id, new[] { destination, origin });
+            }
+            else
+            {
+                _session.Grid.MoveUnit(unit, destination);
+                unit.ForceDisplaceTo(destination);
+
+                _session.CaptureCurrentDeployment();
+                NotifyUnitMoved(unit.Id, new[] { origin, destination });
+            }
+        }
+
+        public void ConfirmDeployment()
+        {
+            if (_session.CurrentPhase != TurnPhase.SquadPrep)
+            {
+                throw new InvalidMoveException(
+                    $"ConfirmDeployment is only allowed during SquadPrep, current phase is {_session.CurrentPhase}.");
+            }
+
+            IReadOnlyList<Unit> alivePlayers = _session.GetAliveUnits(Faction.Player);
+            if (alivePlayers.Count == 0)
+            {
+                throw new InvalidMoveException("Cannot start battle without at least 1 player unit deployed.");
+            }
+
+            for (int i = 0; i < alivePlayers.Count; i++)
+            {
+                if (!_session.Grid.IsInPlayerDeploymentZone(alivePlayers[i].Position))
+                {
+                    throw new InvalidMoveException(
+                        $"Player unit '{alivePlayers[i].Id}' at {alivePlayers[i].Position} is outside the allowed first {HexGrid.MaxPlayerDeploymentDepth} deployment rows/lines.");
+                }
+            }
+
+            _session.CaptureCurrentDeployment();
+            _session.SetPhase(TurnPhase.PlayerPhase);
+            NotifyTurnChanged(_session.CurrentRound, TurnPhase.PlayerPhase);
+        }
+
+        public void ExecutePlayerTacticalSkill(string skillId, HexCoord targetCoord)
+        {
+            EnsurePlayerPhase();
+            _validator.ValidatePlayerTacticalSkill(_session, skillId, targetCoord);
+
+            ISkill skill = _session.GetPlayerTacticalSkillById(skillId);
+            SkillExecutionResult result = skill.Execute(_session, caster: null, targetCoord);
+
+            _session.RemoveDefeatedFromGrid();
+            NotifySkillResult(result);
+
+            EvaluateAndAdvanceIfNeeded();
+        }
+
         public void ExecutePlayerMove(string unitId, HexCoord dest)
         {
             EnsurePlayerPhase();
@@ -106,7 +186,7 @@ namespace HexStrategy.Core.Rules
 
             ISkill skill = caster.GetSkillById(skillId);
             SkillExecutionResult result = skill.Execute(_session, caster, targetCoord);
-            if (caster.IsAlive)
+            if (caster.IsAlive && skill.EndsCasterTurn)
             {
                 caster.MarkActed();
             }
@@ -168,13 +248,15 @@ namespace HexStrategy.Core.Rules
                 }
 
                 AIAction action = strategy.DecideAction(_session, enemy);
-                ApplyAIAction(enemy, action);
+                ApplyAIAction(enemy, action, strategy);
 
                 if (CheckAndFinalizeOutcome(isEndOfEnemyPhase: false))
                 {
                     return;
                 }
             }
+
+            ClearUnconsumedAttackBuffs(Faction.Enemy);
 
             if (CheckAndFinalizeOutcome(isEndOfEnemyPhase: true))
             {
@@ -183,6 +265,7 @@ namespace HexStrategy.Core.Rules
 
             _session.AdvanceRound();
             _session.SetPhase(TurnPhase.PlayerPhase);
+            _session.TickPlayerTacticalSkillCooldowns();
 
             IReadOnlyList<Unit> alivePlayers = _session.GetAliveUnits(Faction.Player);
             for (int i = 0; i < alivePlayers.Count; i++)
@@ -193,9 +276,9 @@ namespace HexStrategy.Core.Rules
             NotifyTurnChanged(_session.CurrentRound, TurnPhase.PlayerPhase);
         }
 
-        private void ApplyAIAction(Unit enemy, AIAction action)
+        private void ApplyAIAction(Unit enemy, AIAction action, IAIStrategy strategy, bool allowFreeActionFollowUp = true)
         {
-            if (action.MoveDestination != enemy.Position)
+            if (action.MoveDestination != enemy.Position && !enemy.HasMoved)
             {
                 IReadOnlyDictionary<HexCoord, int> reachable = _pathfinder.GetReachableTiles(_session.Grid, enemy);
                 if (reachable.TryGetValue(action.MoveDestination, out int moveCost))
@@ -239,13 +322,23 @@ namespace HexStrategy.Core.Rules
                     if (skill != null && skill.CanExecute(_session, enemy, action.TargetCoord.Value))
                     {
                         SkillExecutionResult result = skill.Execute(_session, enemy, action.TargetCoord.Value);
-                        if (enemy.IsAlive)
+                        if (enemy.IsAlive && skill.EndsCasterTurn)
                         {
                             enemy.MarkActed();
                         }
 
                         _session.RemoveDefeatedFromGrid();
                         NotifySkillResult(result);
+
+                        if (enemy.IsAlive && !enemy.HasActed && allowFreeActionFollowUp && strategy != null)
+                        {
+                            AIAction followUp = strategy.DecideAction(_session, enemy);
+                            ApplyAIAction(enemy, followUp, strategy, allowFreeActionFollowUp: false);
+                        }
+                        else if (enemy.IsAlive && !enemy.HasActed)
+                        {
+                            enemy.MarkActed();
+                        }
                     }
                     else if (enemy.IsAlive)
                     {
@@ -280,9 +373,19 @@ namespace HexStrategy.Core.Rules
 
         private void BeginEnemyPhase()
         {
+            ClearUnconsumedAttackBuffs(Faction.Player);
             _session.SetPhase(TurnPhase.EnemyPhase);
             NotifyTurnChanged(_session.CurrentRound, TurnPhase.EnemyPhase);
             ExecuteEnemyPhase();
+        }
+
+        private void ClearUnconsumedAttackBuffs(Faction faction)
+        {
+            IReadOnlyList<Unit> aliveUnits = _session.GetAliveUnits(faction);
+            for (int i = 0; i < aliveUnits.Count; i++)
+            {
+                aliveUnits[i].ConsumeAttackBuffs();
+            }
         }
 
         private bool AreAllPlayerUnitsActed()
@@ -398,6 +501,11 @@ namespace HexStrategy.Core.Rules
                     result.TargetCoord,
                     result.CollisionDamage);
 
+                if (result.CasterMovePath != null && result.CasterMovePath.Count > 1 && !string.IsNullOrEmpty(result.CasterId))
+                {
+                    snapshot[i].OnUnitMoved(result.CasterId, result.CasterMovePath);
+                }
+
                 if (result.TargetDisplaced && !string.IsNullOrEmpty(result.TargetUnitId))
                 {
                     snapshot[i].OnUnitMoved(
@@ -405,14 +513,43 @@ namespace HexStrategy.Core.Rules
                         new[] { result.TargetCoord, result.DisplacedTo });
                 }
 
-                if (result.BossPhaseChanged && !string.IsNullOrEmpty(result.TargetUnitId))
+                if (result.Hits != null && result.Hits.Count > 0)
                 {
-                    snapshot[i].OnBossPhaseChanged(result.TargetUnitId);
-                }
+                    for (int h = 0; h < result.Hits.Count; h++)
+                    {
+                        SkillHitRecord hit = result.Hits[h];
+                        if (!string.IsNullOrEmpty(hit.TargetUnitId))
+                        {
+                            snapshot[i].OnUnitDamaged(
+                                result.CasterId,
+                                hit.TargetUnitId,
+                                hit.Damage,
+                                isCounter: false,
+                                isFlanking: false);
+                        }
 
-                if (result.TargetDefeated && !string.IsNullOrEmpty(result.TargetUnitId))
+                        if (hit.BossPhaseChanged && !string.IsNullOrEmpty(hit.TargetUnitId))
+                        {
+                            snapshot[i].OnBossPhaseChanged(hit.TargetUnitId);
+                        }
+
+                        if (hit.TargetDefeated && !string.IsNullOrEmpty(hit.TargetUnitId))
+                        {
+                            snapshot[i].OnUnitDefeated(hit.TargetUnitId);
+                        }
+                    }
+                }
+                else
                 {
-                    snapshot[i].OnUnitDefeated(result.TargetUnitId);
+                    if (result.BossPhaseChanged && !string.IsNullOrEmpty(result.TargetUnitId))
+                    {
+                        snapshot[i].OnBossPhaseChanged(result.TargetUnitId);
+                    }
+
+                    if (result.TargetDefeated && !string.IsNullOrEmpty(result.TargetUnitId))
+                    {
+                        snapshot[i].OnUnitDefeated(result.TargetUnitId);
+                    }
                 }
             }
         }

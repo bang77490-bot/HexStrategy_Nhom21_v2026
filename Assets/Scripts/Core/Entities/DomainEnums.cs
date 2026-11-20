@@ -53,9 +53,15 @@ namespace HexStrategy.Core.Entities
 
     public enum SkillType
     {
-        Push = 0,
-        Guard = 1,
-        Heal = 2
+        Heal = 0,
+        Whirlwind = 1,
+        PiercingThrust = 2,
+        AttackBuff = 3,
+        Guard = 4,
+        RetreatShot = 5,
+        SiegeQuake = 6,
+        StoneBarrage = 7,
+        FireArrowVolley = 8
     }
 
     public enum TriangleRelation
@@ -87,7 +93,9 @@ namespace HexStrategy.Core.Entities
 
     public enum BuffType
     {
-        Guarding = 0
+        Guarding = 0,
+        AttackBoost = 1,
+        DamageImmunity = 2
     }
 
     public enum BattleCommandType
@@ -96,6 +104,9 @@ namespace HexStrategy.Core.Entities
         Attack = 1,
         UseSkill = 2,
         Wait = 3,
-        EndTurn = 4
+        EndTurn = 4,
+        UseTacticalSkill = 5,
+        RepositionDeployment = 6,
+        ConfirmDeployment = 7
     }
 }

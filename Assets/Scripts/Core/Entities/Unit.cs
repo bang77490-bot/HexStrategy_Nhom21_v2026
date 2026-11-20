@@ -227,8 +227,26 @@ namespace HexStrategy.Core.Entities
             _activeBuffs.Add(buff);
         }
 
+        public bool IsDamageImmune()
+        {
+            for (int i = 0; i < _activeBuffs.Count; i++)
+            {
+                if (_activeBuffs[i].GrantsDamageImmunity)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         public float GetTotalDamageReduction()
         {
+            if (IsDamageImmune())
+            {
+                return 1.0f;
+            }
+
             float total = 0f;
             for (int i = 0; i < _activeBuffs.Count; i++)
             {
@@ -241,20 +259,55 @@ namespace HexStrategy.Core.Entities
             return total > 0.99f ? 0.99f : total;
         }
 
+        public int GetTotalDefenseBonus()
+        {
+            int total = 0;
+            for (int i = 0; i < _activeBuffs.Count; i++)
+            {
+                if (!_activeBuffs[i].IsExpired)
+                {
+                    total += _activeBuffs[i].DefenseBonus;
+                }
+            }
+
+            return total;
+        }
+
+        public float GetTotalAttackMultiplier()
+        {
+            float bonus = 0f;
+            for (int i = 0; i < _activeBuffs.Count; i++)
+            {
+                if (!_activeBuffs[i].IsExpired)
+                {
+                    bonus += _activeBuffs[i].AttackBonusMultiplier;
+                }
+            }
+
+            return 1.0f + bonus;
+        }
+
+        public void ConsumeAttackBuffs()
+        {
+            for (int i = _activeBuffs.Count - 1; i >= 0; i--)
+            {
+                if (_activeBuffs[i].ConsumeOnAttack)
+                {
+                    _activeBuffs.RemoveAt(i);
+                }
+            }
+        }
+
+        public int GetEffectiveMovePoints()
+        {
+            return _movePoints;
+        }
+
         public void TickTurnStart()
         {
             if (!IsAlive)
             {
                 return;
-            }
-
-            _remainingMovePoints = _movePoints;
-            _hasMoved = false;
-            _hasActed = false;
-
-            for (int i = 0; i < _skills.Count; i++)
-            {
-                _skills[i].TickCooldown();
             }
 
             for (int i = _activeBuffs.Count - 1; i >= 0; i--)
@@ -264,6 +317,15 @@ namespace HexStrategy.Core.Entities
                 {
                     _activeBuffs.RemoveAt(i);
                 }
+            }
+
+            _remainingMovePoints = GetEffectiveMovePoints();
+            _hasMoved = false;
+            _hasActed = false;
+
+            for (int i = 0; i < _skills.Count; i++)
+            {
+                _skills[i].TickCooldown();
             }
         }
 
@@ -308,17 +370,6 @@ namespace HexStrategy.Core.Entities
                     $"Cannot restore unit '{_id}' with currentHp {currentHp} outside [0, {_maxHp}].");
             }
 
-            if (remainingMovePoints < 0 || remainingMovePoints > _movePoints)
-            {
-                throw new SaveCorruptedException(
-                    $"Cannot restore unit '{_id}' with remainingMovePoints {remainingMovePoints} outside [0, {_movePoints}].");
-            }
-
-            _currentHp = currentHp;
-            _remainingMovePoints = remainingMovePoints;
-            _hasMoved = hasMoved;
-            _hasActed = hasActed;
-
             _activeBuffs.Clear();
             if (activeBuffs != null)
             {
@@ -330,6 +381,18 @@ namespace HexStrategy.Core.Entities
                     }
                 }
             }
+
+            int maxAllowedMove = GetEffectiveMovePoints();
+            if (remainingMovePoints < 0 || remainingMovePoints > maxAllowedMove)
+            {
+                throw new SaveCorruptedException(
+                    $"Cannot restore unit '{_id}' with remainingMovePoints {remainingMovePoints} outside [0, {maxAllowedMove}].");
+            }
+
+            _currentHp = currentHp;
+            _remainingMovePoints = remainingMovePoints;
+            _hasMoved = hasMoved;
+            _hasActed = hasActed;
         }
     }
 }

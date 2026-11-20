@@ -34,12 +34,14 @@ namespace HexStrategy.App.Bootstrap
 
         private string _selectedUnitId;
         private string _activeSkillId;
+        private string _activeTacticalSkillId;
         private bool _isPaused;
         private bool _isInitialized;
 
         public bool IsPaused => _isPaused;
         public string SelectedUnitId => _selectedUnitId;
         public string ActiveSkillId => _activeSkillId;
+        public string ActiveTacticalSkillId => _activeTacticalSkillId;
         public TurnManager TurnManager => _turnManager;
 
         public void Initialize(
@@ -73,6 +75,7 @@ namespace HexStrategy.App.Bootstrap
 
             _selectedUnitId = null;
             _activeSkillId = null;
+            _activeTacticalSkillId = null;
             _isPaused = false;
             _isInitialized = true;
 
@@ -80,6 +83,11 @@ namespace HexStrategy.App.Bootstrap
             if (_unityInputAdapter != null)
             {
                 _unityInputAdapter.SetBoardInputEnabled(true);
+            }
+
+            if (_turnManager.Session.CurrentPhase == TurnPhase.SquadPrep)
+            {
+                RefreshSelectionHighlights();
             }
         }
 
@@ -89,6 +97,7 @@ namespace HexStrategy.App.Bootstrap
             _isInitialized = false;
             _selectedUnitId = null;
             _activeSkillId = null;
+            _activeTacticalSkillId = null;
             _isPaused = false;
         }
 
@@ -210,13 +219,78 @@ namespace HexStrategy.App.Bootstrap
                 return;
             }
 
+            if (_turnManager.Session.CurrentPhase == TurnPhase.SquadPrep)
+            {
+                EnqueueOrExecute(BattleCommand.CreateConfirmDeployment());
+                return;
+            }
+
             EnqueueOrExecute(BattleCommand.CreateEndTurn());
+        }
+
+        public void RequestTacticalSkillSlot(int slotIndex)
+        {
+            if (!_isInitialized || _isPaused)
+            {
+                return;
+            }
+
+            BattleSession session = _turnManager.Session;
+            if (session.CurrentPhase != TurnPhase.PlayerPhase)
+            {
+                _audioController?.PlayErrorCue();
+                _hudView?.ShowNotification("Chỉ có thể dùng kỹ năng chiến thuật trong Lượt Người chơi!", isError: true);
+                return;
+            }
+
+            if (slotIndex < 0 || slotIndex >= session.PlayerTacticalSkills.Count)
+            {
+                return;
+            }
+
+            ISkill skill = session.PlayerTacticalSkills[slotIndex];
+            if (!skill.IsReady)
+            {
+                _audioController?.PlayErrorCue();
+                _hudView?.ShowNotification(
+                    $"Kỹ năng {skill.SkillId} đang hồi chiêu ({skill.CurrentCooldown} lượt).",
+                    isError: true);
+                return;
+            }
+
+            bool activating = !string.Equals(_activeTacticalSkillId, skill.SkillId, StringComparison.Ordinal);
+            if (activating && !HasAnyValidTacticalTarget(session, skill))
+            {
+                _activeTacticalSkillId = null;
+                _audioController?.PlayErrorCue();
+                _hudView?.ShowNotification(
+                    $"Chưa có địch nào trong tầm thi triển {skill.SkillId} (tối đa {skill.MaxRange} ô tính từ quân phe ta).",
+                    isError: true);
+                _hudView?.RefreshTacticalSkillButtons(session, null);
+                RefreshSelectionHighlights();
+                return;
+            }
+
+            _activeTacticalSkillId = activating ? skill.SkillId : null;
+            _activeSkillId = null;
+            _audioController?.PlayUiClick();
+            _hudView?.ShowNotification(activating
+                ? $"Đã bật {skill.SkillId} — Nhấp ô mục tiêu sáng tím trên bản đồ (Chuột phải để hủy)."
+                : $"Đã hủy chọn {skill.SkillId}.");
+            _hudView?.RefreshTacticalSkillButtons(session, _activeTacticalSkillId);
+            RefreshSelectionHighlights();
         }
 
         public void RequestWaitSelectedUnit()
         {
-            if (!_isInitialized || _isPaused || string.IsNullOrEmpty(_selectedUnitId))
+            if (!_isInitialized || _isPaused)
             {
+                return;
+            }
+
+            if (string.IsNullOrEmpty(_selectedUnitId))
+            {
+                _hudView?.ShowNotification("Hãy chọn 1 đơn vị đồng minh trước khi dùng lệnh Chờ.");
                 return;
             }
 
@@ -225,8 +299,14 @@ namespace HexStrategy.App.Bootstrap
 
         public void RequestSkillSlot(int slotIndex)
         {
-            if (!_isInitialized || _isPaused || string.IsNullOrEmpty(_selectedUnitId))
+            if (!_isInitialized || _isPaused)
             {
+                return;
+            }
+
+            if (string.IsNullOrEmpty(_selectedUnitId))
+            {
+                _hudView?.ShowNotification("Hãy chọn 1 đơn vị đồng minh trước khi dùng kỹ năng.");
                 return;
             }
 
@@ -238,10 +318,20 @@ namespace HexStrategy.App.Bootstrap
 
             if (slotIndex < 0 || slotIndex >= unit.Skills.Count)
             {
+                _hudView?.ShowNotification($"Đơn vị {unit.Id} không có kỹ năng ở ô số {slotIndex + 1}.");
                 return;
             }
 
             ISkill skill = unit.Skills[slotIndex];
+            if (skill.IsExhausted)
+            {
+                _audioController?.PlayErrorCue();
+                _hudView?.ShowNotification(
+                    $"Kỹ năng {skill.SkillId} chỉ dùng tối đa {skill.MaxUsesPerBattle} lần mỗi trận (đã hết lượt dùng).",
+                    isError: true);
+                return;
+            }
+
             if (!skill.IsReady)
             {
                 _audioController?.PlayErrorCue();
@@ -251,10 +341,13 @@ namespace HexStrategy.App.Bootstrap
                 return;
             }
 
-            _activeSkillId = string.Equals(_activeSkillId, skill.SkillId, StringComparison.Ordinal)
-                ? null
-                : skill.SkillId;
+            bool activating = !string.Equals(_activeSkillId, skill.SkillId, StringComparison.Ordinal);
+            _activeSkillId = activating ? skill.SkillId : null;
+            _activeTacticalSkillId = null;
             _audioController?.PlayUiClick();
+            _hudView?.ShowNotification(activating
+                ? $"Đã bật kỹ năng {skill.SkillId} — Nhấp ô mục tiêu sáng tím trên bản đồ (Chuột phải để hủy)."
+                : $"Đã hủy chọn kỹ năng {skill.SkillId}.");
             RefreshSelectionHighlights();
         }
 
@@ -305,6 +398,40 @@ namespace HexStrategy.App.Bootstrap
 
                     case BattleCommandType.UseSkill:
                         _turnManager.ExecutePlayerSkill(cmd.ActorUnitId, cmd.SkillId, cmd.TargetCoord.Value);
+                        Unit afterSkillUnit = _turnManager.Session.GetUnitById(cmd.ActorUnitId);
+                        if (afterSkillUnit != null &&
+                            afterSkillUnit.IsAlive &&
+                            !afterSkillUnit.HasActed &&
+                            _turnManager.Session.CurrentPhase == TurnPhase.PlayerPhase)
+                        {
+                            _selectedUnitId = afterSkillUnit.Id;
+                            _activeSkillId = null;
+                            _activeTacticalSkillId = null;
+                            _hudView?.ShowNotification(
+                                $"{afterSkillUnit.Id} đã kích hoạt {cmd.SkillId} — Vẫn còn lượt đánh ngay trong lượt này!");
+                            RefreshSelectionHighlights();
+                        }
+                        else
+                        {
+                            ClearSelection();
+                        }
+                        break;
+
+                    case BattleCommandType.UseTacticalSkill:
+                        _turnManager.ExecutePlayerTacticalSkill(cmd.SkillId, cmd.TargetCoord.Value);
+                        _activeTacticalSkillId = null;
+                        _hudView?.RefreshTacticalSkillButtons(_turnManager.Session, null);
+                        ClearSelection();
+                        break;
+
+                    case BattleCommandType.RepositionDeployment:
+                        _turnManager.RepositionDeploymentUnit(cmd.ActorUnitId, cmd.TargetCoord.Value);
+                        _selectedUnitId = null;
+                        RefreshSelectionHighlights();
+                        break;
+
+                    case BattleCommandType.ConfirmDeployment:
+                        _turnManager.ConfirmDeployment();
                         ClearSelection();
                         break;
 
@@ -341,8 +468,26 @@ namespace HexStrategy.App.Bootstrap
             }
 
             BattleSession session = _turnManager.Session;
-            if (session.CurrentPhase != TurnPhase.PlayerPhase || !session.Grid.IsInBounds(clickedCoord))
+            if (!session.Grid.IsInBounds(clickedCoord))
             {
+                return;
+            }
+
+            // Pre-battle deployment phase: allow selecting & repositioning friendly units within the first 2 rows only
+            if (session.CurrentPhase == TurnPhase.SquadPrep)
+            {
+                HandleDeploymentHexClicked(session, clickedCoord);
+                return;
+            }
+
+            if (session.CurrentPhase != TurnPhase.PlayerPhase)
+            {
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(_activeTacticalSkillId))
+            {
+                EnqueueOrExecute(BattleCommand.CreateTacticalSkill(_activeTacticalSkillId, clickedCoord));
                 return;
             }
 
@@ -405,8 +550,28 @@ namespace HexStrategy.App.Bootstrap
 
             BattleSession session = _turnManager.Session;
             if (session.CurrentPhase != TurnPhase.PlayerPhase ||
-                string.IsNullOrEmpty(_selectedUnitId) ||
                 !session.Grid.IsInBounds(hoveredCoord.Value))
+            {
+                _hudView?.HideCombatPreview();
+                return;
+            }
+
+            HexCoord coord = hoveredCoord.Value;
+            if (!string.IsNullOrEmpty(_activeTacticalSkillId))
+            {
+                ISkill tacticalSkill = session.GetPlayerTacticalSkillById(_activeTacticalSkillId);
+                if (tacticalSkill != null && tacticalSkill.CanExecute(session, null, coord))
+                {
+                    SkillPreview preview = tacticalSkill.PreviewEffect(session, null, coord, coord);
+                    _hudView?.ShowSkillPreview(preview, tacticalSkill.SkillId);
+                    return;
+                }
+
+                _hudView?.HideCombatPreview();
+                return;
+            }
+
+            if (string.IsNullOrEmpty(_selectedUnitId))
             {
                 _hudView?.HideCombatPreview();
                 return;
@@ -419,7 +584,6 @@ namespace HexStrategy.App.Bootstrap
                 return;
             }
 
-            HexCoord coord = hoveredCoord.Value;
             if (!string.IsNullOrEmpty(_activeSkillId))
             {
                 ISkill skill = selected.GetSkillById(_activeSkillId);
@@ -453,6 +617,14 @@ namespace HexStrategy.App.Bootstrap
 
         private void HandleCancelRequested()
         {
+            if (!string.IsNullOrEmpty(_activeTacticalSkillId))
+            {
+                _activeTacticalSkillId = null;
+                _hudView?.RefreshTacticalSkillButtons(_turnManager?.Session, null);
+                RefreshSelectionHighlights();
+                return;
+            }
+
             if (!string.IsNullOrEmpty(_activeSkillId))
             {
                 _activeSkillId = null;
@@ -465,6 +637,14 @@ namespace HexStrategy.App.Bootstrap
 
         private void HandlePauseHotkey()
         {
+            if (!string.IsNullOrEmpty(_activeTacticalSkillId))
+            {
+                _activeTacticalSkillId = null;
+                _hudView?.RefreshTacticalSkillButtons(_turnManager?.Session, null);
+                RefreshSelectionHighlights();
+                return;
+            }
+
             if (!string.IsNullOrEmpty(_activeSkillId))
             {
                 _activeSkillId = null;
@@ -501,9 +681,60 @@ namespace HexStrategy.App.Bootstrap
         {
             _selectedUnitId = null;
             _activeSkillId = null;
+            _activeTacticalSkillId = null;
             _battleView?.ClearHighlights();
             _hudView?.HideCombatPreview();
             _hudView?.ShowSelectedUnit(null, TerrainType.Plain);
+            _hudView?.RefreshTacticalSkillButtons(_turnManager?.Session, null);
+            if (_turnManager != null && _turnManager.Session.CurrentPhase == TurnPhase.SquadPrep)
+            {
+                RefreshSelectionHighlights();
+            }
+        }
+
+        private static bool HasAnyValidTacticalTarget(BattleSession session, ISkill tacticalSkill)
+        {
+            if (session == null || tacticalSkill == null || !tacticalSkill.IsReady)
+            {
+                return false;
+            }
+
+            foreach (KeyValuePair<HexCoord, HexTile> entry in session.Grid.Tiles)
+            {
+                if (tacticalSkill.CanExecute(session, null, entry.Key))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private void HandleDeploymentHexClicked(BattleSession session, HexCoord clickedCoord)
+        {
+            HexTile clickedTile = session.Grid.GetTile(clickedCoord);
+            Unit occupant = clickedTile.Occupant;
+
+            if (string.IsNullOrEmpty(_selectedUnitId))
+            {
+                if (occupant != null && occupant.IsAlive && occupant.Faction == Faction.Player)
+                {
+                    _selectedUnitId = occupant.Id;
+                    _audioController?.PlayUiClick();
+                    RefreshSelectionHighlights();
+                }
+
+                return;
+            }
+
+            if (occupant != null && string.Equals(occupant.Id, _selectedUnitId, StringComparison.Ordinal))
+            {
+                _selectedUnitId = null;
+                RefreshSelectionHighlights();
+                return;
+            }
+
+            EnqueueOrExecute(BattleCommand.CreateRepositionDeployment(_selectedUnitId, clickedCoord));
         }
 
         private void RefreshSelectionHighlights()
@@ -514,12 +745,53 @@ namespace HexStrategy.App.Bootstrap
             }
 
             _battleView.ClearHighlights();
+            BattleSession session = _turnManager.Session;
+
+            if (session.CurrentPhase == TurnPhase.SquadPrep)
+            {
+                foreach (KeyValuePair<HexCoord, HexTile> entry in session.Grid.Tiles)
+                {
+                    if (session.Grid.IsInPlayerDeploymentZone(entry.Key) && entry.Value.IsPassable)
+                    {
+                        _battleView.SetTileHighlight(entry.Key, TileHighlightKind.Deployment);
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(_selectedUnitId))
+                {
+                    Unit deploySelected = session.GetUnitById(_selectedUnitId);
+                    if (deploySelected != null && deploySelected.IsAlive)
+                    {
+                        _battleView.SetTileHighlight(deploySelected.Position, TileHighlightKind.Selected);
+                        _hudView?.ShowSelectedUnit(deploySelected, session.Grid.GetTile(deploySelected.Position).TerrainType);
+                    }
+                }
+
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(_activeTacticalSkillId))
+            {
+                ISkill tacticalSkill = session.GetPlayerTacticalSkillById(_activeTacticalSkillId);
+                if (tacticalSkill != null && tacticalSkill.IsReady)
+                {
+                    foreach (KeyValuePair<HexCoord, HexTile> entry in session.Grid.Tiles)
+                    {
+                        if (tacticalSkill.CanExecute(session, null, entry.Key))
+                        {
+                            _battleView.SetTileHighlight(entry.Key, TileHighlightKind.Skill);
+                        }
+                    }
+                }
+
+                return;
+            }
+
             if (string.IsNullOrEmpty(_selectedUnitId))
             {
                 return;
             }
 
-            BattleSession session = _turnManager.Session;
             Unit selected = session.GetUnitById(_selectedUnitId);
             if (selected == null || !selected.IsAlive || selected.HasActed)
             {
@@ -596,6 +868,7 @@ namespace HexStrategy.App.Bootstrap
             _unityInputAdapter.OnHexHovered += HandleHexHovered;
             _unityInputAdapter.OnCancelRequested += HandleCancelRequested;
             _unityInputAdapter.OnSkillSlotHotkeyPressed += RequestSkillSlot;
+            _unityInputAdapter.OnTacticalSkillHotkeyPressed += RequestTacticalSkillSlot;
             _unityInputAdapter.OnWaitHotkeyPressed += RequestWaitSelectedUnit;
             _unityInputAdapter.OnCycleUnitHotkeyPressed += CycleNextReadyPlayerUnit;
             _unityInputAdapter.OnEndTurnHotkeyPressed += RequestEndTurn;
@@ -616,6 +889,7 @@ namespace HexStrategy.App.Bootstrap
             _unityInputAdapter.OnHexHovered -= HandleHexHovered;
             _unityInputAdapter.OnCancelRequested -= HandleCancelRequested;
             _unityInputAdapter.OnSkillSlotHotkeyPressed -= RequestSkillSlot;
+            _unityInputAdapter.OnTacticalSkillHotkeyPressed -= RequestTacticalSkillSlot;
             _unityInputAdapter.OnWaitHotkeyPressed -= RequestWaitSelectedUnit;
             _unityInputAdapter.OnCycleUnitHotkeyPressed -= CycleNextReadyPlayerUnit;
             _unityInputAdapter.OnEndTurnHotkeyPressed -= RequestEndTurn;

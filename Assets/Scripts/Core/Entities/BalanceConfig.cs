@@ -167,12 +167,17 @@ namespace HexStrategy.Core.Entities
         private readonly SkillType _skillType;
         private readonly int _minRange;
         private readonly int _maxRange;
-        private readonly int _cooldown;
+        private readonly int _cooldownTurns;
+        private readonly int _maxUsesPerBattle;
         private readonly float _damageMultiplier;
-        private readonly int _pushDistance;
-        private readonly int _collisionDamage;
+        private readonly int _baseDamage;
+        private readonly int _lineLength;
+        private readonly int _retreatDistance;
+        private readonly int _aoeRadius;
         private readonly bool _triggersCounter;
+        private readonly int _defenseBonus;
         private readonly float _damageReduction;
+        private readonly float _attackBonusMultiplier;
         private readonly int _durationRounds;
         private readonly int _healAmount;
 
@@ -181,12 +186,17 @@ namespace HexStrategy.Core.Entities
             SkillType skillType,
             int minRange,
             int maxRange,
-            int cooldown,
+            int cooldownTurns,
+            int maxUsesPerBattle = 0,
             float damageMultiplier = 0f,
-            int pushDistance = 0,
-            int collisionDamage = 0,
+            int baseDamage = 0,
+            int lineLength = 0,
+            int retreatDistance = 0,
+            int aoeRadius = 0,
             bool triggersCounter = false,
+            int defenseBonus = 0,
             float damageReduction = 0f,
+            float attackBonusMultiplier = 0f,
             int durationRounds = 0,
             int healAmount = 0)
         {
@@ -201,29 +211,20 @@ namespace HexStrategy.Core.Entities
                     $"Skill {skillId} range invariant violated: min={minRange}, max={maxRange}.");
             }
 
-            if (cooldown < 0)
+            if (cooldownTurns < 0)
             {
-                throw new InvalidLevelDataException($"Skill {skillId} cooldown cannot be negative: {cooldown}.");
+                throw new InvalidLevelDataException(
+                    $"Skill {skillId} cooldownTurns cannot be negative: {cooldownTurns}.");
+            }
+
+            if (maxUsesPerBattle < 0)
+            {
+                throw new InvalidLevelDataException(
+                    $"Skill {skillId} maxUsesPerBattle cannot be negative: {maxUsesPerBattle}.");
             }
 
             switch (skillType)
             {
-                case SkillType.Push:
-                    if (damageMultiplier <= 0f || pushDistance < 1 || collisionDamage < 0)
-                    {
-                        throw new InvalidLevelDataException(
-                            $"Push skill {skillId} has invalid parameters (damageMultiplier={damageMultiplier}, pushDistance={pushDistance}, collisionDamage={collisionDamage}).");
-                    }
-
-                    break;
-                case SkillType.Guard:
-                    if (damageReduction <= 0f || damageReduction >= 1f || durationRounds < 1)
-                    {
-                        throw new InvalidLevelDataException(
-                            $"Guard skill {skillId} has invalid parameters (damageReduction={damageReduction}, durationRounds={durationRounds}).");
-                    }
-
-                    break;
                 case SkillType.Heal:
                     if (healAmount <= 0)
                     {
@@ -232,6 +233,72 @@ namespace HexStrategy.Core.Entities
                     }
 
                     break;
+
+                case SkillType.Whirlwind:
+                    if (damageMultiplier <= 0f)
+                    {
+                        throw new InvalidLevelDataException(
+                            $"Whirlwind skill {skillId} must have damageMultiplier > 0, got {damageMultiplier}.");
+                    }
+
+                    break;
+
+                case SkillType.PiercingThrust:
+                    if (damageMultiplier <= 0f || lineLength < 2)
+                    {
+                        throw new InvalidLevelDataException(
+                            $"PiercingThrust skill {skillId} has invalid parameters (damageMultiplier={damageMultiplier}, lineLength={lineLength}).");
+                    }
+
+                    break;
+
+                case SkillType.AttackBuff:
+                    if (attackBonusMultiplier <= 0f || durationRounds < 1)
+                    {
+                        throw new InvalidLevelDataException(
+                            $"AttackBuff skill {skillId} has invalid parameters (attackBonusMultiplier={attackBonusMultiplier}, durationRounds={durationRounds}).");
+                    }
+
+                    break;
+
+                case SkillType.Guard:
+                    if (defenseBonus < 0 || damageReduction <= 0f || damageReduction > 1f || aoeRadius < 1 || durationRounds < 1)
+                    {
+                        throw new InvalidLevelDataException(
+                            $"Guard skill {skillId} has invalid parameters (damageReduction={damageReduction}, aoeRadius={aoeRadius}, durationRounds={durationRounds}).");
+                    }
+
+                    break;
+
+                case SkillType.RetreatShot:
+                    if (damageMultiplier <= 0f || retreatDistance < 1)
+                    {
+                        throw new InvalidLevelDataException(
+                            $"RetreatShot skill {skillId} has invalid parameters (damageMultiplier={damageMultiplier}, retreatDistance={retreatDistance}).");
+                    }
+
+                    break;
+
+                case SkillType.SiegeQuake:
+                    if (damageMultiplier <= 0f || defenseBonus < 0 || damageReduction < 0f ||
+                        damageReduction >= 1f || durationRounds < 1)
+                    {
+                        throw new InvalidLevelDataException(
+                            $"SiegeQuake skill {skillId} has invalid parameters (damageMultiplier={damageMultiplier}, defenseBonus={defenseBonus}, damageReduction={damageReduction}, durationRounds={durationRounds}).");
+                    }
+
+                    break;
+
+                case SkillType.StoneBarrage:
+                case SkillType.FireArrowVolley:
+                    if (baseDamage <= 0 || aoeRadius < 1)
+                    {
+                        throw new InvalidLevelDataException(
+                            $"{skillType} skill {skillId} has invalid parameters (baseDamage={baseDamage}, aoeRadius={aoeRadius}).");
+                    }
+
+                    break;
+
                 default:
                     throw new InvalidLevelDataException($"Unsupported SkillType {skillType} for skill {skillId}.");
             }
@@ -240,12 +307,17 @@ namespace HexStrategy.Core.Entities
             _skillType = skillType;
             _minRange = minRange;
             _maxRange = maxRange;
-            _cooldown = cooldown;
+            _cooldownTurns = cooldownTurns;
+            _maxUsesPerBattle = maxUsesPerBattle;
             _damageMultiplier = damageMultiplier;
-            _pushDistance = pushDistance;
-            _collisionDamage = collisionDamage;
+            _baseDamage = baseDamage;
+            _lineLength = lineLength;
+            _retreatDistance = retreatDistance;
+            _aoeRadius = aoeRadius;
             _triggersCounter = triggersCounter;
+            _defenseBonus = defenseBonus;
             _damageReduction = damageReduction;
+            _attackBonusMultiplier = attackBonusMultiplier;
             _durationRounds = durationRounds;
             _healAmount = healAmount;
         }
@@ -254,12 +326,18 @@ namespace HexStrategy.Core.Entities
         public SkillType SkillType => _skillType;
         public int MinRange => _minRange;
         public int MaxRange => _maxRange;
-        public int Cooldown => _cooldown;
+        public int CooldownTurns => _cooldownTurns;
+        public int Cooldown => _cooldownTurns;
+        public int MaxUsesPerBattle => _maxUsesPerBattle;
         public float DamageMultiplier => _damageMultiplier;
-        public int PushDistance => _pushDistance;
-        public int CollisionDamage => _collisionDamage;
+        public int BaseDamage => _baseDamage;
+        public int LineLength => _lineLength;
+        public int RetreatDistance => _retreatDistance;
+        public int AoeRadius => _aoeRadius;
         public bool TriggersCounter => _triggersCounter;
+        public int DefenseBonus => _defenseBonus;
         public float DamageReduction => _damageReduction;
+        public float AttackBonusMultiplier => _attackBonusMultiplier;
         public int DurationRounds => _durationRounds;
         public int HealAmount => _healAmount;
     }
@@ -374,6 +452,7 @@ namespace HexStrategy.Core.Entities
         private readonly Dictionary<TerrainType, TerrainConfig> _terrains;
         private readonly Dictionary<string, SkillConfig> _skills;
         private readonly Dictionary<UnitClass, UnitClassConfig> _units;
+        private readonly List<string> _playerTacticalSkills;
 
         public BalanceConfig(
             string schemaVersion,
@@ -381,7 +460,8 @@ namespace HexStrategy.Core.Entities
             ScoringBalance scoring,
             IReadOnlyDictionary<TerrainType, TerrainConfig> terrains,
             IReadOnlyDictionary<string, SkillConfig> skills,
-            IReadOnlyDictionary<UnitClass, UnitClassConfig> units)
+            IReadOnlyDictionary<UnitClass, UnitClassConfig> units,
+            IReadOnlyList<string> playerTacticalSkills = null)
         {
             if (string.IsNullOrWhiteSpace(schemaVersion))
             {
@@ -449,6 +529,26 @@ namespace HexStrategy.Core.Entities
 
                 _units[unitClass] = unitCfg;
             }
+
+            _playerTacticalSkills = new List<string>();
+            if (playerTacticalSkills != null)
+            {
+                var seenTactical = new HashSet<string>(StringComparer.Ordinal);
+                for (int i = 0; i < playerTacticalSkills.Count; i++)
+                {
+                    string tacticalId = playerTacticalSkills[i];
+                    if (string.IsNullOrWhiteSpace(tacticalId) || !_skills.ContainsKey(tacticalId))
+                    {
+                        throw new InvalidLevelDataException(
+                            $"BalanceConfig playerTacticalSkills references unknown skill '{tacticalId}'.");
+                    }
+
+                    if (seenTactical.Add(tacticalId))
+                    {
+                        _playerTacticalSkills.Add(tacticalId);
+                    }
+                }
+            }
         }
 
         public string SchemaVersion => _schemaVersion;
@@ -457,6 +557,7 @@ namespace HexStrategy.Core.Entities
         public IReadOnlyDictionary<TerrainType, TerrainConfig> Terrains => _terrains;
         public IReadOnlyDictionary<string, SkillConfig> Skills => _skills;
         public IReadOnlyDictionary<UnitClass, UnitClassConfig> Units => _units;
+        public IReadOnlyList<string> PlayerTacticalSkills => _playerTacticalSkills;
 
         public TerrainConfig GetTerrainConfig(TerrainType terrainType)
         {

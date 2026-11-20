@@ -12,7 +12,8 @@ namespace HexStrategy.App.View
         Move = 1,
         Attack = 2,
         Skill = 3,
-        Flanking = 4
+        Flanking = 4,
+        Deployment = 5
     }
 
     /// <summary>
@@ -42,7 +43,6 @@ namespace HexStrategy.App.View
         [SerializeField] private Sprite _shieldSprite;
         [SerializeField] private Sprite _bossSprite;
 
-        private readonly Dictionary<HexCoord, SpriteRenderer> _tileRenderers = new Dictionary<HexCoord, SpriteRenderer>();
         private readonly Dictionary<HexCoord, SpriteRenderer> _highlightRenderers = new Dictionary<HexCoord, SpriteRenderer>();
         private readonly Dictionary<string, UnitVisualHandle> _unitVisuals = new Dictionary<string, UnitVisualHandle>();
         private readonly List<MoveAnimationState> _activeMoveAnimations = new List<MoveAnimationState>();
@@ -105,7 +105,6 @@ namespace HexStrategy.App.View
         {
             _activeMoveAnimations.Clear();
             _floatingTexts.Clear();
-            _tileRenderers.Clear();
             _highlightRenderers.Clear();
             _unitVisuals.Clear();
             _boundSession = null;
@@ -195,6 +194,12 @@ namespace HexStrategy.App.View
             if (target != null)
             {
                 RefreshUnitVisual(target);
+                if (damage == 0)
+                {
+                    SpawnFloatingText(target.Position, "0 (MIỄN ST!)", new Color(0.30f, 0.95f, 1.0f, 1f));
+                    return;
+                }
+
                 string tag = isCounter ? " COUNTER" : (isFlanking ? " FLANK!" : string.Empty);
                 Color color = isCounter
                     ? new Color(1.0f, 0.72f, 0.25f, 1f)
@@ -214,15 +219,32 @@ namespace HexStrategy.App.View
 
             switch (skillType)
             {
-                case SkillType.Push:
-                    string pushMsg = collisionDamage > 0 ? $"PUSH! +{collisionDamage} CRASH" : "PUSH!";
-                    SpawnFloatingText(targetCoord, pushMsg, new Color(0.85f, 0.45f, 1.0f, 1f));
-                    break;
-                case SkillType.Guard:
-                    SpawnFloatingText(targetCoord, "GUARD -40%", new Color(0.35f, 0.85f, 1.0f, 1f));
-                    break;
                 case SkillType.Heal:
                     SpawnFloatingText(targetCoord, "+HEAL", new Color(0.35f, 1.0f, 0.45f, 1f));
+                    break;
+                case SkillType.Whirlwind:
+                    SpawnFloatingText(targetCoord, "WHIRLWIND!", new Color(1.0f, 0.55f, 0.18f, 1f));
+                    break;
+                case SkillType.PiercingThrust:
+                    SpawnFloatingText(targetCoord, "PIERCE!", new Color(0.88f, 0.45f, 1.0f, 1f));
+                    break;
+                case SkillType.AttackBuff:
+                    SpawnFloatingText(targetCoord, "ATK UP! (ĐÁNH NGAY)", new Color(1.0f, 0.35f, 0.25f, 1f));
+                    break;
+                case SkillType.Guard:
+                    SpawnFloatingText(targetCoord, "MIỄN ST 1 LƯỢT!", new Color(0.35f, 0.95f, 1.0f, 1f));
+                    break;
+                case SkillType.RetreatShot:
+                    SpawnFloatingText(targetCoord, "RETREAT SHOT!", new Color(0.45f, 0.95f, 0.85f, 1f));
+                    break;
+                case SkillType.SiegeQuake:
+                    SpawnFloatingText(targetCoord, "SIEGE QUAKE!", new Color(1.0f, 0.22f, 0.40f, 1f));
+                    break;
+                case SkillType.StoneBarrage:
+                    SpawnFloatingText(targetCoord, "PHÁO BẮN ĐÁ!", new Color(0.82f, 0.78f, 0.68f, 1f));
+                    break;
+                case SkillType.FireArrowVolley:
+                    SpawnFloatingText(targetCoord, "MƯA TÊN LỬA!", new Color(1.0f, 0.42f, 0.12f, 1f));
                     break;
             }
         }
@@ -292,7 +314,6 @@ namespace HexStrategy.App.View
                 tileSr.sprite = customSprite != null ? customSprite : fallbackHex;
                 tileSr.color = customSprite != null ? Color.white : GetTerrainColor(tile.TerrainType);
                 tileSr.sortingOrder = 0;
-                _tileRenderers[coord] = tileSr;
 
                 if (tile.IsDefensePoint)
                 {
@@ -451,7 +472,11 @@ namespace HexStrategy.App.View
                 ? new Color(0.24f, 0.85f, 0.35f, 1f)
                 : (hpRatio > 0.25f ? new Color(0.95f, 0.78f, 0.18f, 1f) : new Color(0.95f, 0.22f, 0.22f, 1f));
 
-            handle.GuardBadgeRenderer.enabled = unit.GetTotalDamageReduction() > 0f;
+            bool isImmune = unit.IsDamageImmune();
+            handle.GuardBadgeRenderer.enabled = isImmune || unit.GetTotalDamageReduction() > 0f || unit.GetTotalDefenseBonus() > 0;
+            handle.GuardBadgeRenderer.color = isImmune
+                ? new Color(1.0f, 0.92f, 0.30f, 0.98f)
+                : new Color(0.3f, 0.85f, 1.0f, 0.95f);
             handle.EnrageAuraRenderer.enabled = unit.IsEnragedPhase;
         }
 
@@ -587,6 +612,7 @@ namespace HexStrategy.App.View
                 case TileHighlightKind.Attack: return new Color(0.95f, 0.22f, 0.22f, 0.50f);
                 case TileHighlightKind.Skill: return new Color(0.68f, 0.28f, 0.95f, 0.50f);
                 case TileHighlightKind.Flanking: return new Color(1.0f, 0.52f, 0.12f, 0.55f);
+                case TileHighlightKind.Deployment: return new Color(0.14f, 0.86f, 0.70f, 0.46f);
                 default: return new Color(1f, 1f, 1f, 0.35f);
             }
         }

@@ -53,6 +53,7 @@ namespace HexStrategy.Core.Rules
         public IDamageCalculator BuildDamagePipeline(DamageRequest request)
         {
             IDamageCalculator pipeline = new BaseDamageCalculator();
+            pipeline = new AttackBuffDecorator(pipeline);
             pipeline = new TriangleModifierDecorator(
                 pipeline,
                 _balance.Combat.TriangleAdvantageMultiplier,
@@ -160,6 +161,7 @@ namespace HexStrategy.Core.Rules
 
             bool defenderWasEnraged = defender.IsEnragedPhase;
             defender.TakeDamage(primaryDamage);
+            attacker.ConsumeAttackBuffs();
 
             bool bossPhaseChanged = !defenderWasEnraged && defender.IsEnragedPhase;
             string bossPhaseUnitId = bossPhaseChanged ? defender.Id : null;
@@ -256,32 +258,46 @@ namespace HexStrategy.Core.Rules
             return calc.ComputeFinalDamage(_balance.Combat.MinFinalDamage);
         }
 
-        public int PreviewCollisionDamage(Unit target, int rawCollisionDmg)
+        public int CalculateTacticalSkillDamage(
+            BattleSession session,
+            Unit target,
+            int baseDamage)
         {
-            if (target == null || rawCollisionDmg <= 0)
+            if (session == null)
+            {
+                throw new ArgumentNullException(nameof(session));
+            }
+
+            if (target == null)
+            {
+                throw new InvalidMoveException("Cannot calculate tactical skill damage for null target.");
+            }
+
+            if (baseDamage <= 0)
+            {
+                throw new InvalidMoveException($"Tactical skill baseDamage must be > 0, got {baseDamage}.");
+            }
+
+            if (target.IsDamageImmune())
             {
                 return 0;
             }
 
-            double guardReduction = Math.Round((double)target.GetTotalDamageReduction(), 6);
-            double reduced = rawCollisionDmg * (1.0 - guardReduction);
-            return Math.Max(_balance.Combat.MinFinalDamage, (int)Math.Floor(Math.Round(reduced, 6)));
-        }
+            HexTile targetTile = session.Grid.GetTile(target.Position);
+            int totalDefBonus = targetTile.DefenseBonus + target.GetTotalDefenseBonus();
+            double reduction = Math.Round((double)target.GetTotalDamageReduction(), 6);
 
-        public int ApplyCollisionDamage(Unit target, int rawCollisionDmg)
-        {
-            if (target == null)
-            {
-                throw new InvalidMoveException("Cannot apply collision damage to a null target.");
-            }
+            var calc = new DamageCalculation(
+                baseAtk: baseDamage,
+                baseDef: target.Def,
+                attackMultiplier: 1.0,
+                defenseBonus: totalDefBonus,
+                guardReduction: reduction,
+                triangleRelation: TriangleRelation.Neutral,
+                isFlanking: false,
+                hasHillAttackBonus: false);
 
-            int finalDamage = PreviewCollisionDamage(target, rawCollisionDmg);
-            if (finalDamage > 0)
-            {
-                target.TakeDamage(finalDamage);
-            }
-
-            return finalDamage;
+            return calc.ComputeFinalDamage(_balance.Combat.MinFinalDamage);
         }
     }
 }

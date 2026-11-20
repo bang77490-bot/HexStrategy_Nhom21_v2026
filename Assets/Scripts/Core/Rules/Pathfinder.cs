@@ -43,7 +43,7 @@ namespace HexStrategy.Core.Rules
                     }
 
                     HexTile nextTile = grid.GetTile(nextCoord);
-                    if (!nextTile.CanPassThrough(unit.Faction))
+                    if (!nextTile.CanPassThrough(unit))
                     {
                         continue;
                     }
@@ -150,7 +150,7 @@ namespace HexStrategy.Core.Rules
                     }
 
                     HexTile neighborTile = grid.GetTile(neighbor);
-                    if (!neighborTile.CanPassThrough(unit.Faction))
+                    if (!neighborTile.CanPassThrough(unit))
                     {
                         continue;
                     }

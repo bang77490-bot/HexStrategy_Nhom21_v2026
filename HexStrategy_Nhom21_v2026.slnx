@@ -1,5 +1,6 @@
 ﻿<Solution>
   <Project Path="HexStrategy.Core.csproj" />
+  <Project Path="HexStrategy.App.Editor.csproj" />
   <Project Path="HexStrategy.Tests.EditMode.csproj" />
   <Project Path="HexStrategy.App.csproj" />
   <Project Path="HexStrategy.Data.csproj" />

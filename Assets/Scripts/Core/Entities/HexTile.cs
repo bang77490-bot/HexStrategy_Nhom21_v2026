@@ -68,19 +68,14 @@ namespace HexStrategy.Core.Entities
         public Unit Occupant => _occupant;
         public bool IsOccupied => _occupant != null;
 
-        public bool CanPassThrough(Faction moverFaction)
+        public bool CanPassThrough(Unit mover)
         {
             if (!_isPassable)
             {
                 return false;
             }
 
-            if (_occupant == null)
-            {
-                return true;
-            }
-
-            return _occupant.Faction == moverFaction;
+            return _occupant == null || ReferenceEquals(_occupant, mover);
         }
 
         public bool CanStopOn()

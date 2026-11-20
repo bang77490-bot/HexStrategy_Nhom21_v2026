@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using HexStrategy.Core.Entities;
 
 namespace HexStrategy.Core.Interfaces
@@ -13,5 +14,7 @@ namespace HexStrategy.Core.Interfaces
             float statScale = 1.0f);
 
         Unit RestoreUnit(UnitSnapshot snapshot);
+
+        IReadOnlyList<ISkill> CreatePlayerTacticalSkills();
     }
 }

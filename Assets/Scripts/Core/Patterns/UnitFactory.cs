@@ -74,7 +74,7 @@ namespace HexStrategy.Core.Patterns
                         $"Saved unit '{snapshot.InstanceId}' references skill '{skillSnap.SkillId}' which is not configured for {snapshot.UnitClass}.");
                 }
 
-                matchedSkill.RestoreCooldown(skillSnap.CurrentCooldown);
+                matchedSkill.RestoreState(skillSnap.CurrentCooldown, skillSnap.UsesUsed);
             }
 
             var restoredBuffs = new List<StatusBuff>(snapshot.ActiveBuffs.Count);
@@ -84,7 +84,10 @@ namespace HexStrategy.Core.Patterns
                 restoredBuffs.Add(new StatusBuff(
                     buffSnap.BuffType,
                     buffSnap.DamageReduction,
-                    buffSnap.RemainingRounds));
+                    buffSnap.RemainingRounds,
+                    buffSnap.DefenseBonus,
+                    buffSnap.AttackBonusMultiplier,
+                    buffSnap.ConsumeOnAttack));
             }
 
             if (snapshot.UnitClass == UnitClass.Boss)
@@ -197,6 +200,11 @@ namespace HexStrategy.Core.Patterns
             }
         }
 
+        public IReadOnlyList<ISkill> CreatePlayerTacticalSkills()
+        {
+            return CreateSkills(_balance.PlayerTacticalSkills);
+        }
+
         private IReadOnlyList<ISkill> CreateSkills(IReadOnlyList<string> skillIds)
         {
             var skills = new List<ISkill>(skillIds.Count);
@@ -213,31 +221,94 @@ namespace HexStrategy.Core.Patterns
         {
             switch (cfg.SkillType)
             {
-                case SkillType.Push:
-                    return new PushSkill(
-                        cfg.SkillId,
-                        cfg.Cooldown,
-                        cfg.MinRange,
-                        cfg.MaxRange,
-                        cfg.DamageMultiplier,
-                        cfg.PushDistance,
-                        cfg.CollisionDamage,
-                        _ruleEngine);
-                case SkillType.Guard:
-                    return new GuardSkill(
-                        cfg.SkillId,
-                        cfg.Cooldown,
-                        cfg.MinRange,
-                        cfg.MaxRange,
-                        cfg.DamageReduction,
-                        cfg.DurationRounds);
                 case SkillType.Heal:
                     return new HealSkill(
                         cfg.SkillId,
-                        cfg.Cooldown,
+                        cfg.CooldownTurns,
                         cfg.MinRange,
                         cfg.MaxRange,
-                        cfg.HealAmount);
+                        cfg.HealAmount,
+                        cfg.MaxUsesPerBattle);
+                case SkillType.Whirlwind:
+                    return new WhirlwindSkill(
+                        cfg.SkillId,
+                        cfg.CooldownTurns,
+                        cfg.MinRange,
+                        cfg.MaxRange,
+                        cfg.DamageMultiplier,
+                        _ruleEngine,
+                        cfg.MaxUsesPerBattle);
+                case SkillType.PiercingThrust:
+                    return new PiercingThrustSkill(
+                        cfg.SkillId,
+                        cfg.CooldownTurns,
+                        cfg.MinRange,
+                        cfg.MaxRange,
+                        cfg.DamageMultiplier,
+                        cfg.LineLength,
+                        _ruleEngine,
+                        cfg.MaxUsesPerBattle);
+                case SkillType.AttackBuff:
+                    return new AttackBuffSkill(
+                        cfg.SkillId,
+                        cfg.CooldownTurns,
+                        cfg.MinRange,
+                        cfg.MaxRange,
+                        cfg.AttackBonusMultiplier,
+                        cfg.DurationRounds,
+                        cfg.MaxUsesPerBattle);
+                case SkillType.Guard:
+                    return new GuardSkill(
+                        cfg.SkillId,
+                        cfg.CooldownTurns,
+                        cfg.MinRange,
+                        cfg.MaxRange,
+                        cfg.AoeRadius,
+                        cfg.DamageReduction,
+                        cfg.DurationRounds,
+                        cfg.MaxUsesPerBattle);
+                case SkillType.RetreatShot:
+                    return new RetreatShotSkill(
+                        cfg.SkillId,
+                        cfg.CooldownTurns,
+                        cfg.MinRange,
+                        cfg.MaxRange,
+                        cfg.DamageMultiplier,
+                        cfg.RetreatDistance,
+                        _ruleEngine,
+                        cfg.MaxUsesPerBattle);
+                case SkillType.SiegeQuake:
+                    return new SiegeQuakeSkill(
+                        cfg.SkillId,
+                        cfg.CooldownTurns,
+                        cfg.MinRange,
+                        cfg.MaxRange,
+                        cfg.DamageMultiplier,
+                        cfg.DefenseBonus,
+                        cfg.DamageReduction,
+                        cfg.DurationRounds,
+                        _ruleEngine,
+                        cfg.MaxUsesPerBattle);
+                case SkillType.StoneBarrage:
+                    return new StoneBarrageSkill(
+                        cfg.SkillId,
+                        cfg.CooldownTurns,
+                        cfg.MinRange,
+                        cfg.MaxRange,
+                        cfg.BaseDamage,
+                        cfg.AoeRadius,
+                        _ruleEngine,
+                        cfg.MaxUsesPerBattle);
+                case SkillType.FireArrowVolley:
+                    return new FireArrowVolleySkill(
+                        cfg.SkillId,
+                        cfg.CooldownTurns,
+                        cfg.MinRange,
+                        cfg.MaxRange,
+                        cfg.BaseDamage,
+                        cfg.AoeRadius,
+                        _ruleEngine,
+                        cfg.MaxUsesPerBattle);
                 default:
                     throw new InvalidLevelDataException($"Unsupported SkillType '{cfg.SkillType}'.");
             }

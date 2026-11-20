@@ -54,7 +54,8 @@ namespace HexStrategy.Data
                     skillsArray.Add(new JObject
                     {
                         ["skillId"] = u.SkillStates[s].SkillId,
-                        ["currentCooldown"] = u.SkillStates[s].CurrentCooldown
+                        ["currentCooldown"] = u.SkillStates[s].CurrentCooldown,
+                        ["usesUsed"] = u.SkillStates[s].UsesUsed
                     });
                 }
 
@@ -65,7 +66,10 @@ namespace HexStrategy.Data
                     {
                         ["buffType"] = u.ActiveBuffs[b].BuffType.ToString(),
                         ["damageReduction"] = u.ActiveBuffs[b].DamageReduction,
-                        ["remainingRounds"] = u.ActiveBuffs[b].RemainingRounds
+                        ["defenseBonus"] = u.ActiveBuffs[b].DefenseBonus,
+                        ["attackBonusMultiplier"] = u.ActiveBuffs[b].AttackBonusMultiplier,
+                        ["remainingRounds"] = u.ActiveBuffs[b].RemainingRounds,
+                        ["consumeOnAttack"] = u.ActiveBuffs[b].ConsumeOnAttack
                     });
                 }
 
@@ -94,6 +98,30 @@ namespace HexStrategy.Data
                 });
             }
 
+            var tacticalSkillsArray = new JArray();
+            for (int i = 0; i < snapshot.PlayerTacticalSkillStates.Count; i++)
+            {
+                SkillStateSnapshot ts = snapshot.PlayerTacticalSkillStates[i];
+                tacticalSkillsArray.Add(new JObject
+                {
+                    ["skillId"] = ts.SkillId,
+                    ["currentCooldown"] = ts.CurrentCooldown,
+                    ["usesUsed"] = ts.UsesUsed
+                });
+            }
+
+            var deploymentArray = new JArray();
+            for (int i = 0; i < snapshot.InitialSquadDeployment.Count; i++)
+            {
+                SquadSlotSelection slot = snapshot.InitialSquadDeployment[i];
+                deploymentArray.Add(new JObject
+                {
+                    ["unitClass"] = slot.UnitClass.ToString(),
+                    ["q"] = slot.SpawnCoord.Q,
+                    ["r"] = slot.SpawnCoord.R
+                });
+            }
+
             var root = new JObject
             {
                 ["schemaVersion"] = SupportedSchemaVersion,
@@ -109,6 +137,8 @@ namespace HexStrategy.Data
                     ["flankCount"] = snapshot.BattleMetrics.FlankCount,
                     ["collisionCount"] = snapshot.BattleMetrics.CollisionCount
                 },
+                ["playerTacticalSkillStates"] = tacticalSkillsArray,
+                ["initialSquadDeployment"] = deploymentArray,
                 ["units"] = unitsArray
             };
 
@@ -208,7 +238,8 @@ namespace HexStrategy.Data
                     string sCtx = $"{uCtx}.skillStates[{s}]";
                     skillStates.Add(new SkillStateSnapshot(
                         JsonValidationHelper.RequireString(sObj, "skillId", sCtx, exFactory),
-                        JsonValidationHelper.RequireInt(sObj, "currentCooldown", sCtx, exFactory)));
+                        JsonValidationHelper.RequireInt(sObj, "currentCooldown", sCtx, exFactory),
+                        JsonValidationHelper.OptionalInt(sObj, "usesUsed", 0, sCtx, exFactory)));
                 }
 
                 JArray buffArray = JsonValidationHelper.RequireArray(uObj, "activeBuffs", uCtx, exFactory);
@@ -224,7 +255,10 @@ namespace HexStrategy.Data
                     activeBuffs.Add(new BuffStateSnapshot(
                         JsonValidationHelper.RequireEnum<BuffType>(bObj, "buffType", bCtx, exFactory),
                         JsonValidationHelper.RequireFloat(bObj, "damageReduction", bCtx, exFactory),
-                        JsonValidationHelper.RequireInt(bObj, "remainingRounds", bCtx, exFactory)));
+                        JsonValidationHelper.RequireInt(bObj, "remainingRounds", bCtx, exFactory),
+                        JsonValidationHelper.OptionalInt(bObj, "defenseBonus", 0, bCtx, exFactory),
+                        JsonValidationHelper.OptionalFloat(bObj, "attackBonusMultiplier", 0f, bCtx, exFactory),
+                        JsonValidationHelper.OptionalBool(bObj, "consumeOnAttack", false, bCtx, exFactory)));
                 }
 
                 units.Add(new UnitSnapshot(
@@ -246,6 +280,51 @@ namespace HexStrategy.Data
                     activeBuffs));
             }
 
+            var playerTacticalSkillStates = new List<SkillStateSnapshot>();
+            if (root.TryGetValue("playerTacticalSkillStates", out JToken tacticalToken) && tacticalToken.Type != JTokenType.Null)
+            {
+                if (!(tacticalToken is JArray tacticalArr))
+                {
+                    throw new SaveCorruptedException($"'playerTacticalSkillStates' in '{sourceName}' must be an array.");
+                }
+
+                for (int i = 0; i < tacticalArr.Count; i++)
+                {
+                    if (!(tacticalArr[i] is JObject tsObj))
+                    {
+                        throw new SaveCorruptedException($"playerTacticalSkillStates[{i}] in '{sourceName}' must be an object.");
+                    }
+
+                    string tsCtx = $"{sourceName}.playerTacticalSkillStates[{i}]";
+                    playerTacticalSkillStates.Add(new SkillStateSnapshot(
+                        JsonValidationHelper.RequireString(tsObj, "skillId", tsCtx, exFactory),
+                        JsonValidationHelper.RequireInt(tsObj, "currentCooldown", tsCtx, exFactory),
+                        JsonValidationHelper.OptionalInt(tsObj, "usesUsed", 0, tsCtx, exFactory)));
+                }
+            }
+
+            var initialSquadDeployment = new List<SquadSlotSelection>();
+            if (root.TryGetValue("initialSquadDeployment", out JToken deployToken) && deployToken.Type != JTokenType.Null)
+            {
+                if (!(deployToken is JArray deployArr))
+                {
+                    throw new SaveCorruptedException($"'initialSquadDeployment' in '{sourceName}' must be an array.");
+                }
+
+                for (int i = 0; i < deployArr.Count; i++)
+                {
+                    if (!(deployArr[i] is JObject dObj))
+                    {
+                        throw new SaveCorruptedException($"initialSquadDeployment[{i}] in '{sourceName}' must be an object.");
+                    }
+
+                    string dCtx = $"{sourceName}.initialSquadDeployment[{i}]";
+                    UnitClass unitClass = JsonValidationHelper.RequireEnum<UnitClass>(dObj, "unitClass", dCtx, exFactory);
+                    HexCoord coord = JsonValidationHelper.RequireHexCoord(dObj, dCtx, exFactory);
+                    initialSquadDeployment.Add(new SquadSlotSelection(unitClass, coord));
+                }
+            }
+
             return new BattleSnapshot(
                 schemaVersion,
                 savedAtUtc,
@@ -255,7 +334,9 @@ namespace HexStrategy.Data
                 currentRound,
                 currentPhase,
                 metrics,
-                units);
+                units,
+                playerTacticalSkillStates,
+                initialSquadDeployment);
         }
 
         public void SaveHighScores(IReadOnlyList<HighScoreEntry> entries)

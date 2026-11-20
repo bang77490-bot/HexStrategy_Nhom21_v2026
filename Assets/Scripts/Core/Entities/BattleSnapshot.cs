@@ -31,8 +31,9 @@ namespace HexStrategy.Core.Entities
     {
         private readonly string _skillId;
         private readonly int _currentCooldown;
+        private readonly int _usesUsed;
 
-        public SkillStateSnapshot(string skillId, int currentCooldown)
+        public SkillStateSnapshot(string skillId, int currentCooldown, int usesUsed = 0)
         {
             if (string.IsNullOrWhiteSpace(skillId))
             {
@@ -45,26 +46,43 @@ namespace HexStrategy.Core.Entities
                     $"SkillStateSnapshot currentCooldown cannot be negative for '{skillId}': {currentCooldown}.");
             }
 
+            if (usesUsed < 0)
+            {
+                throw new SaveCorruptedException(
+                    $"SkillStateSnapshot usesUsed cannot be negative for '{skillId}': {usesUsed}.");
+            }
+
             _skillId = skillId;
             _currentCooldown = currentCooldown;
+            _usesUsed = usesUsed;
         }
 
         public string SkillId => _skillId;
         public int CurrentCooldown => _currentCooldown;
+        public int UsesUsed => _usesUsed;
     }
 
     public readonly struct BuffStateSnapshot
     {
         private readonly BuffType _buffType;
         private readonly float _damageReduction;
+        private readonly int _defenseBonus;
+        private readonly float _attackBonusMultiplier;
         private readonly int _remainingRounds;
+        private readonly bool _consumeOnAttack;
 
-        public BuffStateSnapshot(BuffType buffType, float damageReduction, int remainingRounds)
+        public BuffStateSnapshot(
+            BuffType buffType,
+            float damageReduction,
+            int remainingRounds,
+            int defenseBonus = 0,
+            float attackBonusMultiplier = 0f,
+            bool consumeOnAttack = false)
         {
-            if (damageReduction < 0f || damageReduction >= 1f)
+            if (damageReduction < 0f || damageReduction > 1f)
             {
                 throw new SaveCorruptedException(
-                    $"BuffStateSnapshot damageReduction must be in [0, 1), got {damageReduction}.");
+                    $"BuffStateSnapshot damageReduction must be in [0, 1], got {damageReduction}.");
             }
 
             if (remainingRounds < 0)
@@ -73,14 +91,32 @@ namespace HexStrategy.Core.Entities
                     $"BuffStateSnapshot remainingRounds cannot be negative: {remainingRounds}.");
             }
 
+            if (defenseBonus < 0)
+            {
+                throw new SaveCorruptedException(
+                    $"BuffStateSnapshot defenseBonus cannot be negative: {defenseBonus}.");
+            }
+
+            if (attackBonusMultiplier < 0f)
+            {
+                throw new SaveCorruptedException(
+                    $"BuffStateSnapshot attackBonusMultiplier cannot be negative: {attackBonusMultiplier}.");
+            }
+
             _buffType = buffType;
             _damageReduction = damageReduction;
+            _defenseBonus = defenseBonus;
+            _attackBonusMultiplier = attackBonusMultiplier;
             _remainingRounds = remainingRounds;
+            _consumeOnAttack = consumeOnAttack;
         }
 
         public BuffType BuffType => _buffType;
         public float DamageReduction => _damageReduction;
+        public int DefenseBonus => _defenseBonus;
+        public float AttackBonusMultiplier => _attackBonusMultiplier;
         public int RemainingRounds => _remainingRounds;
+        public bool ConsumeOnAttack => _consumeOnAttack;
     }
 
     public sealed class UnitSnapshot
@@ -157,12 +193,6 @@ namespace HexStrategy.Core.Entities
                     $"Unit '{instanceId}' movePoints cannot be negative, got {movePoints}.");
             }
 
-            if (remainingMovePoints < 0 || remainingMovePoints > movePoints)
-            {
-                throw new SaveCorruptedException(
-                    $"Unit '{instanceId}' remainingMovePoints ({remainingMovePoints}) must be in [0, {movePoints}].");
-            }
-
             if (skillStates == null)
             {
                 throw new SaveCorruptedException($"Unit '{instanceId}' skillStates cannot be null.");
@@ -171,6 +201,12 @@ namespace HexStrategy.Core.Entities
             if (activeBuffs == null)
             {
                 throw new SaveCorruptedException($"Unit '{instanceId}' activeBuffs cannot be null.");
+            }
+
+            if (remainingMovePoints < 0 || remainingMovePoints > movePoints)
+            {
+                throw new SaveCorruptedException(
+                    $"Unit '{instanceId}' remainingMovePoints ({remainingMovePoints}) must be in [0, {movePoints}].");
             }
 
             _instanceId = instanceId.Trim();
@@ -220,6 +256,8 @@ namespace HexStrategy.Core.Entities
         private readonly TurnPhase _currentPhase;
         private readonly BattleMetricsSnapshot _battleMetrics;
         private readonly List<UnitSnapshot> _units;
+        private readonly List<SkillStateSnapshot> _playerTacticalSkillStates;
+        private readonly List<SquadSlotSelection> _initialSquadDeployment;
 
         public BattleSnapshot(
             string schemaVersion,
@@ -230,7 +268,9 @@ namespace HexStrategy.Core.Entities
             int currentRound,
             TurnPhase currentPhase,
             BattleMetricsSnapshot battleMetrics,
-            IReadOnlyList<UnitSnapshot> units)
+            IReadOnlyList<UnitSnapshot> units,
+            IReadOnlyList<SkillStateSnapshot> playerTacticalSkillStates = null,
+            IReadOnlyList<SquadSlotSelection> initialSquadDeployment = null)
         {
             if (string.IsNullOrWhiteSpace(schemaVersion))
             {
@@ -296,6 +336,14 @@ namespace HexStrategy.Core.Entities
                 _units.Add(unit);
             }
 
+            _playerTacticalSkillStates = playerTacticalSkillStates != null
+                ? new List<SkillStateSnapshot>(playerTacticalSkillStates)
+                : new List<SkillStateSnapshot>();
+
+            _initialSquadDeployment = initialSquadDeployment != null
+                ? new List<SquadSlotSelection>(initialSquadDeployment)
+                : new List<SquadSlotSelection>();
+
             _schemaVersion = schemaVersion;
             _savedAtUtc = savedAtUtc.Kind == DateTimeKind.Utc
                 ? savedAtUtc
@@ -317,5 +365,7 @@ namespace HexStrategy.Core.Entities
         public TurnPhase CurrentPhase => _currentPhase;
         public BattleMetricsSnapshot BattleMetrics => _battleMetrics;
         public IReadOnlyList<UnitSnapshot> Units => _units;
+        public IReadOnlyList<SkillStateSnapshot> PlayerTacticalSkillStates => _playerTacticalSkillStates;
+        public IReadOnlyList<SquadSlotSelection> InitialSquadDeployment => _initialSquadDeployment;
     }
 }

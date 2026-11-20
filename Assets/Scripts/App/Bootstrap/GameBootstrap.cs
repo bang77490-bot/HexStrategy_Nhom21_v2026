@@ -177,7 +177,8 @@ namespace HexStrategy.App.Bootstrap
             LevelDefinition level = _levelRepository.LoadLevel(levelId);
             _squadSetupValidator.ValidateSquad(level, squad);
 
-            var session = new BattleSession(level, _balanceConfig);
+            IReadOnlyList<ISkill> tacticalSkills = _unitFactory.CreatePlayerTacticalSkills();
+            var session = new BattleSession(level, _balanceConfig, tacticalSkills, initialPhase: TurnPhase.SquadPrep);
             for (int i = 0; i < squad.Count; i++)
             {
                 SquadSlotSelection slot = squad[i];
@@ -191,6 +192,8 @@ namespace HexStrategy.App.Bootstrap
                     statScale: 1.0f);
                 session.RegisterUnit(playerUnit);
             }
+
+            session.CaptureCurrentDeployment();
 
             for (int i = 0; i < level.Enemies.Count; i++)
             {
@@ -226,7 +229,9 @@ namespace HexStrategy.App.Bootstrap
                 _unlockedLevelIndex = Math.Max(_unlockedLevelIndex, snapshot.UnlockedLevelIndex);
                 _campaignTotalScore = snapshot.CampaignTotalScore;
                 _activeLevel = level;
-                _activeInitialSquad = BuildDefaultSquadSelections(level);
+                _activeInitialSquad = snapshot.InitialSquadDeployment.Count > 0
+                    ? new List<SquadSlotSelection>(snapshot.InitialSquadDeployment)
+                    : BuildDefaultSquadSelections(level);
 
                 ActivateSession(restoredSession, level);
                 _hudView?.ShowNotification($"Đã nạp trận đấu màn {level.LevelIndex} (Vòng {restoredSession.CurrentRound}).");
@@ -424,6 +429,14 @@ namespace HexStrategy.App.Bootstrap
             {
                 Vector3 camPos = cam.transform.position;
                 cam.transform.position = new Vector3(gridBounds.center.x, gridBounds.center.y, camPos.z);
+                if (cam.orthographic)
+                {
+                    float aspect = cam.aspect > 0.1f ? cam.aspect : (16f / 9f);
+                    float requiredHalfHeight = Mathf.Max(
+                        gridBounds.extents.y + 1.8f,
+                        (gridBounds.extents.x + 1.8f) / aspect);
+                    cam.orthographicSize = Mathf.Clamp(requiredHalfHeight, 6.0f, 14.5f);
+                }
             }
 
             if (_inputAdapter != null)
@@ -513,6 +526,7 @@ namespace HexStrategy.App.Bootstrap
             _hudView.OnLevelSelected += OpenSquadPrep;
             _hudView.OnStartBattleClicked += HandleStartBattleClicked;
             _hudView.OnBackToMenuClicked += OpenMainMenu;
+            _hudView.OnPauseClicked += HandlePauseClicked;
             _hudView.OnResumeClicked += HandleResumeClicked;
             _hudView.OnSaveClicked += HandleSaveClicked;
             _hudView.OnLoadClicked += HandleContinueClicked;
@@ -520,13 +534,16 @@ namespace HexStrategy.App.Bootstrap
             _hudView.OnNextLevelClicked += ProceedToNextLevel;
             _hudView.OnEndTurnClicked += HandleEndTurnClicked;
             _hudView.OnWaitClicked += HandleWaitClicked;
+            _hudView.OnCycleUnitClicked += HandleCycleUnitClicked;
             _hudView.OnSkillSlotClicked += HandleSkillSlotClicked;
+            _hudView.OnTacticalSkillSlotClicked += HandleTacticalSkillSlotClicked;
             _hudView.OnSubmitHighScoreClicked += SubmitHighScore;
             _hudView.OnResetHighScoresClicked += HandleResetHighScoresClicked;
             _hudView.OnBgmVolumeChanged += HandleBgmVolumeChanged;
             _hudView.OnSfxVolumeChanged += HandleSfxVolumeChanged;
             _hudView.OnToggleBgmMuteClicked += HandleToggleBgmMuteClicked;
             _hudView.OnToggleSfxMuteClicked += HandleToggleSfxMuteClicked;
+            _hudView.OnToggleAllAudioMuteClicked += HandleToggleAllAudioMuteClicked;
         }
 
         private void UnbindHudEvents()
@@ -543,6 +560,7 @@ namespace HexStrategy.App.Bootstrap
             _hudView.OnLevelSelected -= OpenSquadPrep;
             _hudView.OnStartBattleClicked -= HandleStartBattleClicked;
             _hudView.OnBackToMenuClicked -= OpenMainMenu;
+            _hudView.OnPauseClicked -= HandlePauseClicked;
             _hudView.OnResumeClicked -= HandleResumeClicked;
             _hudView.OnSaveClicked -= HandleSaveClicked;
             _hudView.OnLoadClicked -= HandleContinueClicked;
@@ -550,13 +568,16 @@ namespace HexStrategy.App.Bootstrap
             _hudView.OnNextLevelClicked -= ProceedToNextLevel;
             _hudView.OnEndTurnClicked -= HandleEndTurnClicked;
             _hudView.OnWaitClicked -= HandleWaitClicked;
+            _hudView.OnCycleUnitClicked -= HandleCycleUnitClicked;
             _hudView.OnSkillSlotClicked -= HandleSkillSlotClicked;
+            _hudView.OnTacticalSkillSlotClicked -= HandleTacticalSkillSlotClicked;
             _hudView.OnSubmitHighScoreClicked -= SubmitHighScore;
             _hudView.OnResetHighScoresClicked -= HandleResetHighScoresClicked;
             _hudView.OnBgmVolumeChanged -= HandleBgmVolumeChanged;
             _hudView.OnSfxVolumeChanged -= HandleSfxVolumeChanged;
             _hudView.OnToggleBgmMuteClicked -= HandleToggleBgmMuteClicked;
             _hudView.OnToggleSfxMuteClicked -= HandleToggleSfxMuteClicked;
+            _hudView.OnToggleAllAudioMuteClicked -= HandleToggleAllAudioMuteClicked;
         }
 
         private void HandleNewCampaignClicked()
@@ -601,6 +622,12 @@ namespace HexStrategy.App.Bootstrap
             }
         }
 
+        private void HandlePauseClicked()
+        {
+            _audioController?.PlayUiClick();
+            _battleController?.TogglePause();
+        }
+
         private void HandleResumeClicked()
         {
             _audioController?.PlayUiClick();
@@ -624,9 +651,20 @@ namespace HexStrategy.App.Bootstrap
             _battleController?.RequestWaitSelectedUnit();
         }
 
+        private void HandleCycleUnitClicked()
+        {
+            _audioController?.PlayUiClick();
+            _battleController?.CycleNextReadyPlayerUnit();
+        }
+
         private void HandleSkillSlotClicked(int slotIndex)
         {
             _battleController?.RequestSkillSlot(slotIndex);
+        }
+
+        private void HandleTacticalSkillSlotClicked(int slotIndex)
+        {
+            _battleController?.RequestTacticalSkillSlot(slotIndex);
         }
 
         private void HandleResetHighScoresClicked()
@@ -651,13 +689,49 @@ namespace HexStrategy.App.Bootstrap
 
         private void HandleBgmVolumeChanged(float volume) => _audioController?.SetBgmVolume(volume);
         private void HandleSfxVolumeChanged(float volume) => _audioController?.SetSfxVolume(volume);
-        private void HandleToggleBgmMuteClicked() => _audioController?.ToggleBgmMute();
-        private void HandleToggleSfxMuteClicked() => _audioController?.ToggleSfxMute();
+
+        private void HandleToggleBgmMuteClicked()
+        {
+            if (_audioController == null)
+            {
+                return;
+            }
+
+            _audioController.ToggleBgmMute();
+            _hudView?.ShowNotification(_audioController.IsBgmMuted ? "Đã tắt nhạc nền (BGM)." : "Đã bật nhạc nền (BGM).");
+        }
+
+        private void HandleToggleSfxMuteClicked()
+        {
+            if (_audioController == null)
+            {
+                return;
+            }
+
+            _audioController.ToggleSfxMute();
+            _hudView?.ShowNotification(_audioController.IsSfxMuted ? "Đã tắt hiệu ứng âm thanh (SFX)." : "Đã bật hiệu ứng âm thanh (SFX).");
+        }
+
+        private void HandleToggleAllAudioMuteClicked()
+        {
+            if (_audioController == null)
+            {
+                return;
+            }
+
+            bool nextMuted = !(_audioController.IsBgmMuted && _audioController.IsSfxMuted);
+            _audioController.SetBgmMuted(nextMuted);
+            _audioController.SetSfxMuted(nextMuted);
+            _hudView?.ShowNotification(nextMuted ? "Đã tắt toàn bộ âm thanh (BGM & SFX)." : "Đã bật lại âm thanh (BGM & SFX).");
+        }
 
         private void HandleExitGameClicked()
         {
             TeardownActiveBattle();
             Application.Quit();
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#endif
         }
 
         private LevelDefinition FindLevelByIndex(int levelIndex)

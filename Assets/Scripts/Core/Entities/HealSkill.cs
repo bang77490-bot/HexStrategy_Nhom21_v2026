@@ -12,8 +12,9 @@ namespace HexStrategy.Core.Entities
             int maxCooldown,
             int minRange,
             int maxRange,
-            int healAmount)
-            : base(skillId, SkillType.Heal, maxCooldown, minRange, maxRange)
+            int healAmount,
+            int maxUsesPerBattle = 1)
+            : base(skillId, SkillType.Heal, maxCooldown, minRange, maxRange, maxUsesPerBattle)
         {
             if (healAmount <= 0)
             {
@@ -47,7 +48,7 @@ namespace HexStrategy.Core.Entities
         {
             if (!CanExecuteFromPosition(session, caster, castPos, targetCoord))
             {
-                return new SkillPreview(SkillType.Heal, 0, 0, false, false, false, false, 0f);
+                return new SkillPreview(SkillType.Heal);
             }
 
             Unit target = ResolveAllyTarget(session, caster, castPos, targetCoord);
@@ -55,13 +56,8 @@ namespace HexStrategy.Core.Entities
 
             return new SkillPreview(
                 SkillType.Heal,
-                0,
-                actualHeal,
-                false,
-                false,
-                false,
-                false,
-                0f);
+                estimatedHeal: actualHeal,
+                affectedTargetsCount: 1);
         }
 
         public override SkillExecutionResult Execute(
@@ -77,7 +73,7 @@ namespace HexStrategy.Core.Entities
 
             Unit target = ResolveAllyTarget(session, caster, caster.Position, targetCoord);
             int healed = target.Heal(_healAmount);
-            TriggerCooldown();
+            ConsumeUseAndTriggerCooldown();
 
             return new SkillExecutionResult(
                 caster.Id,
@@ -85,13 +81,13 @@ namespace HexStrategy.Core.Entities
                 SkillType.Heal,
                 targetCoord,
                 target.Id,
-                0,
-                0,
-                healed,
-                false,
-                target.Position,
-                false,
-                false);
+                skillDamage: 0,
+                collisionDamage: 0,
+                healAmount: healed,
+                targetDisplaced: false,
+                displacedTo: target.Position,
+                bossPhaseChanged: false,
+                targetDefeated: false);
         }
 
         private static Unit ResolveAllyTarget(BattleSession session, Unit caster, HexCoord castPos, HexCoord targetCoord)
@@ -107,7 +103,6 @@ namespace HexStrategy.Core.Entities
                 return null;
             }
 
-            // If caster virtually moved away from caster.Position, that tile no longer contains caster
             if (castPos != caster.Position && targetCoord == caster.Position && ReferenceEquals(occupant, caster))
             {
                 return null;

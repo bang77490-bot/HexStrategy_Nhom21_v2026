@@ -7,21 +7,23 @@ namespace HexStrategy.Core.Entities
         private readonly SkillType _skillType;
         private readonly int _estimatedDamage;
         private readonly int _estimatedHeal;
-        private readonly bool _causesCollision;
-        private readonly bool _displacesTarget;
-        private readonly bool _displacesFromDefensePoint;
-        private readonly bool _displacesFromDefensiveTerrain;
+        private readonly int _affectedTargetsCount;
         private readonly float _grantedDamageReduction;
+        private readonly int _grantedDefenseBonus;
+        private readonly float _grantedAttackBonusMultiplier;
+        private readonly int _retreatDistance;
+        private readonly int _durationRounds;
 
         public SkillPreview(
             SkillType skillType,
-            int estimatedDamage,
-            int estimatedHeal,
-            bool causesCollision,
-            bool displacesTarget,
-            bool displacesFromDefensePoint,
-            bool displacesFromDefensiveTerrain,
-            float grantedDamageReduction)
+            int estimatedDamage = 0,
+            int estimatedHeal = 0,
+            int affectedTargetsCount = 0,
+            float grantedDamageReduction = 0f,
+            int grantedDefenseBonus = 0,
+            float grantedAttackBonusMultiplier = 0f,
+            int retreatDistance = 0,
+            int durationRounds = 0)
         {
             if (estimatedDamage < 0)
             {
@@ -33,29 +35,45 @@ namespace HexStrategy.Core.Entities
                 throw new InvalidMoveException($"Estimated skill heal cannot be negative: {estimatedHeal}.");
             }
 
-            if (grantedDamageReduction < 0f || grantedDamageReduction >= 1f)
+            if (affectedTargetsCount < 0)
+            {
+                throw new InvalidMoveException($"Affected targets count cannot be negative: {affectedTargetsCount}.");
+            }
+
+            if (grantedDamageReduction < 0f || grantedDamageReduction > 1f)
             {
                 throw new InvalidMoveException(
-                    $"Granted damage reduction must be in [0, 1), got {grantedDamageReduction}.");
+                    $"Granted damage reduction must be in [0, 1], got {grantedDamageReduction}.");
+            }
+
+            if (grantedDefenseBonus < 0 ||
+                grantedAttackBonusMultiplier < 0f ||
+                retreatDistance < 0 ||
+                durationRounds < 0)
+            {
+                throw new InvalidMoveException("Granted skill preview values cannot be negative.");
             }
 
             _skillType = skillType;
             _estimatedDamage = estimatedDamage;
             _estimatedHeal = estimatedHeal;
-            _causesCollision = causesCollision;
-            _displacesTarget = displacesTarget;
-            _displacesFromDefensePoint = displacesFromDefensePoint;
-            _displacesFromDefensiveTerrain = displacesFromDefensiveTerrain;
+            _affectedTargetsCount = affectedTargetsCount;
             _grantedDamageReduction = grantedDamageReduction;
+            _grantedDefenseBonus = grantedDefenseBonus;
+            _grantedAttackBonusMultiplier = grantedAttackBonusMultiplier;
+            _retreatDistance = retreatDistance;
+            _durationRounds = durationRounds;
         }
 
         public SkillType SkillType => _skillType;
         public int EstimatedDamage => _estimatedDamage;
         public int EstimatedHeal => _estimatedHeal;
-        public bool CausesCollision => _causesCollision;
-        public bool DisplacesTarget => _displacesTarget;
-        public bool DisplacesFromDefensePoint => _displacesFromDefensePoint;
-        public bool DisplacesFromDefensiveTerrain => _displacesFromDefensiveTerrain;
+        public int AffectedTargetsCount => _affectedTargetsCount;
         public float GrantedDamageReduction => _grantedDamageReduction;
+        public int GrantedDefenseBonus => _grantedDefenseBonus;
+        public float GrantedAttackBonusMultiplier => _grantedAttackBonusMultiplier;
+        public int RetreatDistance => _retreatDistance;
+        public int DurationRounds => _durationRounds;
+        public bool GrantsDamageImmunity => _grantedDamageReduction >= 1f;
     }
 }

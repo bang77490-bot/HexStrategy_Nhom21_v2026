@@ -73,6 +73,80 @@ namespace HexStrategy.Core.Entities
             return adjacent.Subtract(this);
         }
 
+        public bool TryGetRayDirection(HexCoord target, int maxSteps, out HexCoord direction, out int steps)
+        {
+            direction = default;
+            steps = 0;
+
+            if (maxSteps < 1 || target == this)
+            {
+                return false;
+            }
+
+            for (int d = 0; d < Directions.Count; d++)
+            {
+                HexCoord dir = Directions[d];
+                for (int s = 1; s <= maxSteps; s++)
+                {
+                    if (_q + dir._q * s == target._q && _r + dir._r * s == target._r)
+                    {
+                        direction = dir;
+                        steps = s;
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Computes up to <paramref name="maxSteps"/> consecutive hex tiles stepping directly away from
+        /// <paramref name="target"/> (opposite vector from this tile to target) using deterministic cube-line rounding.
+        /// </summary>
+        public IReadOnlyList<HexCoord> GetRetreatStepPath(HexCoord target, int maxSteps)
+        {
+            int dist = DistanceTo(target);
+            if (dist == 0 || maxSteps < 1)
+            {
+                return Array.Empty<HexCoord>();
+            }
+
+            int oppQ = _q - target._q;
+            int oppR = _r - target._r;
+            int oppS = S - target.S;
+
+            var steps = new List<HexCoord>(maxSteps);
+            for (int step = 1; step <= maxSteps; step++)
+            {
+                double t = step / (double)dist;
+                double fq = _q + oppQ * t + 1e-6;
+                double fr = _r + oppR * t + 2e-6;
+                double fs = S + oppS * t - 3e-6;
+
+                int rq = (int)Math.Round(fq);
+                int rr = (int)Math.Round(fr);
+                int rs = (int)Math.Round(fs);
+
+                double dq = Math.Abs(rq - fq);
+                double dr = Math.Abs(rr - fr);
+                double ds = Math.Abs(rs - fs);
+
+                if (dq > dr && dq > ds)
+                {
+                    rq = -rr - rs;
+                }
+                else if (dr > ds)
+                {
+                    rr = -rq - rs;
+                }
+
+                steps.Add(new HexCoord(rq, rr));
+            }
+
+            return steps;
+        }
+
         public static HexCoord FromOddR(int col, int row)
         {
             int q = col - (row >> 1);

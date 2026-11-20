@@ -21,9 +21,17 @@ namespace HexStrategy.Core.AI
         {
             float score = 0f;
 
-            if (tile.IsDefensePoint && session.ObjectiveType == ObjectiveType.Defense)
+            if (session.ObjectiveType == ObjectiveType.Defense && session.Grid.DefensePoint.HasValue)
             {
-                score += 60.0f;
+                if (tile.IsDefensePoint)
+                {
+                    score += 500.0f;
+                }
+                else
+                {
+                    int distToDef = pos.DistanceTo(session.Grid.DefensePoint.Value);
+                    score -= distToDef * 2.5f;
+                }
             }
 
             bool gainsRangeOnHill =
@@ -95,26 +103,14 @@ namespace HexStrategy.Core.AI
         {
             switch (skillPreview.SkillType)
             {
-                case SkillType.Push:
-                {
-                    float score = skillPreview.EstimatedDamage * 1.3f;
-                    if (skillPreview.CausesCollision)
-                    {
-                        score += 40.0f;
-                    }
+                case SkillType.Whirlwind:
+                    return skillPreview.EstimatedDamage * 1.4f + (skillPreview.AffectedTargetsCount >= 2 ? 40.0f : 5.0f);
 
-                    if (skillPreview.DisplacesFromDefensePoint)
-                    {
-                        score += 35.0f;
-                    }
+                case SkillType.PiercingThrust:
+                    return skillPreview.EstimatedDamage * 1.4f + (skillPreview.AffectedTargetsCount >= 2 ? 45.0f : 10.0f);
 
-                    if (skillPreview.DisplacesFromDefensiveTerrain)
-                    {
-                        score += 15.0f;
-                    }
-
-                    return score;
-                }
+                case SkillType.SiegeQuake:
+                    return skillPreview.EstimatedDamage * 1.4f + 30.0f;
 
                 case SkillType.Heal:
                 {
@@ -131,12 +127,24 @@ namespace HexStrategy.Core.AI
                 case SkillType.Guard:
                 {
                     bool inDanger = AnyEnemyCanReach(session, unit, pos);
-                    if (inDanger && unit.CurrentHp * 100 <= unit.MaxHp * 70)
+                    if (inDanger && !unit.IsDamageImmune() &&
+                        (unit.CurrentHp * 100 <= unit.MaxHp * 75 || skillPreview.AffectedTargetsCount >= 2))
                     {
-                        return 45.0f;
+                        return 55.0f + (skillPreview.AffectedTargetsCount - 1) * 20.0f;
                     }
 
                     return -1.0f;
+                }
+
+                case SkillType.AttackBuff:
+                    return (unit.GetTotalAttackMultiplier() <= 1.0f && HasOpposingUnitInAttackRange(session, unit, pos))
+                        ? 110.0f
+                        : -1.0f;
+
+                case SkillType.RetreatShot:
+                {
+                    float disengageBonus = skillPreview.RetreatDistance > 0 ? 22.0f + skillPreview.RetreatDistance * 6.0f : 4.0f;
+                    return skillPreview.EstimatedDamage * 1.45f + disengageBonus;
                 }
 
                 default:
@@ -152,6 +160,7 @@ namespace HexStrategy.Core.AI
         {
             Unit bestTarget = enemies[0];
             float bestTargetScore = float.NegativeInfinity;
+            int bestTargetPathCost = int.MaxValue;
 
             for (int i = 0; i < enemies.Count; i++)
             {
@@ -180,6 +189,29 @@ namespace HexStrategy.Core.AI
                 {
                     bestTargetScore = score;
                     bestTarget = candidate;
+                    bestTargetPathCost = pathCost;
+                }
+            }
+
+            if (session.ObjectiveType == ObjectiveType.Defense && session.Grid.DefensePoint.HasValue)
+            {
+                HexCoord defensePoint = session.Grid.DefensePoint.Value;
+                int distToDefPoint = ComputeMinPathCostToGoalOrAdjacent(
+                    session.Grid,
+                    unit,
+                    unit.Position,
+                    defensePoint,
+                    stepOntoGoalAllowed: true);
+
+                if (distToDefPoint <= bestTargetPathCost + 2)
+                {
+                    return PickMoveReducingDistance(
+                        session,
+                        unit,
+                        candidatePositions,
+                        defensePoint,
+                        preferCover: true,
+                        stepOntoGoalAllowed: true);
                 }
             }
 

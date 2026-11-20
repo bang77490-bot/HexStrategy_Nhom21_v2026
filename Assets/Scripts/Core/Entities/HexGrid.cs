@@ -5,6 +5,8 @@ namespace HexStrategy.Core.Entities
 {
     public sealed class HexGrid
     {
+        public const int MaxPlayerDeploymentDepth = 2;
+
         private readonly int _width;
         private readonly int _height;
         private readonly Dictionary<HexCoord, HexTile> _tiles;
@@ -85,6 +87,21 @@ namespace HexStrategy.Core.Entities
         public bool IsInBounds(HexCoord coord)
         {
             return coord.IsInOddRBounds(_width, _height) && _tiles.ContainsKey(coord);
+        }
+
+        /// <summary>
+        /// Pre-battle player deployment is strictly restricted to the first 2 deployment rows/lines
+        /// on the player side of the map (Odd-R columns 0 and 1).
+        /// </summary>
+        public bool IsInPlayerDeploymentZone(HexCoord coord)
+        {
+            if (!IsInBounds(coord))
+            {
+                return false;
+            }
+
+            coord.ToOddR(out int col, out _);
+            return col >= 0 && col < MaxPlayerDeploymentDepth;
         }
 
         public HexTile GetTile(HexCoord coord)
@@ -199,12 +216,6 @@ namespace HexStrategy.Core.Entities
             }
 
             return false;
-        }
-
-        public HexCoord GetPushDestination(HexCoord casterPos, HexCoord targetPos)
-        {
-            HexCoord direction = casterPos.GetUnitDirectionTo(targetPos);
-            return targetPos.Add(direction);
         }
     }
 }

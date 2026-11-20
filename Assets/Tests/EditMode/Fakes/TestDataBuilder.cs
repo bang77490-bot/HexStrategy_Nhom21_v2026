@@ -40,43 +40,63 @@ namespace HexStrategy.Tests.EditMode.Fakes
 
             var skills = new Dictionary<string, SkillConfig>(StringComparer.Ordinal)
             {
-                ["PushSkill"] = new SkillConfig(
-                    "PushSkill", SkillType.Push, minRange: 1, maxRange: 1, cooldown: 2,
-                    damageMultiplier: 0.85f, pushDistance: 1, collisionDamage: 8, triggersCounter: false),
-                ["GuardSkill"] = new SkillConfig(
-                    "GuardSkill", SkillType.Guard, minRange: 0, maxRange: 0, cooldown: 2,
-                    damageReduction: 0.40f, durationRounds: 1),
                 ["HealSkill"] = new SkillConfig(
-                    "HealSkill", SkillType.Heal, minRange: 0, maxRange: 1, cooldown: 3,
-                    healAmount: 25)
+                    "HealSkill", SkillType.Heal, minRange: 0, maxRange: 1, cooldownTurns: 0,
+                    maxUsesPerBattle: 1, healAmount: 25),
+                ["WhirlwindSkill"] = new SkillConfig(
+                    "WhirlwindSkill", SkillType.Whirlwind, minRange: 0, maxRange: 0, cooldownTurns: 4,
+                    maxUsesPerBattle: 0, damageMultiplier: 0.85f, triggersCounter: false),
+                ["PiercingThrustSkill"] = new SkillConfig(
+                    "PiercingThrustSkill", SkillType.PiercingThrust, minRange: 1, maxRange: 2, cooldownTurns: 4,
+                    maxUsesPerBattle: 0, damageMultiplier: 0.90f, lineLength: 2, triggersCounter: false),
+                ["BladeFocusSkill"] = new SkillConfig(
+                    "BladeFocusSkill", SkillType.AttackBuff, minRange: 0, maxRange: 0, cooldownTurns: 3,
+                    maxUsesPerBattle: 0, attackBonusMultiplier: 0.35f, durationRounds: 1),
+                ["GuardSkill"] = new SkillConfig(
+                    "GuardSkill", SkillType.Guard, minRange: 0, maxRange: 0, cooldownTurns: 5,
+                    maxUsesPerBattle: 0, aoeRadius: 1, damageReduction: 1.00f, durationRounds: 1),
+                ["RetreatShotSkill"] = new SkillConfig(
+                    "RetreatShotSkill", SkillType.RetreatShot, minRange: 1, maxRange: 2, cooldownTurns: 4,
+                    maxUsesPerBattle: 0, damageMultiplier: 0.85f, retreatDistance: 2, triggersCounter: false),
+                ["SiegeQuakeSkill"] = new SkillConfig(
+                    "SiegeQuakeSkill", SkillType.SiegeQuake, minRange: 0, maxRange: 0, cooldownTurns: 3,
+                    maxUsesPerBattle: 0, damageMultiplier: 0.95f, triggersCounter: false,
+                    defenseBonus: 4, damageReduction: 0.35f, durationRounds: 1),
+                ["StoneBarrageSkill"] = new SkillConfig(
+                    "StoneBarrageSkill", SkillType.StoneBarrage, minRange: 1, maxRange: 6, cooldownTurns: 5,
+                    maxUsesPerBattle: 0, baseDamage: 26, aoeRadius: 1, triggersCounter: false),
+                ["FireArrowVolleySkill"] = new SkillConfig(
+                    "FireArrowVolleySkill", SkillType.FireArrowVolley, minRange: 1, maxRange: 7, cooldownTurns: 4,
+                    maxUsesPerBattle: 0, baseDamage: 21, aoeRadius: 1, triggersCounter: false)
             };
 
             var units = new Dictionary<UnitClass, UnitClassConfig>
             {
                 [UnitClass.Sword] = new UnitClassConfig(
-                    UnitClass.Sword, WeaponType.Sword, 100, 26, 8, 3, 1, 1, true, new[] { "HealSkill" }),
+                    UnitClass.Sword, WeaponType.Sword, 100, 26, 8, 2, 1, 1, true, new[] { "HealSkill", "BladeFocusSkill" }),
                 [UnitClass.Axe] = new UnitClassConfig(
-                    UnitClass.Axe, WeaponType.Axe, 110, 30, 6, 3, 1, 1, true, new[] { "PushSkill" }),
+                    UnitClass.Axe, WeaponType.Axe, 110, 30, 6, 2, 1, 1, true, new[] { "HealSkill", "WhirlwindSkill" }),
                 [UnitClass.Lance] = new UnitClassConfig(
-                    UnitClass.Lance, WeaponType.Lance, 105, 27, 9, 3, 1, 1, true, new[] { "PushSkill" }),
+                    UnitClass.Lance, WeaponType.Lance, 105, 27, 9, 2, 1, 1, true, new[] { "HealSkill", "PiercingThrustSkill" }),
                 [UnitClass.Archer] = new UnitClassConfig(
-                    UnitClass.Archer, WeaponType.Bow, 75, 25, 4, 3, 2, 2, false, new[] { "HealSkill" }),
+                    UnitClass.Archer, WeaponType.Bow, 75, 25, 4, 2, 2, 2, false, new[] { "HealSkill", "RetreatShotSkill" }),
                 [UnitClass.Shield] = new UnitClassConfig(
-                    UnitClass.Shield, WeaponType.Shield, 140, 18, 14, 2, 1, 1, true, new[] { "GuardSkill" }),
+                    UnitClass.Shield, WeaponType.Shield, 140, 18, 14, 2, 1, 1, true, new[] { "HealSkill", "GuardSkill" }),
                 [UnitClass.Boss] = new UnitClassConfig(
-                    UnitClass.Boss, WeaponType.BossHeavy, 260, 34, 11, 2, 1, 1, true, new[] { "PushSkill", "GuardSkill" }, 0.50f)
+                    UnitClass.Boss, WeaponType.BossHeavy, 300, 36, 12, 2, 1, 1, true, new[] { "HealSkill", "SiegeQuakeSkill" }, 0.50f)
             };
 
-            return new BalanceConfig("1.0", combat, scoring, terrains, skills, units);
+            var playerTacticalSkills = new[] { "StoneBarrageSkill", "FireArrowVolleySkill" };
+            return new BalanceConfig("1.0", combat, scoring, terrains, skills, units, playerTacticalSkills);
         }
 
         public static LevelDefinition CreateCustomLevel(
-            int width = 7,
-            int height = 5,
+            int width = 11,
+            int height = 8,
             ObjectiveType objectiveType = ObjectiveType.Elimination,
             int targetTurns = 0,
-            int parTurns = 6,
-            int maxTurnLimit = 10,
+            int parTurns = 8,
+            int maxTurnLimit = 14,
             int baseClearScore = 500,
             HexCoord? defensePoint = null,
             IReadOnlyList<SpecialTileDefinition> specialTiles = null,
@@ -122,15 +142,16 @@ namespace HexStrategy.Tests.EditMode.Fakes
 
         public static BattleSession CreateEmptySession(
             BalanceConfig balance,
-            int width = 7,
-            int height = 5,
+            int width = 11,
+            int height = 8,
             ObjectiveType objectiveType = ObjectiveType.Elimination,
             int targetTurns = 0,
-            int parTurns = 6,
-            int maxTurnLimit = 10,
+            int parTurns = 10,
+            int maxTurnLimit = 18,
             int baseClearScore = 500,
             HexCoord? defensePoint = null,
-            IReadOnlyList<SpecialTileDefinition> specialTiles = null)
+            IReadOnlyList<SpecialTileDefinition> specialTiles = null,
+            TurnPhase initialPhase = TurnPhase.PlayerPhase)
         {
             LevelDefinition level = CreateCustomLevel(
                 width,
@@ -142,7 +163,8 @@ namespace HexStrategy.Tests.EditMode.Fakes
                 baseClearScore,
                 defensePoint,
                 specialTiles);
-            return new BattleSession(level, balance);
+            var factory = new UnitFactory(balance, new RuleEngine(balance));
+            return new BattleSession(level, balance, factory.CreatePlayerTacticalSkills(), initialPhase);
         }
 
         public static TurnManager CreateTurnManager(

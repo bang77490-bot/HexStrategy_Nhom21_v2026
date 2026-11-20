@@ -12,13 +12,16 @@ namespace HexStrategy.Core.Entities
         private int _currentCooldown;
         private readonly int _minRange;
         private readonly int _maxRange;
+        private readonly int _maxUsesPerBattle;
+        private int _usesUsed;
 
         protected SkillBase(
             string skillId,
             SkillType skillType,
             int maxCooldown,
             int minRange,
-            int maxRange)
+            int maxRange,
+            int maxUsesPerBattle = 0)
         {
             if (string.IsNullOrWhiteSpace(skillId))
             {
@@ -36,12 +39,20 @@ namespace HexStrategy.Core.Entities
                     $"Skill '{skillId}' range invariant violated: min={minRange}, max={maxRange}.");
             }
 
+            if (maxUsesPerBattle < 0)
+            {
+                throw new InvalidLevelDataException(
+                    $"Skill '{skillId}' maxUsesPerBattle cannot be negative: {maxUsesPerBattle}.");
+            }
+
             _skillId = skillId;
             _skillType = skillType;
             _maxCooldown = maxCooldown;
             _currentCooldown = 0;
             _minRange = minRange;
             _maxRange = maxRange;
+            _maxUsesPerBattle = maxUsesPerBattle;
+            _usesUsed = 0;
         }
 
         public string SkillId => _skillId;
@@ -50,7 +61,13 @@ namespace HexStrategy.Core.Entities
         public int CurrentCooldown => _currentCooldown;
         public int MinRange => _minRange;
         public int MaxRange => _maxRange;
-        public bool IsReady => _currentCooldown == 0;
+        public int MaxUsesPerBattle => _maxUsesPerBattle;
+        public int UsesUsed => _usesUsed;
+        public bool HasUsageLimit => _maxUsesPerBattle > 0;
+        public int RemainingUses => _maxUsesPerBattle > 0 ? Math.Max(0, _maxUsesPerBattle - _usesUsed) : -1;
+        public bool IsExhausted => _maxUsesPerBattle > 0 && _usesUsed >= _maxUsesPerBattle;
+        public bool IsReady => _currentCooldown == 0 && !IsExhausted;
+        public virtual bool EndsCasterTurn => true;
 
         public virtual bool CanExecute(BattleSession session, Unit caster, HexCoord targetCoord)
         {
@@ -100,17 +117,30 @@ namespace HexStrategy.Core.Entities
 
         public void RestoreCooldown(int cooldown)
         {
+            RestoreState(cooldown, _usesUsed);
+        }
+
+        public void RestoreState(int cooldown, int usesUsed)
+        {
             if (cooldown < 0 || cooldown > _maxCooldown)
             {
                 throw new SaveCorruptedException(
                     $"Skill '{_skillId}' cooldown {cooldown} is outside valid range [0, {_maxCooldown}].");
             }
 
+            if (usesUsed < 0 || (_maxUsesPerBattle > 0 && usesUsed > _maxUsesPerBattle))
+            {
+                throw new SaveCorruptedException(
+                    $"Skill '{_skillId}' usesUsed {usesUsed} is outside valid range [0, {(_maxUsesPerBattle > 0 ? _maxUsesPerBattle : int.MaxValue)}].");
+            }
+
             _currentCooldown = cooldown;
+            _usesUsed = usesUsed;
         }
 
-        protected void TriggerCooldown()
+        protected void ConsumeUseAndTriggerCooldown()
         {
+            _usesUsed++;
             _currentCooldown = _maxCooldown;
         }
     }

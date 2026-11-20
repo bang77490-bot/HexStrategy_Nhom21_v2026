@@ -66,8 +66,9 @@ namespace HexStrategy.Data
             Dictionary<TerrainType, TerrainConfig> terrains = ParseTerrains(root, exFactory);
             Dictionary<string, SkillConfig> skills = ParseSkills(root, exFactory);
             Dictionary<UnitClass, UnitClassConfig> units = ParseUnits(root, exFactory);
+            List<string> playerTacticalSkills = ParsePlayerTacticalSkills(root, exFactory);
 
-            return new BalanceConfig(schemaVersion, combat, scoring, terrains, skills, units);
+            return new BalanceConfig(schemaVersion, combat, scoring, terrains, skills, units, playerTacticalSkills);
         }
 
         private static CombatBalance ParseCombat(JObject root, Func<string, Exception> exFactory)
@@ -145,22 +146,60 @@ namespace HexStrategy.Data
                 SkillType skillType = JsonValidationHelper.RequireEnum<SkillType>(skillObj, "skillType", ctx, exFactory);
                 int minRange = JsonValidationHelper.RequireInt(skillObj, "minRange", ctx, exFactory);
                 int maxRange = JsonValidationHelper.RequireInt(skillObj, "maxRange", ctx, exFactory);
-                int cooldown = JsonValidationHelper.RequireInt(skillObj, "cooldown", ctx, exFactory);
+                int cooldownTurns = skillObj.ContainsKey("cooldownTurns")
+                    ? JsonValidationHelper.RequireInt(skillObj, "cooldownTurns", ctx, exFactory)
+                    : JsonValidationHelper.RequireInt(skillObj, "cooldown", ctx, exFactory);
+                int maxUsesPerBattle = JsonValidationHelper.OptionalInt(skillObj, "maxUsesPerBattle", 0, ctx, exFactory);
 
                 SkillConfig cfg;
                 switch (skillType)
                 {
-                    case SkillType.Push:
+                    case SkillType.Heal:
                         cfg = new SkillConfig(
                             skillId,
                             skillType,
                             minRange,
                             maxRange,
-                            cooldown,
+                            cooldownTurns,
+                            maxUsesPerBattle: maxUsesPerBattle,
+                            healAmount: JsonValidationHelper.RequireInt(skillObj, "healAmount", ctx, exFactory));
+                        break;
+
+                    case SkillType.Whirlwind:
+                        cfg = new SkillConfig(
+                            skillId,
+                            skillType,
+                            minRange,
+                            maxRange,
+                            cooldownTurns,
+                            maxUsesPerBattle: maxUsesPerBattle,
                             damageMultiplier: JsonValidationHelper.RequireFloat(skillObj, "damageMultiplier", ctx, exFactory),
-                            pushDistance: JsonValidationHelper.RequireInt(skillObj, "pushDistance", ctx, exFactory),
-                            collisionDamage: JsonValidationHelper.RequireInt(skillObj, "collisionDamage", ctx, exFactory),
                             triggersCounter: JsonValidationHelper.RequireBool(skillObj, "triggersCounter", ctx, exFactory));
+                        break;
+
+                    case SkillType.PiercingThrust:
+                        cfg = new SkillConfig(
+                            skillId,
+                            skillType,
+                            minRange,
+                            maxRange,
+                            cooldownTurns,
+                            maxUsesPerBattle: maxUsesPerBattle,
+                            damageMultiplier: JsonValidationHelper.RequireFloat(skillObj, "damageMultiplier", ctx, exFactory),
+                            lineLength: JsonValidationHelper.RequireInt(skillObj, "lineLength", ctx, exFactory),
+                            triggersCounter: JsonValidationHelper.RequireBool(skillObj, "triggersCounter", ctx, exFactory));
+                        break;
+
+                    case SkillType.AttackBuff:
+                        cfg = new SkillConfig(
+                            skillId,
+                            skillType,
+                            minRange,
+                            maxRange,
+                            cooldownTurns,
+                            maxUsesPerBattle: maxUsesPerBattle,
+                            attackBonusMultiplier: JsonValidationHelper.RequireFloat(skillObj, "attackBonusMultiplier", ctx, exFactory),
+                            durationRounds: JsonValidationHelper.RequireInt(skillObj, "durationRounds", ctx, exFactory));
                         break;
 
                     case SkillType.Guard:
@@ -169,19 +208,53 @@ namespace HexStrategy.Data
                             skillType,
                             minRange,
                             maxRange,
-                            cooldown,
+                            cooldownTurns,
+                            maxUsesPerBattle: maxUsesPerBattle,
+                            aoeRadius: JsonValidationHelper.OptionalInt(skillObj, "aoeRadius", 1, ctx, exFactory),
                             damageReduction: JsonValidationHelper.RequireFloat(skillObj, "damageReduction", ctx, exFactory),
                             durationRounds: JsonValidationHelper.RequireInt(skillObj, "durationRounds", ctx, exFactory));
                         break;
 
-                    case SkillType.Heal:
+                    case SkillType.RetreatShot:
                         cfg = new SkillConfig(
                             skillId,
                             skillType,
                             minRange,
                             maxRange,
-                            cooldown,
-                            healAmount: JsonValidationHelper.RequireInt(skillObj, "healAmount", ctx, exFactory));
+                            cooldownTurns,
+                            maxUsesPerBattle: maxUsesPerBattle,
+                            damageMultiplier: JsonValidationHelper.RequireFloat(skillObj, "damageMultiplier", ctx, exFactory),
+                            retreatDistance: JsonValidationHelper.RequireInt(skillObj, "retreatDistance", ctx, exFactory),
+                            triggersCounter: JsonValidationHelper.RequireBool(skillObj, "triggersCounter", ctx, exFactory));
+                        break;
+
+                    case SkillType.SiegeQuake:
+                        cfg = new SkillConfig(
+                            skillId,
+                            skillType,
+                            minRange,
+                            maxRange,
+                            cooldownTurns,
+                            maxUsesPerBattle: maxUsesPerBattle,
+                            damageMultiplier: JsonValidationHelper.RequireFloat(skillObj, "damageMultiplier", ctx, exFactory),
+                            triggersCounter: JsonValidationHelper.RequireBool(skillObj, "triggersCounter", ctx, exFactory),
+                            defenseBonus: JsonValidationHelper.OptionalInt(skillObj, "defenseBonus", 0, ctx, exFactory),
+                            damageReduction: JsonValidationHelper.RequireFloat(skillObj, "damageReduction", ctx, exFactory),
+                            durationRounds: JsonValidationHelper.RequireInt(skillObj, "durationRounds", ctx, exFactory));
+                        break;
+
+                    case SkillType.StoneBarrage:
+                    case SkillType.FireArrowVolley:
+                        cfg = new SkillConfig(
+                            skillId,
+                            skillType,
+                            minRange,
+                            maxRange,
+                            cooldownTurns,
+                            maxUsesPerBattle: maxUsesPerBattle,
+                            baseDamage: JsonValidationHelper.RequireInt(skillObj, "baseDamage", ctx, exFactory),
+                            aoeRadius: JsonValidationHelper.OptionalInt(skillObj, "aoeRadius", 1, ctx, exFactory),
+                            triggersCounter: JsonValidationHelper.OptionalBool(skillObj, "triggersCounter", false, ctx, exFactory));
                         break;
 
                     default:
@@ -191,13 +264,48 @@ namespace HexStrategy.Data
                 skills[skillId] = cfg;
             }
 
-            if (!skills.ContainsKey("PushSkill") || !skills.ContainsKey("GuardSkill") || !skills.ContainsKey("HealSkill"))
+            string[] requiredSkills =
             {
-                throw new InvalidLevelDataException(
-                    "Balance configuration must define PushSkill, GuardSkill, and HealSkill.");
+                "HealSkill",
+                "WhirlwindSkill",
+                "PiercingThrustSkill",
+                "BladeFocusSkill",
+                "GuardSkill",
+                "RetreatShotSkill",
+                "SiegeQuakeSkill",
+                "StoneBarrageSkill",
+                "FireArrowVolleySkill"
+            };
+            for (int i = 0; i < requiredSkills.Length; i++)
+            {
+                if (!skills.ContainsKey(requiredSkills[i]))
+                {
+                    throw new InvalidLevelDataException(
+                        $"Balance configuration is missing required skill '{requiredSkills[i]}'.");
+                }
             }
 
             return skills;
+        }
+
+        private static List<string> ParsePlayerTacticalSkills(
+            JObject root,
+            Func<string, Exception> exFactory)
+        {
+            JArray arr = JsonValidationHelper.RequireArray(root, "playerTacticalSkills", "balance.json", exFactory);
+            var ids = new List<string>(arr.Count);
+            for (int i = 0; i < arr.Count; i++)
+            {
+                if (arr[i].Type != JTokenType.String || string.IsNullOrWhiteSpace(arr[i].Value<string>()))
+                {
+                    throw new InvalidLevelDataException(
+                        $"playerTacticalSkills[{i}] in balance.json must be a non-empty string.");
+                }
+
+                ids.Add(arr[i].Value<string>());
+            }
+
+            return ids;
         }
 
         private static Dictionary<UnitClass, UnitClassConfig> ParseUnits(

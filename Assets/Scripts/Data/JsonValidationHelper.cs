@@ -154,6 +154,82 @@ namespace HexStrategy.Data
             return token.Value<bool>();
         }
 
+        public static int OptionalInt(
+            JObject parent,
+            string propertyName,
+            int defaultValue,
+            string context,
+            Func<string, Exception> exceptionFactory)
+        {
+            if (parent == null || !parent.TryGetValue(propertyName, out JToken token) || token.Type == JTokenType.Null)
+            {
+                return defaultValue;
+            }
+
+            if (token.Type != JTokenType.Integer)
+            {
+                throw exceptionFactory($"Property '{propertyName}' in {context} must be an integer.");
+            }
+
+            try
+            {
+                return token.Value<int>();
+            }
+            catch (OverflowException ex)
+            {
+                throw CreateWrappedException(
+                    exceptionFactory,
+                    $"Integer overflow for property '{propertyName}' in {context}.",
+                    ex);
+            }
+        }
+
+        public static float OptionalFloat(
+            JObject parent,
+            string propertyName,
+            float defaultValue,
+            string context,
+            Func<string, Exception> exceptionFactory)
+        {
+            if (parent == null || !parent.TryGetValue(propertyName, out JToken token) || token.Type == JTokenType.Null)
+            {
+                return defaultValue;
+            }
+
+            if (token.Type != JTokenType.Float && token.Type != JTokenType.Integer)
+            {
+                throw exceptionFactory($"Property '{propertyName}' in {context} must be a number.");
+            }
+
+            float value = token.Value<float>();
+            if (float.IsNaN(value) || float.IsInfinity(value))
+            {
+                throw exceptionFactory($"Property '{propertyName}' in {context} must be a finite number.");
+            }
+
+            return value;
+        }
+
+        public static bool OptionalBool(
+            JObject parent,
+            string propertyName,
+            bool defaultValue,
+            string context,
+            Func<string, Exception> exceptionFactory)
+        {
+            if (parent == null || !parent.TryGetValue(propertyName, out JToken token) || token.Type == JTokenType.Null)
+            {
+                return defaultValue;
+            }
+
+            if (token.Type != JTokenType.Boolean)
+            {
+                throw exceptionFactory($"Property '{propertyName}' in {context} must be a boolean.");
+            }
+
+            return token.Value<bool>();
+        }
+
         public static TEnum RequireEnum<TEnum>(
             JObject parent,
             string propertyName,

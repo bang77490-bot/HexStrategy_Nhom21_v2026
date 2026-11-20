@@ -235,6 +235,13 @@ namespace HexStrategy.Core.Entities
                         $"Level '{levelId}' playerSpawnTile {spawn} is out of bounds ({gridWidth}x{gridHeight}).");
                 }
 
+                spawn.ToOddR(out int spawnCol, out _);
+                if (spawnCol < 0 || spawnCol >= HexGrid.MaxPlayerDeploymentDepth)
+                {
+                    throw new InvalidLevelDataException(
+                        $"Level '{levelId}' playerSpawnTile {spawn} (col={spawnCol}) must lie within the first {HexGrid.MaxPlayerDeploymentDepth} deployment rows/lines.");
+                }
+
                 if (!spawnSet.Add(spawn))
                 {
                     throw new InvalidLevelDataException(
@@ -343,6 +350,17 @@ namespace HexStrategy.Core.Entities
         public IReadOnlyList<HexCoord> PlayerSpawnTiles => _playerSpawnTiles;
         public IReadOnlyList<SpecialTileDefinition> SpecialTiles => _specialTiles;
         public IReadOnlyList<EnemySpawnDefinition> Enemies => _enemies;
+
+        public bool IsInPlayerDeploymentZone(HexCoord coord)
+        {
+            if (!coord.IsInOddRBounds(_gridWidth, _gridHeight))
+            {
+                return false;
+            }
+
+            coord.ToOddR(out int col, out _);
+            return col >= 0 && col < HexGrid.MaxPlayerDeploymentDepth;
+        }
 
         public IReadOnlyDictionary<HexCoord, TerrainType> BuildSpecialTerrainMap()
         {

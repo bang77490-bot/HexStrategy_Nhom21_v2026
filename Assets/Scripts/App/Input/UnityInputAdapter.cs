@@ -21,7 +21,7 @@ namespace HexStrategy.App.Input
         [SerializeField] private float _cameraPanSpeed = 8.0f;
         [SerializeField] private float _cameraZoomSpeed = 1.5f;
         [SerializeField] private float _minOrthoSize = 3.5f;
-        [SerializeField] private float _maxOrthoSize = 11.0f;
+        [SerializeField] private float _maxOrthoSize = 15.5f;
 
         private readonly Queue<BattleCommand> _commandQueue = new Queue<BattleCommand>();
         private HexCoordinateMapper _mapper = new HexCoordinateMapper();
@@ -33,6 +33,7 @@ namespace HexStrategy.App.Input
         public event Action<HexCoord?> OnHexHovered;
         public event Action OnCancelRequested;
         public event Action<int> OnSkillSlotHotkeyPressed;
+        public event Action<int> OnTacticalSkillHotkeyPressed;
         public event Action OnWaitHotkeyPressed;
         public event Action OnCycleUnitHotkeyPressed;
         public event Action OnEndTurnHotkeyPressed;
@@ -124,6 +125,14 @@ namespace HexStrategy.App.Input
             else if (WasKeyPressedThisFrame(HotkeyAction.Skill2))
             {
                 OnSkillSlotHotkeyPressed?.Invoke(1);
+            }
+            else if (WasKeyPressedThisFrame(HotkeyAction.TacticalSkill1))
+            {
+                OnTacticalSkillHotkeyPressed?.Invoke(0);
+            }
+            else if (WasKeyPressedThisFrame(HotkeyAction.TacticalSkill2))
+            {
+                OnTacticalSkillHotkeyPressed?.Invoke(1);
             }
 
             if (WasKeyPressedThisFrame(HotkeyAction.Wait))
@@ -223,6 +232,8 @@ namespace HexStrategy.App.Input
         {
             Skill1,
             Skill2,
+            TacticalSkill1,
+            TacticalSkill2,
             Wait,
             CycleUnit,
             EndTurn,
@@ -307,9 +318,13 @@ namespace HexStrategy.App.Input
             switch (action)
             {
                 case HotkeyAction.Skill1:
-                    return kb.digit1Key.wasPressedThisFrame;
+                    return kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame;
                 case HotkeyAction.Skill2:
-                    return kb.digit2Key.wasPressedThisFrame;
+                    return kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame;
+                case HotkeyAction.TacticalSkill1:
+                    return kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame;
+                case HotkeyAction.TacticalSkill2:
+                    return kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame;
                 case HotkeyAction.Wait:
                     return kb.spaceKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame;
                 case HotkeyAction.CycleUnit:
@@ -327,9 +342,13 @@ namespace HexStrategy.App.Input
             switch (action)
             {
                 case HotkeyAction.Skill1:
-                    return UnityEngine.Input.GetKeyDown(KeyCode.Alpha1);
+                    return UnityEngine.Input.GetKeyDown(KeyCode.Alpha1) || UnityEngine.Input.GetKeyDown(KeyCode.Keypad1);
                 case HotkeyAction.Skill2:
-                    return UnityEngine.Input.GetKeyDown(KeyCode.Alpha2);
+                    return UnityEngine.Input.GetKeyDown(KeyCode.Alpha2) || UnityEngine.Input.GetKeyDown(KeyCode.Keypad2);
+                case HotkeyAction.TacticalSkill1:
+                    return UnityEngine.Input.GetKeyDown(KeyCode.Alpha3) || UnityEngine.Input.GetKeyDown(KeyCode.Keypad3);
+                case HotkeyAction.TacticalSkill2:
+                    return UnityEngine.Input.GetKeyDown(KeyCode.Alpha4) || UnityEngine.Input.GetKeyDown(KeyCode.Keypad4);
                 case HotkeyAction.Wait:
                     return UnityEngine.Input.GetKeyDown(KeyCode.Space) || UnityEngine.Input.GetKeyDown(KeyCode.E);
                 case HotkeyAction.CycleUnit:

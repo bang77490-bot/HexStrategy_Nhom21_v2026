@@ -38,7 +38,9 @@ namespace HexStrategy.Core.AI
             var sortedEnemies = new List<Unit>(enemyTargets);
             sortedEnemies.Sort((a, b) => string.Compare(a.Id, b.Id, StringComparison.Ordinal));
 
-            IReadOnlyDictionary<HexCoord, int> reachableMap = _pathfinder.GetReachableTiles(grid, actingUnit);
+            IReadOnlyDictionary<HexCoord, int> reachableMap = actingUnit.HasMoved
+                ? new Dictionary<HexCoord, int>()
+                : _pathfinder.GetReachableTiles(grid, actingUnit);
             var candidatePositions = new List<HexCoord>(reachableMap.Count + 1) { actingUnit.Position };
 
             var sortedReachable = new List<HexCoord>(reachableMap.Keys);
@@ -58,6 +60,20 @@ namespace HexStrategy.Core.AI
                 HexTile tile = grid.GetTile(pos);
                 int effectiveMaxRange = actingUnit.GetEffectiveMaxRange(tile.TerrainType);
                 float posScore = ScorePosition(session, actingUnit, pos, tile, sortedEnemies);
+
+                // Defense objective capture check: allow stepping onto an open DefensePoint directly to win!
+                if (session.ObjectiveType == ObjectiveType.Defense &&
+                    actingUnit.Faction == Faction.Enemy &&
+                    tile.IsDefensePoint)
+                {
+                    if (!hasBest || IsBetterAction(posScore, AIActionType.Wait, pos, pos, bestScore, bestAction))
+                    {
+                        IReadOnlyList<HexCoord> path = BuildMovePath(grid, actingUnit, pos);
+                        bestAction = AIAction.CreateWait(pos, path, posScore);
+                        bestScore = posScore;
+                        hasBest = true;
+                    }
+                }
 
                 // Branch 2.3a: Evaluate standard attacks against all opposing units in range
                 for (int t = 0; t < sortedEnemies.Count; t++)
@@ -183,6 +199,24 @@ namespace HexStrategy.Core.AI
             return null;
         }
 
+        protected bool HasOpposingUnitInAttackRange(BattleSession session, Unit actingUnit, HexCoord pos)
+        {
+            Faction opposingFaction = actingUnit.Faction == Faction.Enemy ? Faction.Player : Faction.Enemy;
+            IReadOnlyList<Unit> enemies = session.GetAliveUnits(opposingFaction);
+            HexTile tile = session.Grid.GetTile(pos);
+            int maxRange = actingUnit.GetEffectiveMaxRange(tile.TerrainType);
+            for (int i = 0; i < enemies.Count; i++)
+            {
+                int dist = pos.DistanceTo(enemies[i].Position);
+                if (dist >= actingUnit.MinRange && dist <= maxRange)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         protected bool AnyEnemyCanReach(BattleSession session, Unit actingUnit, HexCoord pos)
         {
             Faction opposingFaction = actingUnit.Faction == Faction.Enemy ? Faction.Player : Faction.Enemy;
@@ -190,7 +224,7 @@ namespace HexStrategy.Core.AI
             for (int i = 0; i < enemies.Count; i++)
             {
                 Unit enemy = enemies[i];
-                int maxReach = enemy.MovePoints + enemy.GetEffectiveMaxRange(TerrainType.Hill);
+                int maxReach = enemy.GetEffectiveMovePoints() + enemy.GetEffectiveMaxRange(TerrainType.Hill);
                 if (enemy.Position.DistanceTo(pos) <= maxReach)
                 {
                     return true;
@@ -357,9 +391,24 @@ namespace HexStrategy.Core.AI
             switch (skill.SkillType)
             {
                 case SkillType.Guard:
+                case SkillType.AttackBuff:
+                case SkillType.Whirlwind:
+                case SkillType.SiegeQuake:
                     if (skill.CanExecuteFromPosition(session, actingUnit, castPos, castPos))
                     {
                         targets.Add(castPos);
+                    }
+
+                    break;
+
+                case SkillType.RetreatShot:
+                    for (int i = 0; i < enemies.Count; i++)
+                    {
+                        Unit enemy = enemies[i];
+                        if (skill.CanExecuteFromPosition(session, actingUnit, castPos, enemy.Position))
+                        {
+                            targets.Add(enemy.Position);
+                        }
                     }
 
                     break;
@@ -389,16 +438,13 @@ namespace HexStrategy.Core.AI
 
                     break;
 
-                case SkillType.Push:
-                    for (int i = 0; i < enemies.Count; i++)
+                case SkillType.PiercingThrust:
+                    for (int d = 0; d < HexCoord.Directions.Count; d++)
                     {
-                        Unit enemy = enemies[i];
-                        int dist = castPos.DistanceTo(enemy.Position);
-                        if (dist >= skill.MinRange &&
-                            dist <= skill.MaxRange &&
-                            skill.CanExecuteFromPosition(session, actingUnit, castPos, enemy.Position))
+                        HexCoord rayTarget = castPos.Add(HexCoord.Directions[d]);
+                        if (skill.CanExecuteFromPosition(session, actingUnit, castPos, rayTarget))
                         {
-                            targets.Add(enemy.Position);
+                            targets.Add(rayTarget);
                         }
                     }
 

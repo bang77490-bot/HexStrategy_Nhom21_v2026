@@ -57,16 +57,16 @@ namespace HexStrategy.Tests.EditMode.UnitTests
         {
             // Arrange
             Unit axe = _factory.CreateUnit("P1", Faction.Player, UnitClass.Axe, new HexCoord(1, 1));
-            ISkill push = axe.GetSkillById("PushSkill");
+            ISkill whirlwind = axe.GetSkillById("WhirlwindSkill");
 
-            // Act — Spend 2 of 3 MovePoints
-            axe.MoveTo(new HexCoord(2, 1), 2);
-            push.TickCooldown(); // Already 0 -> must stay 0
+            // Act — Spend 1 of 2 MovePoints
+            axe.MoveTo(new HexCoord(2, 1), 1);
+            whirlwind.TickCooldown(); // Already 0 -> must stay 0
 
             // Assert
             Assert.AreEqual(1, axe.RemainingMovePoints);
             Assert.IsTrue(axe.HasMoved);
-            Assert.AreEqual(0, push.CurrentCooldown);
+            Assert.AreEqual(0, whirlwind.CurrentCooldown);
             Assert.Throws<InvalidMoveException>(() => axe.MoveTo(new HexCoord(3, 1), 1)); // Double move forbidden
 
             // Arrange fresh turn -> Act first, then attempt Move
@@ -74,7 +74,7 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             axe.MarkActed();
 
             // Assert
-            Assert.AreEqual(3, axe.RemainingMovePoints);
+            Assert.AreEqual(2, axe.RemainingMovePoints);
             Assert.Throws<InvalidMoveException>(() => axe.MoveTo(new HexCoord(3, 1), 1)); // Move after act forbidden
         }
 
@@ -131,35 +131,36 @@ namespace HexStrategy.Tests.EditMode.UnitTests
         }
 
         [Test]
-        public void SquadSetupValidator_RejectsEmptyDuplicateOversizedAndBossSelections()
+        public void SquadSetupValidator_EnforcesFirstTwoDeploymentRowsAndRejectsInvalidSelections()
         {
             // Arrange
             LevelDefinition level = TestDataBuilder.CreateCustomLevel();
             var validator = new SquadSetupValidator();
-            HexCoord spawn0 = level.PlayerSpawnTiles[0];
-            HexCoord spawn1 = level.PlayerSpawnTiles[1];
+            HexCoord row1Tile = HexCoord.FromOddR(0, 0); // col 0 (1st row/line) -> valid
+            HexCoord row2Tile = HexCoord.FromOddR(1, 3); // col 1 (2nd row/line) -> valid
+            HexCoord outsideRow3Tile = HexCoord.FromOddR(2, 3); // col 2 (3rd row/line) -> FORBIDDEN!
 
             // Act & Assert
             Assert.Throws<InvalidMoveException>(() => validator.ValidateSquad(level, System.Array.Empty<SquadSlotSelection>()));
             Assert.Throws<InvalidMoveException>(() => validator.ValidateSquad(level, new[]
             {
-                new SquadSlotSelection(UnitClass.Sword, spawn0),
-                new SquadSlotSelection(UnitClass.Axe, spawn0) // Duplicate spawn
+                new SquadSlotSelection(UnitClass.Sword, row1Tile),
+                new SquadSlotSelection(UnitClass.Axe, row1Tile) // Duplicate spawn
             }));
             Assert.Throws<InvalidMoveException>(() => validator.ValidateSquad(level, new[]
             {
-                new SquadSlotSelection(UnitClass.Boss, spawn0) // Boss class forbidden for player
+                new SquadSlotSelection(UnitClass.Boss, row1Tile) // Boss class forbidden for player
             }));
             Assert.Throws<InvalidMoveException>(() => validator.ValidateSquad(level, new[]
             {
-                new SquadSlotSelection(UnitClass.Sword, new HexCoord(3, 3)) // Not a playerSpawnTile
+                new SquadSlotSelection(UnitClass.Sword, outsideRow3Tile) // Outside first 2 rows/lines!
             }));
 
-            // Valid squad passes cleanly
+            // Valid custom squad placement anywhere inside first 2 rows passes cleanly
             Assert.DoesNotThrow(() => validator.ValidateSquad(level, new[]
             {
-                new SquadSlotSelection(UnitClass.Sword, spawn0),
-                new SquadSlotSelection(UnitClass.Archer, spawn1)
+                new SquadSlotSelection(UnitClass.Sword, row1Tile),
+                new SquadSlotSelection(UnitClass.Archer, row2Tile)
             }));
         }
     }

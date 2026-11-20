@@ -95,9 +95,22 @@ namespace HexStrategy.Core.Patterns
                 _hasHillAttackBonus);
         }
 
+        public DamageCalculation WithDefenseBonus(int bonus)
+        {
+            return new DamageCalculation(
+                _baseAtk,
+                _baseDef,
+                _attackMultiplier,
+                _defenseBonus + bonus,
+                _guardReduction,
+                _triangleRelation,
+                _isFlanking,
+                _hasHillAttackBonus);
+        }
+
         public DamageCalculation WithGuardReduction(double reduction)
         {
-            double clamped = reduction < 0.0 ? 0.0 : (reduction > 0.99 ? 0.99 : reduction);
+            double clamped = reduction < 0.0 ? 0.0 : (reduction > 1.0 ? 1.0 : reduction);
             return new DamageCalculation(
                 _baseAtk,
                 _baseDef,
@@ -110,12 +123,18 @@ namespace HexStrategy.Core.Patterns
         }
 
         /// <summary>
-        /// Applies R04 deterministic two-stage floor damage formula:
-        /// RawDmg = max(minFinalDamage, floor(BaseAtk * AttackMultiplier) - (BaseDef + DefenseBonus))
-        /// FinalDmg = max(minFinalDamage, floor(RawDmg * (1 - GuardReduction)))
+        /// Applies R04 deterministic two-stage floor damage formula, honoring 100% damage immunity (0 final damage):
+        /// If GuardReduction >= 1.0 -> FinalDmg = 0
+        /// Otherwise: RawDmg = max(minFinalDamage, floor(BaseAtk * AttackMultiplier) - (BaseDef + DefenseBonus))
+        ///            FinalDmg = max(minFinalDamage, floor(RawDmg * (1 - GuardReduction)))
         /// </summary>
         public int ComputeFinalDamage(int minFinalDamage)
         {
+            if (_guardReduction >= 1.0)
+            {
+                return 0;
+            }
+
             int effectiveMin = Math.Max(1, minFinalDamage);
             double effectiveAtk = _baseAtk * _attackMultiplier;
             int flooredAtk = (int)Math.Floor(Math.Round(effectiveAtk, 6));

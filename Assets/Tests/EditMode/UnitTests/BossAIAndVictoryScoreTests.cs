@@ -29,29 +29,29 @@ namespace HexStrategy.Tests.EditMode.UnitTests
         [Test]
         public void BossUnit_EnragesStrictlyWhenCurrentHpTimes2LessOrEqualMaxHp_WithOneWayLock()
         {
-            // Arrange — Boss MaxHp = 260, threshold = 50% (<= 130 HP)
+            // Arrange — Boss MaxHp = 300, threshold = 50% (<= 150 HP)
             Unit boss = _factory.CreateUnit("B01", Faction.Enemy, UnitClass.Boss, new HexCoord(3, 2), AIType.Boss);
 
-            // Act — Reduce to 131 HP (131 * 2 = 262 > 260 -> still Phase 1)
-            boss.TakeDamage(129);
-            bool enragedAt131 = boss.IsEnragedPhase;
+            // Act — Reduce to 151 HP (151 * 2 = 302 > 300 -> still Phase 1)
+            boss.TakeDamage(149);
+            bool enragedAt151 = boss.IsEnragedPhase;
 
-            // Act — Reduce by 1 more to 130 HP (130 * 2 = 260 <= 260 -> Phase 2 triggers!)
+            // Act — Reduce by 1 more to 150 HP (150 * 2 = 300 <= 300 -> Phase 2 triggers!)
             boss.TakeDamage(1);
-            bool enragedAt130 = boss.IsEnragedPhase;
+            bool enragedAt150 = boss.IsEnragedPhase;
 
-            // Act — Even if healed back to 155 HP, one-way lock preserves Phase 2
+            // Act — Even if healed back to 175 HP, one-way lock preserves Phase 2
             boss.Heal(25);
             bool enragedAfterHeal = boss.IsEnragedPhase;
 
             // Assert
-            Assert.IsFalse(enragedAt131);
-            Assert.IsTrue(enragedAt130);
+            Assert.IsFalse(enragedAt151);
+            Assert.IsTrue(enragedAt150);
             Assert.IsTrue(enragedAfterHeal);
         }
 
         [Test]
-        public void BossAI_SwitchesFromOffensivePhase1ToGuardAndFinisherPriorityInPhase2()
+        public void BossAI_SwitchesFromOffensivePhase1ToPhase2SiegeQuakeHealAndArcherFinisher()
         {
             // Arrange — Boss at (3,2) adjacent to full-HP Shield at (2,2) and Archer at (4,2)
             BattleSession session = TestDataBuilder.CreateEmptySession(_balance, objectiveType: ObjectiveType.BossKill);
@@ -64,30 +64,34 @@ namespace HexStrategy.Tests.EditMode.UnitTests
 
             var bossAI = new BossAI(_ruleEngine, _pathfinder);
 
-            // Act — Phase 1 (260/260 HP): Boss should NOT choose GuardSkill (scores -1 in Phase 1)
+            // Act — Phase 1 (300/300 HP): Boss should NOT waste its 1-time HealSkill
             AIAction phase1Action = bossAI.DecideAction(session, boss);
 
-            // Act — Trigger Phase 2 (130/260 HP): Boss immediately prioritizes GuardSkill (+140 score)
-            boss.TakeDamage(130);
-            AIAction phase2GuardAction = bossAI.DecideAction(session, boss);
+            // Act — Trigger Phase 2 (150/300 HP): Boss prioritizes SiegeQuakeSkill (fortification + AoE)
+            boss.TakeDamage(150);
+            AIAction phase2QuakeAction = bossAI.DecideAction(session, boss);
 
-            // Act — After Guard is already active, Phase 2 Boss prioritizes Archer (!CanMeleeCounter bonus + no counter)
-            boss.ApplyBuff(new StatusBuff(BuffType.Guarding, 0.40f, 1));
+            // Act — With SiegeQuake on cooldown & Guard active, Phase 2 Boss prioritizes Archer (!CanMeleeCounter bonus)
+            boss.ApplyBuff(new StatusBuff(BuffType.Guarding, 0.35f, 1, defenseBonus: 4));
+            boss.GetSkillById("SiegeQuakeSkill").RestoreState(3, 1);
             AIAction phase2FollowUpAction = bossAI.DecideAction(session, boss);
 
             // Assert
-            Assert.IsFalse(phase1Action.ActionType == AIActionType.UseSkill && phase1Action.SkillId == "GuardSkill");
-            Assert.AreEqual(AIActionType.UseSkill, phase2GuardAction.ActionType);
-            Assert.AreEqual("GuardSkill", phase2GuardAction.SkillId);
-            Assert.AreEqual(new HexCoord(4, 2), phase2FollowUpAction.TargetCoord); // Targets vulnerable Archer over Shield
+            Assert.IsFalse(phase1Action.ActionType == AIActionType.UseSkill && phase1Action.SkillId == "HealSkill");
+            Assert.AreEqual(AIActionType.UseSkill, phase2QuakeAction.ActionType);
+            Assert.AreEqual("SiegeQuakeSkill", phase2QuakeAction.SkillId);
+            Assert.AreEqual(AIActionType.Attack, phase2FollowUpAction.ActionType);
+            Assert.AreEqual(new HexCoord(4, 2), phase2FollowUpAction.TargetCoord);
         }
 
         [Test]
         public void TriangleHunterAI_PrefersWeaponTriangleAdvantageTargetOverDisadvantage()
         {
-            // Arrange — Enemy Sword at (2,2) can attack equidistant Player Axe at (1,2) [Advantage] or Player Lance at (3,2) [Disadvantage]
+            // Arrange — Enemy Sword at (2,2) with BladeFocusSkill on CD can attack equidistant Player Axe at (1,2) [Advantage]
+            // or Player Lance at (3,2) [Disadvantage]
             BattleSession session = TestDataBuilder.CreateEmptySession(_balance);
             Unit enemySword = _factory.CreateUnit("E01", Faction.Enemy, UnitClass.Sword, new HexCoord(2, 2), AIType.TriangleHunter);
+            enemySword.GetSkillById("BladeFocusSkill").RestoreState(3, 1);
             Unit playerAxe = _factory.CreateUnit("P1", Faction.Player, UnitClass.Axe, new HexCoord(1, 2));
             Unit playerLance = _factory.CreateUnit("P2", Faction.Player, UnitClass.Lance, new HexCoord(3, 2));
             session.RegisterUnit(enemySword);
@@ -102,6 +106,35 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             // Assert
             Assert.AreEqual(AIActionType.Attack, action.ActionType);
             Assert.AreEqual(new HexCoord(1, 2), action.TargetCoord); // Hunts Axe (Sword > Axe)
+        }
+
+        [Test]
+        public void DefenseObjectiveAI_BothAggressiveAndTriangleHunter_PrioritizeCapturingOpenDefensePoint()
+        {
+            // Arrange — Open DefensePoint at (0,4) within 2 MP of enemy Lance (TriangleHunter) at (2,4),
+            // even while a Player Shield stands adjacent at (3,4) trying to distract it!
+            HexCoord defensePoint = new HexCoord(0, 4);
+            BattleSession session = TestDataBuilder.CreateEmptySession(
+                _balance,
+                objectiveType: ObjectiveType.Defense,
+                targetTurns: 10,
+                maxTurnLimit: 14,
+                defensePoint: defensePoint);
+            Unit distractor = _factory.CreateUnit("P1", Faction.Player, UnitClass.Shield, new HexCoord(3, 4));
+            Unit hunter = _factory.CreateUnit("E1", Faction.Enemy, UnitClass.Lance, new HexCoord(2, 4), AIType.TriangleHunter);
+            session.RegisterUnit(distractor);
+            session.RegisterUnit(hunter);
+
+            var hunterAI = new TriangleHunterAI(_ruleEngine, _pathfinder);
+            var aggressiveAI = new AggressiveAI(_ruleEngine, _pathfinder);
+
+            // Act
+            AIAction hunterAction = hunterAI.DecideAction(session, hunter);
+            AIAction aggressiveAction = aggressiveAI.DecideAction(session, hunter);
+
+            // Assert — Both AIs rush directly onto the unguarded DefensePoint to seize victory!
+            Assert.AreEqual(defensePoint, hunterAction.MoveDestination);
+            Assert.AreEqual(defensePoint, aggressiveAction.MoveDestination);
         }
 
         [Test]
@@ -127,13 +160,13 @@ namespace HexStrategy.Tests.EditMode.UnitTests
         [Test]
         public void VictoryEvaluator_HandlesDefenseCaptureDefenseSurvivalAndBossKillObjectives()
         {
-            // Arrange — Defense scenario (hold (0,2) for 6 turns)
+            // Arrange — Defense scenario (hold (0,2) for 10 turns)
             HexCoord defPoint = new HexCoord(0, 2);
             BattleSession defSession = TestDataBuilder.CreateEmptySession(
                 _balance,
                 objectiveType: ObjectiveType.Defense,
-                targetTurns: 6,
-                maxTurnLimit: 6,
+                targetTurns: 10,
+                maxTurnLimit: 14,
                 defensePoint: defPoint);
             Unit defender = _factory.CreateUnit("P1", Faction.Player, UnitClass.Shield, new HexCoord(1, 2));
             Unit invader = _factory.CreateUnit("E1", Faction.Enemy, UnitClass.Axe, new HexCoord(4, 2), AIType.Aggressive);
@@ -141,8 +174,8 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             defSession.RegisterUnit(invader);
             var evaluator = new VictoryEvaluator();
 
-            // Act — Survive to end of round 6 without capture -> Victory
-            for (int r = 1; r < 6; r++) defSession.AdvanceRound();
+            // Act — Survive to end of round 10 without capture -> Victory
+            for (int r = 1; r < 10; r++) defSession.AdvanceRound();
             BattleOutcome survivedOutcome = evaluator.Evaluate(defSession, isEndOfEnemyPhase: true);
 
             // Act — Enemy moves onto defensePoint -> Defeat
@@ -180,7 +213,7 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             session.RegisterUnit(_factory.CreateUnit("P2", Faction.Player, UnitClass.Axe, new HexCoord(0, 1)));
             session.RegisterUnit(_factory.CreateUnit("P3", Faction.Player, UnitClass.Lance, new HexCoord(0, 2)));
             session.RegisterUnit(_factory.CreateUnit("P4", Faction.Player, UnitClass.Archer, new HexCoord(0, 3)));
-            for (int r = 1; r < 7; r++) session.AdvanceRound(); // CurrentRound = 7
+            for (int r = 1; r < 7; r++) session.AdvanceRound();
             session.Metrics.Restore(kills: 3, flanks: 2, collisions: 1);
 
             var calculator = new ScoreCalculator(_balance);
@@ -212,7 +245,6 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             Assert.AreEqual(expectedTotal, victoryScore.TotalScore);
             Assert.AreEqual(0, defeatScore.TotalScore);
 
-            // Tie-breaking: same score -> fewer turns (7 < 8) -> newer achievedAt (t2 > t1)
             Assert.AreEqual("FastNew", ranking[0].PlayerName);
             Assert.AreEqual("FastOld", ranking[1].PlayerName);
             Assert.AreEqual("SlowTie", ranking[2].PlayerName);

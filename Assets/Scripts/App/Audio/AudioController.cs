@@ -142,14 +142,22 @@ namespace HexStrategy.App.Audio
         {
             switch (skillType)
             {
-                case SkillType.Push:
-                    PlaySfxClip(_sfxSkillPush);
+                case SkillType.Heal:
+                    PlaySfxClip(_sfxSkillHeal);
                     break;
                 case SkillType.Guard:
                     PlaySfxClip(_sfxSkillGuard);
                     break;
-                case SkillType.Heal:
-                    PlaySfxClip(_sfxSkillHeal);
+                case SkillType.RetreatShot:
+                case SkillType.FireArrowVolley:
+                    PlaySfxClip(_sfxAttackBow != null ? _sfxAttackBow : _sfxSkillPush);
+                    break;
+                case SkillType.Whirlwind:
+                case SkillType.PiercingThrust:
+                case SkillType.AttackBuff:
+                case SkillType.SiegeQuake:
+                case SkillType.StoneBarrage:
+                    PlaySfxClip(_sfxSkillPush);
                     break;
             }
         }

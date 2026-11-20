@@ -20,11 +20,20 @@ namespace HexStrategy.Core.AI
             IReadOnlyList<Unit> enemies)
         {
             float score = 0f;
-            if (tile.IsDefensePoint && session.ObjectiveType == ObjectiveType.Defense)
+            if (session.ObjectiveType == ObjectiveType.Defense && session.Grid.DefensePoint.HasValue)
             {
-                score += 40.0f;
+                if (tile.IsDefensePoint)
+                {
+                    score += 500.0f;
+                }
+                else
+                {
+                    int distToDef = pos.DistanceTo(session.Grid.DefensePoint.Value);
+                    score -= distToDef * 2.5f;
+                }
             }
-            else if (tile.TerrainType == TerrainType.Hill)
+
+            if (tile.TerrainType == TerrainType.Hill)
             {
                 score += 3.0f;
             }
@@ -63,14 +72,31 @@ namespace HexStrategy.Core.AI
         {
             switch (skillPreview.SkillType)
             {
-                case SkillType.Push:
-                    return skillPreview.EstimatedDamage * 1.4f + (skillPreview.CausesCollision ? 25.0f : 0.0f);
+                case SkillType.Whirlwind:
+                    return skillPreview.EstimatedDamage * 1.45f + (skillPreview.AffectedTargetsCount >= 2 ? 25.0f : 0.0f);
+
+                case SkillType.PiercingThrust:
+                    return skillPreview.EstimatedDamage * 1.45f + (skillPreview.AffectedTargetsCount >= 2 ? 30.0f : 0.0f);
+
+                case SkillType.SiegeQuake:
+                    return skillPreview.EstimatedDamage * 1.45f + 20.0f;
 
                 case SkillType.Heal:
-                    return (targetCoord == pos && unit.CurrentHp * 100 < unit.MaxHp * 35) ? 50.0f : -1.0f;
+                    return (targetCoord == pos && unit.CurrentHp * 100 <= unit.MaxHp * 40) ? 55.0f : -1.0f;
 
                 case SkillType.Guard:
-                    return unit.CurrentHp * 100 < unit.MaxHp * 40 ? 35.0f : -1.0f;
+                    return (AnyEnemyCanReach(session, unit, pos) && !unit.IsDamageImmune() &&
+                            (unit.CurrentHp * 100 <= unit.MaxHp * 55 || skillPreview.AffectedTargetsCount >= 2))
+                        ? 42.0f + (skillPreview.AffectedTargetsCount - 1) * 14.0f
+                        : -1.0f;
+
+                case SkillType.AttackBuff:
+                    return (unit.GetTotalAttackMultiplier() <= 1.0f && HasOpposingUnitInAttackRange(session, unit, pos))
+                        ? 105.0f
+                        : -1.0f;
+
+                case SkillType.RetreatShot:
+                    return skillPreview.EstimatedDamage * 1.45f + (skillPreview.RetreatDistance > 0 ? 12.0f : 0.0f);
 
                 default:
                     return -1.0f;
@@ -103,7 +129,7 @@ namespace HexStrategy.Core.AI
                     defensePoint,
                     stepOntoGoalAllowed: true);
 
-                if (distToDefPoint <= distToEnemy)
+                if (distToDefPoint <= distToEnemy + 3)
                 {
                     focusGoal = defensePoint;
                     stepOntoGoal = true;

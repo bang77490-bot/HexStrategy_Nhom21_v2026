@@ -24,7 +24,6 @@ namespace HexStrategy.Core.Rules
                     $"Selected squad size ({selections.Count}) exceeds level maxSquadSlots ({level.MaxSquadSlots}).");
             }
 
-            var validSpawns = new HashSet<HexCoord>(level.PlayerSpawnTiles);
             var obstacleCoords = new HashSet<HexCoord>();
             for (int i = 0; i < level.SpecialTiles.Count; i++)
             {
@@ -32,6 +31,12 @@ namespace HexStrategy.Core.Rules
                 {
                     obstacleCoords.Add(level.SpecialTiles[i].Coord);
                 }
+            }
+
+            var enemyCoords = new HashSet<HexCoord>();
+            for (int i = 0; i < level.Enemies.Count; i++)
+            {
+                enemyCoords.Add(level.Enemies[i].SpawnCoord);
             }
 
             var usedSpawns = new HashSet<HexCoord>();
@@ -43,16 +48,22 @@ namespace HexStrategy.Core.Rules
                     throw new InvalidMoveException("Boss class cannot be selected in player squad.");
                 }
 
-                if (!validSpawns.Contains(selection.SpawnCoord))
+                if (!level.IsInPlayerDeploymentZone(selection.SpawnCoord))
                 {
                     throw new InvalidMoveException(
-                        $"Spawn coordinate {selection.SpawnCoord} is not an allowed playerSpawnTile for level '{level.LevelId}'.");
+                        $"Spawn coordinate {selection.SpawnCoord} is outside the allowed first {HexGrid.MaxPlayerDeploymentDepth} deployment rows/lines of level '{level.LevelId}'.");
                 }
 
                 if (obstacleCoords.Contains(selection.SpawnCoord))
                 {
                     throw new InvalidMoveException(
                         $"Spawn coordinate {selection.SpawnCoord} is an Obstacle tile.");
+                }
+
+                if (enemyCoords.Contains(selection.SpawnCoord))
+                {
+                    throw new InvalidMoveException(
+                        $"Spawn coordinate {selection.SpawnCoord} is occupied by an enemy.");
                 }
 
                 if (!usedSpawns.Add(selection.SpawnCoord))

@@ -74,5 +74,30 @@ namespace HexStrategy.Core.Entities
         {
             return new BattleCommand(BattleCommandType.EndTurn, null, null, null, null);
         }
+
+        public static BattleCommand CreateTacticalSkill(string skillId, HexCoord targetCoord)
+        {
+            if (string.IsNullOrWhiteSpace(skillId))
+            {
+                throw new InvalidMoveException("Tactical skill command requires a valid skillId.");
+            }
+
+            return new BattleCommand(BattleCommandType.UseTacticalSkill, null, null, targetCoord, skillId);
+        }
+
+        public static BattleCommand CreateRepositionDeployment(string unitId, HexCoord destination)
+        {
+            if (string.IsNullOrWhiteSpace(unitId))
+            {
+                throw new InvalidMoveException("Deployment reposition command requires a valid unitId.");
+            }
+
+            return new BattleCommand(BattleCommandType.RepositionDeployment, unitId, null, destination, null);
+        }
+
+        public static BattleCommand CreateConfirmDeployment()
+        {
+            return new BattleCommand(BattleCommandType.ConfirmDeployment, null, null, null, null);
+        }
     }
 }

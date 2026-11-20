@@ -1,5 +1,37 @@
+using System;
+using System.Collections.Generic;
+
 namespace HexStrategy.Core.Entities
 {
+    public readonly struct SkillHitRecord
+    {
+        private readonly string _targetUnitId;
+        private readonly HexCoord _targetCoord;
+        private readonly int _damage;
+        private readonly bool _targetDefeated;
+        private readonly bool _bossPhaseChanged;
+
+        public SkillHitRecord(
+            string targetUnitId,
+            HexCoord targetCoord,
+            int damage,
+            bool targetDefeated,
+            bool bossPhaseChanged)
+        {
+            _targetUnitId = targetUnitId;
+            _targetCoord = targetCoord;
+            _damage = damage;
+            _targetDefeated = targetDefeated;
+            _bossPhaseChanged = bossPhaseChanged;
+        }
+
+        public string TargetUnitId => _targetUnitId;
+        public HexCoord TargetCoord => _targetCoord;
+        public int Damage => _damage;
+        public bool TargetDefeated => _targetDefeated;
+        public bool BossPhaseChanged => _bossPhaseChanged;
+    }
+
     public readonly struct SkillExecutionResult
     {
         private readonly string _casterId;
@@ -14,6 +46,8 @@ namespace HexStrategy.Core.Entities
         private readonly HexCoord _displacedTo;
         private readonly bool _bossPhaseChanged;
         private readonly bool _targetDefeated;
+        private readonly IReadOnlyList<SkillHitRecord> _hits;
+        private readonly IReadOnlyList<HexCoord> _casterMovePath;
 
         public SkillExecutionResult(
             string casterId,
@@ -27,7 +61,9 @@ namespace HexStrategy.Core.Entities
             bool targetDisplaced,
             HexCoord displacedTo,
             bool bossPhaseChanged,
-            bool targetDefeated)
+            bool targetDefeated,
+            IReadOnlyList<SkillHitRecord> hits = null,
+            IReadOnlyList<HexCoord> casterMovePath = null)
         {
             _casterId = casterId;
             _skillId = skillId;
@@ -41,6 +77,8 @@ namespace HexStrategy.Core.Entities
             _displacedTo = displacedTo;
             _bossPhaseChanged = bossPhaseChanged;
             _targetDefeated = targetDefeated;
+            _hits = hits ?? Array.Empty<SkillHitRecord>();
+            _casterMovePath = casterMovePath ?? Array.Empty<HexCoord>();
         }
 
         public string CasterId => _casterId;
@@ -55,5 +93,7 @@ namespace HexStrategy.Core.Entities
         public HexCoord DisplacedTo => _displacedTo;
         public bool BossPhaseChanged => _bossPhaseChanged;
         public bool TargetDefeated => _targetDefeated;
+        public IReadOnlyList<SkillHitRecord> Hits => _hits;
+        public IReadOnlyList<HexCoord> CasterMovePath => _casterMovePath;
     }
 }

@@ -21,9 +21,9 @@ namespace HexStrategy.Core.Entities
             bool willTriggerCounter,
             bool isLethal)
         {
-            if (expectedDamage < 1)
+            if (expectedDamage < 0)
             {
-                throw new InvalidMoveException($"Expected damage must be at least 1, got {expectedDamage}.");
+                throw new InvalidMoveException($"Expected damage cannot be negative, got {expectedDamage}.");
             }
 
             if (expectedCounterDamage < 0)
