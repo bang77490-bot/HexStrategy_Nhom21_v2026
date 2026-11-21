@@ -62,17 +62,6 @@ namespace HexStrategy.Core.Entities
             return neighbors;
         }
 
-        public HexCoord GetUnitDirectionTo(HexCoord adjacent)
-        {
-            if (DistanceTo(adjacent) != 1)
-            {
-                throw new InvalidMoveException(
-                    $"Cannot compute unit hex direction from {this} to non-adjacent coordinate {adjacent}.");
-            }
-
-            return adjacent.Subtract(this);
-        }
-
         public bool TryGetRayDirection(HexCoord target, int maxSteps, out HexCoord direction, out int steps)
         {
             direction = default;

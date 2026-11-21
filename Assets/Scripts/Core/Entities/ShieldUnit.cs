@@ -16,7 +16,8 @@ namespace HexStrategy.Core.Entities
             int minRange,
             int maxRange,
             AIType? aiType,
-            IReadOnlyList<ISkill> skills)
+            IReadOnlyList<ISkill> skills,
+            bool canMeleeCounter = true)
             : base(
                 id,
                 faction,
@@ -30,7 +31,8 @@ namespace HexStrategy.Core.Entities
                 minRange,
                 maxRange,
                 aiType,
-                skills)
+                skills,
+                canMeleeCounter)
         {
         }
     }

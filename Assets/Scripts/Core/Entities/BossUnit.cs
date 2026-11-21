@@ -22,7 +22,8 @@ namespace HexStrategy.Core.Entities
             int maxRange,
             float enrageThreshold,
             AIType? aiType,
-            IReadOnlyList<ISkill> skills)
+            IReadOnlyList<ISkill> skills,
+            bool canMeleeCounter = true)
             : base(
                 id,
                 faction,
@@ -36,7 +37,8 @@ namespace HexStrategy.Core.Entities
                 minRange,
                 maxRange,
                 aiType,
-                skills)
+                skills,
+                canMeleeCounter)
         {
             if (enrageThreshold <= 0f || enrageThreshold >= 1f)
             {

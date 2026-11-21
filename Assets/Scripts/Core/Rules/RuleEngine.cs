@@ -36,20 +36,6 @@ namespace HexStrategy.Core.Rules
             return TriangleRelation.Neutral;
         }
 
-        public float GetTriangleMultiplier(WeaponType attackerWeapon, WeaponType defenderWeapon)
-        {
-            TriangleRelation relation = GetTriangleRelation(attackerWeapon, defenderWeapon);
-            switch (relation)
-            {
-                case TriangleRelation.Advantage:
-                    return _balance.Combat.TriangleAdvantageMultiplier;
-                case TriangleRelation.Disadvantage:
-                    return _balance.Combat.TriangleDisadvantageMultiplier;
-                default:
-                    return 1.0f;
-            }
-        }
-
         public IDamageCalculator BuildDamagePipeline(DamageRequest request)
         {
             IDamageCalculator pipeline = new BaseDamageCalculator();

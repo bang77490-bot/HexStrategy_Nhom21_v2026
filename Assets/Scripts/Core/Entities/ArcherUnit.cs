@@ -34,7 +34,8 @@ namespace HexStrategy.Core.Entities
                 minRange,
                 maxRange,
                 aiType,
-                skills)
+                skills,
+                canMeleeCounter: false)
         {
             if (minRange < 2)
             {

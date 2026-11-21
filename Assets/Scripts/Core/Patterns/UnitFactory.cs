@@ -51,7 +51,8 @@ namespace HexStrategy.Core.Patterns
                 cfg.MaxRange,
                 cfg.EnrageHpThreshold,
                 aiType,
-                skills);
+                skills,
+                cfg.CanMeleeCounter);
         }
 
         public Unit RestoreUnit(UnitSnapshot snapshot)
@@ -105,7 +106,8 @@ namespace HexStrategy.Core.Patterns
                     cfg.MaxRange,
                     cfg.EnrageHpThreshold,
                     snapshot.AIType,
-                    skills);
+                    skills,
+                    cfg.CanMeleeCounter);
 
                 boss.RestoreState(
                     snapshot.CurrentHp,
@@ -130,7 +132,8 @@ namespace HexStrategy.Core.Patterns
                 cfg.MaxRange,
                 cfg.EnrageHpThreshold,
                 snapshot.AIType,
-                skills);
+                skills,
+                cfg.CanMeleeCounter);
 
             unit.RestoreState(
                 snapshot.CurrentHp,
@@ -155,16 +158,17 @@ namespace HexStrategy.Core.Patterns
             int maxRange,
             float enrageThreshold,
             AIType? aiType,
-            IReadOnlyList<ISkill> skills)
+            IReadOnlyList<ISkill> skills,
+            bool canMeleeCounter)
         {
             switch (unitClass)
             {
                 case UnitClass.Sword:
-                    return new SwordUnit(id, faction, position, maxHp, atk, def, movePoints, minRange, maxRange, aiType, skills);
+                    return new SwordUnit(id, faction, position, maxHp, atk, def, movePoints, minRange, maxRange, aiType, skills, canMeleeCounter);
                 case UnitClass.Axe:
-                    return new AxeUnit(id, faction, position, maxHp, atk, def, movePoints, minRange, maxRange, aiType, skills);
+                    return new AxeUnit(id, faction, position, maxHp, atk, def, movePoints, minRange, maxRange, aiType, skills, canMeleeCounter);
                 case UnitClass.Lance:
-                    return new LanceUnit(id, faction, position, maxHp, atk, def, movePoints, minRange, maxRange, aiType, skills);
+                    return new LanceUnit(id, faction, position, maxHp, atk, def, movePoints, minRange, maxRange, aiType, skills, canMeleeCounter);
                 case UnitClass.Archer:
                     int hillRangeBonus = _balance.GetTerrainConfig(TerrainType.Hill).ArcherRangeBonus;
                     return new ArcherUnit(
@@ -181,7 +185,7 @@ namespace HexStrategy.Core.Patterns
                         aiType,
                         skills);
                 case UnitClass.Shield:
-                    return new ShieldUnit(id, faction, position, maxHp, atk, def, movePoints, minRange, maxRange, aiType, skills);
+                    return new ShieldUnit(id, faction, position, maxHp, atk, def, movePoints, minRange, maxRange, aiType, skills, canMeleeCounter);
                 case UnitClass.Boss:
                     return new BossUnit(
                         id,
@@ -195,7 +199,8 @@ namespace HexStrategy.Core.Patterns
                         maxRange,
                         enrageThreshold,
                         aiType,
-                        skills);
+                        skills,
+                        canMeleeCounter);
                 default:
                     throw new InvalidLevelDataException($"Unsupported UnitClass '{unitClass}'.");
             }

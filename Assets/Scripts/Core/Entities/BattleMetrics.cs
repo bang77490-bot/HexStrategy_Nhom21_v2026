@@ -29,11 +29,6 @@ namespace HexStrategy.Core.Entities
             _flankCount++;
         }
 
-        public void RecordCollision()
-        {
-            _collisionCount++;
-        }
-
         public void Restore(int kills, int flanks, int collisions)
         {
             if (kills < 0 || flanks < 0 || collisions < 0)

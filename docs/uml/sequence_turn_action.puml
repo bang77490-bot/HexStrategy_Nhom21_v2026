@@ -14,42 +14,42 @@ participant "RuleEngine\n<<Core>>" as Rule
 participant "IDamageCalculator\n<<Core: Decorator>>" as Calc
 participant "HexGrid & Unit\n<<Core: Entities>>" as Domain
 participant "VictoryEvaluator\n<<Core>>" as Vic
-participant "IGameObserver\n(BattleView / HudView / Audio)\n<<App>>" as Obs
+participant "IGameObserver\n(BattleView -> HudView / Audio / Bootstrap)\n<<App>>" as Obs
 
 == Pha 1: Di chuyển Đơn vị (Move) ==
 Player -> Input : Click ô đích dest (q, r)
-Input -> Ctrl : PollNextCommand() -> MoveCommand(unitId, dest)
+Input -> Ctrl : PollNextCommand() -> BattleCommand.CreateMove(unitId, dest)
 Ctrl -> Turn : ExecutePlayerMove(unitId, dest)
 activate Turn
 
 Turn -> Val : ValidateMove(session, unit, dest)
 activate Val
-alt Hợp lệ (PlayerPhase, !HasMoved, dest ∈ ReachableTiles)
-  Val --> Turn : OK (moveCost, path)
+alt Hợp lệ (PlayerPhase, !HasMoved, dest ∈ ReachableTiles & có đường tránh vật cản)
+  Val --> Turn : OK
   deactivate Val
   Turn -> Domain : grid.MoveUnit(unit, dest)\nunit.MoveTo(dest, moveCost)
   activate Domain
-  Domain --> Turn : Đã cập nhật _position & _occupant
+  Domain --> Turn : Đã cập nhật _position, _remainingMovePoints & _occupant
   deactivate Domain
   Turn -> Obs : OnUnitMoved(unitId, path)
   activate Obs
-  Obs --> Player : Di chuyển Sprite + phát sfx_move.wav
+  Obs --> Player : Di chuyển Sprite theo path + phát SFX Move
   deactivate Obs
-else Bất hợp lệ (Obstacle / hết MovePoints / sai pha)
+else Bất hợp lệ (Obstacle / occupied / hết MovePoints / sai pha)
   Val --> Turn : <<throw>> InvalidMoveException
   Turn --> Ctrl : Lan truyền InvalidMoveException
-  Ctrl -> Obs : Hiển thị cảnh báo lỗi + giữ nguyên trạng thái trận
+  Ctrl -> Obs : Phát ErrorCue + hiện thông báo lỗi (giữ nguyên trạng thái trận)
 end
 deactivate Turn
 
-== Pha 2: Tấn công Cận chiến / Tầm xa (+ Tam giác, Flanking, Phản công) ==
+== Pha 2: Tấn công Cận chiến / Tầm xa (+ AttackBuff, Tam giác, Flanking, 1-Hit Block, Phản công) ==
 Player -> Input : Click mục tiêu địch targetId
-Input -> Ctrl : PollNextCommand() -> AttackCommand(attackerId, targetId)
+Input -> Ctrl : PollNextCommand() -> BattleCommand.CreateAttack(attackerId, targetId)
 Ctrl -> Turn : ExecutePlayerAttack(attackerId, targetId)
 activate Turn
 
 Turn -> Val : ValidateAttack(session, attacker, target)
-Val --> Turn : OK (trong [MinRange, GetEffectiveMaxRange(terrain)])
+Val --> Turn : OK (khoảng cách ∈ [MinRange, GetEffectiveMaxRange(terrain)])
 
 Turn -> Rule : ResolveAttack(session, attacker, target)
 activate Rule
@@ -57,12 +57,12 @@ activate Rule
 Rule -> Domain : grid.IsFlanking(attacker, attacker.Position, target)
 Domain --> Rule : isFlanking (bool)
 
-Rule -> Calc : BuildDamagePipeline(request) -> Evaluate()\n[Base -> Triangle -> Terrain -> Flanking -> GuardShield]
+Rule -> Calc : BuildDamagePipeline(primaryRequest) -> Evaluate()\n[Base -> AttackBuff -> Triangle -> Terrain -> (Flanking) -> GuardShield]
 activate Calc
-Calc --> Rule : DamageCalculation -> primaryDamage (≥ 1)
+Calc --> Rule : DamageCalculation -> primaryDamage (0 nếu 1-hit block, ngược lại >= 1)
 deactivate Calc
 
-Rule -> Domain : target.TakeDamage(primaryDamage)
+Rule -> Domain : ApplyHitDamage(target, primaryDamage)\n[nếu 0 && HasDamageBlock -> TryConsumeDamageBlock(); ngược lại target.TakeDamage(primaryDamage)]\nattacker.ConsumeAttackBuffs()
 activate Domain
 opt target là BossUnit và lần đầu CurrentHp * 2 <= MaxHp
   Domain --> Rule : bossPhaseChanged = true (_isEnragedPhase = true)
@@ -80,30 +80,30 @@ opt Dist(attacker, target) == 1 && target.IsAlive && target.CanMeleeCounter
     và tấn công từ khoảng cách >= 2
     nên KHÔNG bao giờ kích hoạt nhánh này.
   end note
-  Rule -> Calc : BuildDamagePipeline(counterRequest)\n[Base -> Triangle -> Terrain -> GuardShield -> Counter(0.75x)]
+  Rule -> Calc : BuildDamagePipeline(counterRequest)\n[Base -> AttackBuff -> Triangle -> Terrain -> GuardShield -> Counter(0.75x)]
   activate Calc
-  Calc --> Rule : counterDamage (≥ 1, không tính Flanking)
+  Calc --> Rule : counterDamage (0 nếu attacker có 1-hit block, ngược lại >= 1; không tính Flanking)
   deactivate Calc
-  Rule -> Domain : attacker.TakeDamage(counterDamage)
+  Rule -> Domain : ApplyHitDamage(attacker, counterDamage)
 end
 
-Rule --> Turn : CombatResolution(primaryDmg, counterDmg, isFlanking, bossPhaseChanged)
+Rule --> Turn : CombatResolution(primaryDmg, counterDmg, isFlanking, bossPhaseChanged, counterTriggered)
 deactivate Rule
 
 Turn -> Domain : attacker.MarkActed()\nsession.RemoveDefeatedFromGrid()
 
 Turn -> Obs : OnUnitDamaged(attackerId, targetId, primaryDmg, false, isFlanking)
-opt counterDmg > 0
+opt counterTriggered == true
   Turn -> Obs : OnUnitDamaged(targetId, attackerId, counterDmg, true, false)
 end
 opt bossPhaseChanged == true
-  Turn -> Obs : OnBossPhaseChanged(targetId)
+  Turn -> Obs : OnBossPhaseChanged(bossPhaseUnitId)
 end
 opt Có đơn vị đạt CurrentHp == 0
   Turn -> Obs : OnUnitDefeated(defeatedUnitId)
 end
 
-== Pha 3: Đánh giá Thắng/Thua (R10) & Kết thúc Hành động ==
+== Pha 3: Đánh giá Thắng/Thua (R10) & Chuyển pha ==
 Turn -> Vic : Evaluate(session, isEndOfEnemyPhase: false)
 activate Vic
 Vic --> Turn : outcome (Ongoing / Victory / Defeat)
@@ -112,11 +112,11 @@ deactivate Vic
 alt outcome != Ongoing
   Turn -> Domain : session.SetPhase(Victory / Defeat)
   Turn -> Obs : OnBattleEnded(outcome, ScoreBreakdown)
-  Obs --> Player : Mở Result Overlay + phát sfx_victory / sfx_defeat
+  Obs --> Player : Mở Result Overlay + lưu HighScore (nếu Victory) + phát SFX kết quả
 else outcome == Ongoing && tất cả quân Player đã HasActed
-  Turn -> Domain : session.SetPhase(TurnPhase.EnemyPhase)
+  Turn -> Domain : ClearUnconsumedAttackBuffs(Player)\nsession.SetPhase(TurnPhase.EnemyPhase)
   Turn -> Obs : OnTurnChanged(round, EnemyPhase)
-  note over Turn : Kích hoạt ExecuteEnemyPhase() (IAIStrategy)
+  note over Turn : Kích hoạt ExecuteEnemyPhase() (IAIStrategy tuần tự theo instanceId)\nBattleView ghi hàng đợi EnemyPlaybackStep và phát hoạt ảnh từng bước
 end
 deactivate Turn
 

@@ -52,10 +52,5 @@ namespace HexStrategy.Core.Entities
         public bool HasHillAttackBonus => _hasHillAttackBonus;
         public bool WillTriggerCounter => _willTriggerCounter;
         public bool IsLethal => _isLethal;
-
-        public int NetDamageTrade()
-        {
-            return _expectedDamage - _expectedCounterDamage;
-        }
     }
 }

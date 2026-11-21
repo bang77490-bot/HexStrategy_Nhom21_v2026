@@ -23,7 +23,6 @@ namespace HexStrategy.Core.Interfaces
         SkillPreview PreviewEffect(BattleSession session, Unit caster, HexCoord castPos, HexCoord targetCoord);
         SkillExecutionResult Execute(BattleSession session, Unit caster, HexCoord targetCoord);
         void TickCooldown();
-        void RestoreCooldown(int cooldown);
         void RestoreState(int cooldown, int usesUsed);
     }
 }

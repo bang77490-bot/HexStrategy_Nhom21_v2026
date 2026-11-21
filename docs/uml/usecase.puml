@@ -15,32 +15,32 @@ rectangle "IronHex: Tactical Siege" {
 
   package "Menu, Cài đặt & Xếp hạng" {
     usecase "UC01: Điều hướng Menu chính\n& Cài đặt Hệ thống" as UC01
-    usecase "UC01a: Chỉnh âm lượng BGM/SFX\n& Xem Bảng Phím tắt" as UC01a
-    usecase "UC07: Xem Bảng Xếp hạng\nĐiểm cao (High Scores)" as UC07
+    usecase "UC01a: Bật/tắt âm thanh BGM/SFX\n& Xem Bảng Phím tắt [H]" as UC01a
+    usecase "UC07: Xem & Đặt lại Bảng Xếp hạng\nĐiểm cao (Top 10 High Scores)" as UC07
   }
 
   package "Chuẩn bị Chiến dịch & Đội hình" {
-    usecase "UC02: Chọn Màn chơi &\nLập Đội hình Trước trận" as UC02
-    usecase "UC02a: Nạp & Kiểm chứng\nDữ liệu Màn chơi (JSON)" as UC02a
-    usecase "UC02b: Kiểm chứng Slot Quân\n& Ô Xuất quân Hợp lệ" as UC02b
+    usecase "UC02: Chọn Màn chơi (1–7) &\nLập Đội hình Trước trận (4–6 slot)" as UC02
+    usecase "UC02a: Nạp & Kiểm chứng\nDữ liệu Cân bằng / Màn chơi (JSON)" as UC02a
+    usecase "UC02b: Kiểm chứng Slot Quân &\nXếp vị trí Đầu trận (2 hàng đầu)" as UC02b
   }
 
   package "Chiến trường Theo lượt (Core Loop)" {
-    usecase "UC03: Điều khiển Chiến thuật\nTheo lượt" as UC03
-    usecase "UC03a: Di chuyển Đơn vị\n(Hex Pathfinding)" as UC03a
-    usecase "UC03b: Tấn công, Tam giác Vũ khí,\nFlanking & Phản công" as UC03b
-    usecase "UC03c: Thi triển Kỹ năng Chủ động\n(Push / Guard / Heal)" as UC03c
+    usecase "UC03: Điều khiển Chiến thuật\nTheo lượt (Player & AI)" as UC03
+    usecase "UC03a: Di chuyển Đơn vị\n(Dijkstra / A* Hex Pathfinding)" as UC03a
+    usecase "UC03b: Tấn công, Tam giác Vũ khí,\nFlanking & Phản công cận chiến" as UC03b
+    usecase "UC03c: Thi triển Kỹ năng Đơn vị (Skill 1/2)\n& Kỹ năng Chiến thuật Chỉ huy (Phím 3/4)" as UC03c
     usecase "UC03d: Thực thi Pha Địch\n(Aggressive / TriangleHunter / BossAI)" as UC03d
-    usecase "UC03e: Xem Dự báo Sát thương\n& Tra cứu Địa hình/Vũ khí" as UC03e
+    usecase "UC03e: Xem Dự báo Sát thương / Kỹ năng\n& Tra cứu Địa hình / Tam giác" as UC03e
   }
 
   package "Điều khiển Phiên chơi & Kết thúc" {
-    usecase "UC04: Tạm dừng, Tiếp tục\n& Chơi lại Màn" as UC04
+    usecase "UC04: Tạm dừng, Tiếp tục,\nĐổi Đội hình & Chơi lại Màn" as UC04
     usecase "UC05: Lưu & Nạp Trạng thái\nTrận đấu (Save/Load JSON)" as UC05
     usecase "UC05a: Xử lý Tệp Lưu hỏng\n(SaveCorruptedException)" as UC05a
-    usecase "UC06: Tổng kết Thắng / Thua\n& Chuyển màn" as UC06
-    usecase "UC06a: Tính Điểm Thành tích\n(ScoreCalculator)" as UC06a
-    usecase "UC06b: Cập nhật Top 10\nBảng Xếp hạng" as UC06b
+    usecase "UC06: Tổng kết Thắng / Thua\n& Chuyển màn tiếp theo" as UC06
+    usecase "UC06a: Tính Điểm Thành tích R11\n(ScoreCalculator)" as UC06a
+    usecase "UC06b: Cập nhật Top 10\nBảng Xếp hạng (HighScoreService)" as UC06b
   }
 }
 
@@ -75,15 +75,15 @@ UC06 ..> UC06a : <<include>>
 UC01a ..> UC01 : <<extend>>
 UC05 ..> UC01 : <<extend>>\n[Chọn Continue / Load]
 
-UC03c ..> UC03 : <<extend>>\n[Cooldown == 0]
-UC03e ..> UC03 : <<extend>>\n[Hover địch / Phím H]
+UC03c ..> UC03 : <<extend>>\n[IsReady && !IsExhausted]
+UC03e ..> UC03 : <<extend>>\n[Hover mục tiêu / Phím H]
 
 UC04 ..> UC03 : <<extend>>\n[Nhấn Esc / Nút Pause]
 UC05 ..> UC03 : <<extend>>\n[Phím F5 / F9 trong PlayerPhase]
 UC05 ..> UC04 : <<extend>>\n[Lưu từ Pause Menu]
-UC05a ..> UC05 : <<extend>>\n[JSON hỏng / Sai phiên bản]
+UC05a ..> UC05 : <<extend>>\n[JSON hỏng / Sai schemaVersion / Bất biến]
 
 UC06 ..> UC03 : <<extend>>\n[Đạt điều kiện Thắng/Thua R10]
-UC06b ..> UC06 : <<extend>>\n[Kết quả == Victory]
+UC06b ..> UC06 : <<extend>>\n[Outcome == Victory]
 
 @enduml

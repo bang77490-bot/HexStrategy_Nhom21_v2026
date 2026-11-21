@@ -5,65 +5,79 @@ skinparam shadowing false
 skinparam roundcorner 10
 
 ' ============================================================================
-' PHẦN A: VÒNG ĐỜI TRẬN ĐẤU (TurnManager / BattleSession)
+' PHẦN A: VÒNG ĐỜI TRẬN ĐẤU (TurnManager / BattleSession / HudView)
 ' ============================================================================
 state "Vòng đời Trận đấu (Battle Lifecycle)" as BattleSM {
   [*] --> MainMenu
 
   state MainMenu : Màn hình Menu chính\n(UC01 / UC07)
-  state SquadPrep : Chọn màn & Lập đội hình\n(3–5 slot, không tiền tệ)
+  state SquadPrepMenu : Chọn màn (1–7) & Lập đội hình\n(4–6 slot từ 5 lớp, không tiền tệ)
 
   state ActiveBattle {
-    [*] --> PlayerPhase
+    [*] --> DeploymentPhase
+
+    state DeploymentPhase : TurnPhase.SquadPrep trên bản đồ\nCho phép chọn & hoán đổi vị trí quân\ntrong 2 hàng đầu (MaxPlayerDeploymentDepth = 2)
 
     state PlayerPhase {
       [*] --> WaitingSelection
       WaitingSelection --> UnitSelected : SelectUnit [unit.IsAlive && !unit.HasActed]\n/ HighlightReachableTiles()
-      UnitSelected --> TargetingSkill : PressSkillKey [skill.IsReady]\n/ HighlightSkillTargets()
+      WaitingSelection --> TargetingTacticalSkill : PressKey3Or4 [tacticalSkill.IsReady]\n/ HighlightValidTacticalTargets()
+      TargetingTacticalSkill --> WaitingSelection : Cancel (RMB / Esc) | TacticalSkillCast\n/ ClearHighlights()
+      UnitSelected --> TargetingSkill : PressKey1Or2 [skill.IsReady && !skill.IsExhausted]\n/ HighlightSkillTargets()
       TargetingSkill --> UnitSelected : Cancel (RMB / Esc)\n/ ClearSkillHighlight()
+      UnitSelected --> UnitSelected : CastAttackBuff [skill.EndsCasterTurn == false]\n/ ApplyBuff(AttackBoost); KeepReady()
       UnitSelected --> WaitingSelection : ActionCompleted / Cancel\n/ ClearHighlights()
-      WaitingSelection : Cho phép Move / Attack / Skill / Wait / Save (F5)
+      WaitingSelection : Cho phép Move / Attack / UnitSkill / TacticalSkill / Wait / Save (F5)
     }
 
     state EnemyPhase : Thực thi tuần tự IAIStrategy theo instanceId\nCHẶN lệnh PlayerCommand & CHẶN SaveGame
-    state RoundResolution : Kiểm tra mục tiêu Defense / MaxTurnLimit\nTăng CurrentRound += 1
+    state RoundResolution : Kiểm tra mục tiêu Defense / MaxTurnLimit\nTăng CurrentRound += 1 & Tick TacticalSkill Cooldown
 
-    state Paused : Bật Pause Overlay\nKHÓA toàn bộ lệnh bàn cờ\n(Chỉ nhận Resume / Save[PlayerPhase] / Restart / Quit)
+    state Paused : Bật Pause Overlay\nKHÓA toàn bộ lệnh bàn cờ & giảm nhẹ BGM\n(Resume / Save[PlayerPhase] / Restart / SquadPrep / Quit)
 
-    PlayerPhase --> EnemyPhase : EndTurn / AllPlayerUnitsActed [Outcome == Ongoing]\n/ EnemyUnits.TickTurnStart(); Notify(OnTurnChanged)
-    EnemyPhase --> RoundResolution : AllEnemyUnitsActed [Outcome == Ongoing]\n/ EvaluateRoundEnd()
-    RoundResolution --> PlayerPhase : NextRound [Outcome == Ongoing]\n/ CurrentRound++; PlayerUnits.TickTurnStart(); Notify(OnTurnChanged)
+    DeploymentPhase --> DeploymentPhase : Reposition [InFirst2Rows && Passable]\n/ SwapOrMoveUnit(); CaptureCurrentDeployment()
+    DeploymentPhase --> DeploymentPhase : BattleCommand / RepositionOutside2Rows [FORBIDDEN]\n/ Throw InvalidMoveException
+    DeploymentPhase --> PlayerPhase : ConfirmDeployment [AlivePlayers >= 1]\n/ SetPhase(PlayerPhase); Notify(OnTurnChanged)
+
+    PlayerPhase --> EnemyPhase : EndTurn / AllPlayerUnitsActed [Outcome == Ongoing]\n/ ClearUnconsumedAttackBuffs(Player); EnemyUnits.TickTurnStart(); Notify(OnTurnChanged)
+    EnemyPhase --> RoundResolution : AllEnemyUnitsActed [Outcome == Ongoing]\n/ ClearUnconsumedAttackBuffs(Enemy); EvaluateRoundEnd()
+    RoundResolution --> PlayerPhase : NextRound [Outcome == Ongoing]\n/ CurrentRound++; TickPlayerTacticalSkillCooldowns(); PlayerUnits.TickTurnStart(); Notify(OnTurnChanged)
 
     ' --- Trạng thái bị vô hiệu / chặn chuyển trạng thái cấm ---
-    EnemyPhase --> EnemyPhase : PlayerInput / SaveCommand [FORBIDDEN]\n/ Reject (InvalidMoveException)
-    PlayerPhase --> Paused : PressPause (Esc)\n/ LockBoardInput()
-    Paused --> PlayerPhase : ClickResume\n/ UnlockBoardInput()
+    EnemyPhase --> EnemyPhase : PlayerInput / SaveCommand [FORBIDDEN]\n/ Throw InvalidMoveException
+    PlayerPhase --> Paused : PressPause (Esc)\n/ LockBoardInput(); SetPausedDucking(true)
+    DeploymentPhase --> Paused : PressPause (Esc)\n/ LockBoardInput(); SetPausedDucking(true)
+    Paused --> PlayerPhase : ClickResume [Phase == PlayerPhase]\n/ UnlockBoardInput(); SetPausedDucking(false)
+    Paused --> DeploymentPhase : ClickResume [Phase == SquadPrep]\n/ UnlockBoardInput(); SetPausedDucking(false)
     Paused --> Paused : BoardClick / Attack [BLOCKED]\n/ Ignore (Input Locked)
   }
 
   state Victory <<Terminal>> : Trận kết thúc — CHIẾN THẮNG\nKhóa mọi hành động chiến đấu\nTính ScoreBreakdown & cập nhật HighScore
-  state Defeat <<Terminal>> : Trận kết thúc — THẤT BẠI\nKhóa mọi hành động chiến đấu\nScore = 0, hiển thị nguyên nhân thua
+  state Defeat <<Terminal>> : Trận kết thúc — THẤT BẠI\nKhóa mọi hành động chiến đấu\nScore = 0, hiển thị hướng dẫn thử lại
 
-  MainMenu --> SquadPrep : ClickNewCampaign
-  MainMenu --> ActiveBattle : LoadSave [ValidSaveSchema]\n/ RestoreFromSnapshot()
+  MainMenu --> SquadPrepMenu : ClickNewCampaign
+  MainMenu --> ActiveBattle : LoadSave [ValidSaveSchema]\n/ RestoreFromSnapshot() (vào thẳng PlayerPhase)
   MainMenu --> MainMenu : LoadSave [CorruptedJson]\n/ Throw SaveCorruptedException; ShowAlert()
 
-  SquadPrep --> ActiveBattle : ConfirmSquad [1 <= Count <= MaxSlots && ValidSpawns]\n/ InitBattleSession(Round=1); Notify(OnTurnChanged)
-  SquadPrep --> SquadPrep : ConfirmSquad [Count == 0 || DuplicateSpawn]\n/ Reject (InvalidMoveException)
-  SquadPrep --> MainMenu : ClickBack
+  SquadPrepMenu --> ActiveBattle : StartBattle [1 <= Count <= MaxSlots && ValidSpawns]\n/ BuildBattleController() -> TurnPhase.SquadPrep
+  SquadPrepMenu --> SquadPrepMenu : StartBattle [Count == 0 || DuplicateSpawn]\n/ Throw InvalidMoveException
+  SquadPrepMenu --> MainMenu : ClickBack
 
   ActiveBattle --> Defeat : ResolveStep [AlivePlayers == 0]\n/ SetPhase(Defeat); Notify(OnBattleEnded)
   ActiveBattle --> Victory : ResolveStep [AlivePlayers > 0 && ObjectiveMet]\n/ SetPhase(Victory); CalcScore(); Notify(OnBattleEnded)
   ActiveBattle --> Defeat : ResolveStep [DefenseCaptured || (EndOfEnemyPhase && Round >= MaxTurnLimit)]\n/ SetPhase(Defeat); Notify(OnBattleEnded)
 
-  Paused --> SquadPrep : ClickRestart\n/ ResetSessionClean()
-  Paused --> MainMenu : ClickMainMenu\n/ DisposeObservers()
+  Paused --> ActiveBattle : ClickRestart\n/ TeardownActiveBattle(); BuildBattleController()
+  Paused --> SquadPrepMenu : ClickReturnToSquadPrep\n/ TeardownActiveBattle(); OpenSquadPrep()
+  Paused --> MainMenu : ClickMainMenu\n/ TeardownActiveBattle(); UnsubscribeObservers()
 
-  Victory --> Victory : AnyBattleCommand [FORBIDDEN]\n/ Reject (InvalidMoveException)
-  Defeat --> Defeat : AnyBattleCommand [FORBIDDEN]\n/ Reject (InvalidMoveException)
+  Victory --> Victory : AnyBattleCommand [FORBIDDEN]\n/ Throw InvalidMoveException
+  Defeat --> Defeat : AnyBattleCommand [FORBIDDEN]\n/ Throw InvalidMoveException
 
-  Victory --> SquadPrep : ClickNextLevel / ClickReplay
-  Defeat --> SquadPrep : ClickRetry / ChangeSquad
+  Victory --> SquadPrepMenu : ClickNextLevel / ClickSquadPrep
+  Victory --> ActiveBattle : ClickReplay
+  Defeat --> ActiveBattle : ClickRetry
+  Defeat --> SquadPrepMenu : ClickChangeSquad
   Victory --> MainMenu : ClickMainMenu
   Defeat --> MainMenu : ClickMainMenu
 }
@@ -74,17 +88,19 @@ state "Vòng đời Trận đấu (Battle Lifecycle)" as BattleSM {
 state "Vòng đời Đơn vị & Pha Boss (Unit & Boss Phase)" as UnitSM {
   state "Trạng thái Lượt Đơn vị (Unit Turn State)" as UnitTurn {
     [*] --> Ready
-    Ready : HasMoved = false, HasActed = false\nRemainingMovePoints = MovePoints
+    Ready : HasMoved = false, HasActed = false\nRemainingMovePoints = MovePoints (2)
     Moved : HasMoved = true, HasActed = false\nCó thể Attack / UseSkill / Wait
     Acted : HasActed = true (Làm mờ Sprite)\nCHẶN mọi lệnh di chuyển & tấn công
     Defeated <<Terminal>> : CurrentHp == 0, IsAlive = false\nGỡ khỏi HexTile (_occupant = null)
 
     Ready --> Moved : Move [ValidPath && Cost <= RemainingMP]\n/ MoveTo(dest, cost)
-    Ready --> Acted : Attack / UseSkill / Wait [ValidTarget]\n/ ApplyAction(); MarkActed()
-    Moved --> Acted : Attack / UseSkill / Wait [ValidTarget]\n/ ApplyAction(); MarkActed()
+    Ready --> Ready : CastAttackBuff [EndsCasterTurn == false]\n/ ApplyBuff(AttackBoost, ConsumeOnAttack=true)
+    Moved --> Moved : CastAttackBuff [EndsCasterTurn == false]\n/ ApplyBuff(AttackBoost, ConsumeOnAttack=true)
+    Ready --> Acted : Attack / UseSkill[EndsCasterTurn] / Wait [ValidTarget]\n/ ApplyAction(); MarkActed()
+    Moved --> Acted : Attack / UseSkill[EndsCasterTurn] / Wait [ValidTarget]\n/ ApplyAction(); MarkActed()
     Moved --> Moved : Move [FORBIDDEN: HasMoved == true]\n/ Throw InvalidMoveException
     Acted --> Acted : Move / Attack / Skill [FORBIDDEN: HasActed == true]\n/ Throw InvalidMoveException
-    Acted --> Ready : OwnerPhaseStarted [IsAlive]\n/ TickTurnStart() (Reset MP, -1 Cooldown, -1 Buff)
+    Acted --> Ready : OwnerPhaseStarted [IsAlive]\n/ TickTurnStart() (Reset MP=2, -1 Cooldown, -1 Buff)
 
     Ready --> Defeated : TakeDamage [CurrentHp == 0]\n/ RemoveFromGrid(); Notify(OnUnitDefeated)
     Moved --> Defeated : TakeDamage [CurrentHp == 0]\n/ RemoveFromGrid(); Notify(OnUnitDefeated)
@@ -94,8 +110,8 @@ state "Vòng đời Đơn vị & Pha Boss (Unit & Boss Phase)" as UnitSM {
 
   state "Chuyển pha BossUnit / BossAI (Màn 7)" as BossPhase {
     [*] --> Phase1_Breaker
-    Phase1_Breaker : _isEnragedPhase = false (HP > 50%)\nƯu tiên phá tuyến trước & PushSkill (+25)
-    Phase2_EnragedFortress : _isEnragedPhase = true (HP <= 50%)\nƯu tiên GuardSkill (+140), chiếm Forest/Hill,\nsăn mục tiêu thấp máu & !CanMeleeCounter (+35)
+    Phase1_Breaker : _isEnragedPhase = false (HP > 150 / 300)\nƯu tiên đánh trực diện & SiegeQuakeSkill\nkhi có quân người chơi đứng kề
+    Phase2_EnragedFortress : _isEnragedPhase = true (HP <= 150 / 300)\nƯu tiên HealSkill (HP <= 45%, 1 lần/trận),\nSiegeQuakeSkill (+4 DEF, -35% dmg, +140 điểm),\nchiếm Forest/Hill & kết liễu Archer (!CanMeleeCounter +35)
 
     Phase1_Breaker --> Phase2_EnragedFortress : TakeDamage [CurrentHp > 0 && CurrentHp * 2 <= MaxHp]\n/ _isEnragedPhase = true; Notify(OnBossPhaseChanged)
     Phase2_EnragedFortress --> Phase2_EnragedFortress : Heal [One-Way Lock]\n/ Giữ nguyên _isEnragedPhase = true

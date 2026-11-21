@@ -926,14 +926,7 @@ namespace HexStrategy.App.View
 
                 if (isVictory)
                 {
-                    _resultSummaryText.text =
-                        $"Điểm hoàn thành: +{breakdown.BaseClearScore}\n" +
-                        $"Tiêu diệt địch: +{breakdown.KillScore}\n" +
-                        $"Quân sống sót: +{breakdown.SurvivalScore}\n" +
-                        $"Thưởng vượt lượt chuẩn: +{breakdown.ParTurnScore}\n" +
-                        $"Đánh kẹp đôi (Flank): +{breakdown.FlankScore}\n" +
-                        $"Đẩy va chạm (Collision): +{breakdown.CollisionScore}\n\n" +
-                        $"<color=#FFE066><b>TỔNG ĐIỂM: {breakdown.TotalScore}</b></color>";
+                    _resultSummaryText.text = FormatVictorySummary(breakdown);
                 }
                 else
                 {
@@ -943,6 +936,24 @@ namespace HexStrategy.App.View
                         "Hãy điều chỉnh đội hình hoặc vị trí chiến thuật rồi thử lại!";
                 }
             }
+        }
+
+        public static string FormatVictorySummary(ScoreBreakdown breakdown)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine($"Điểm hoàn thành: +{breakdown.BaseClearScore}");
+            sb.AppendLine($"Tiêu diệt địch: +{breakdown.KillScore}");
+            sb.AppendLine($"Quân sống sót: +{breakdown.SurvivalScore}");
+            sb.AppendLine($"Thưởng vượt lượt chuẩn: +{breakdown.ParTurnScore}");
+            sb.AppendLine($"Đánh kẹp đôi (Flank): +{breakdown.FlankScore}");
+            if (breakdown.CollisionScore > 0)
+            {
+                sb.AppendLine($"Đẩy va chạm (Collision): +{breakdown.CollisionScore}");
+            }
+
+            sb.AppendLine();
+            sb.Append($"<color=#FFE066><b>TỔNG ĐIỂM: {breakdown.TotalScore}</b></color>");
+            return sb.ToString();
         }
 
         private void ApplyResultBannerTheme(bool isVictory, int levelIndex, bool hasNextLevel)

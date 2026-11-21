@@ -1,5 +1,5 @@
 @startuml IronHex_Class_Diagram
-title Sơ đồ Lớp UML — IronHex: Tactical Siege (HexStrategy_Nhom21_v2026)
+title Sơ đồ Lớp UML — IronHex: Tactical Siege (HexStrategy_Nhom21_v2026 — Đồng bộ 1-1 Mã nguồn)
 
 skinparam classAttributeIconSize 0
 skinparam packageStyle rectangle
@@ -14,8 +14,8 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
 
   package "Interfaces (DIP / ISP)" #EBF5FB {
     interface IInputProvider {
-      + PollNextCommand() : BattleCommand
       + HasPendingCommand() : bool
+      + PollNextCommand() : BattleCommand
     }
 
     interface ISaveStorage {
@@ -44,6 +44,7 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
     interface IPathfinder {
       + GetReachableTiles(grid : HexGrid, unit : Unit) : IReadOnlyDictionary<HexCoord, int>
       + FindShortestPath(grid : HexGrid, unit : Unit, goal : HexCoord, ignoreMoveLimit : bool) : IReadOnlyList<HexCoord>
+      + FindShortestPathFrom(grid : HexGrid, unit : Unit, startPos : HexCoord, goal : HexCoord, ignoreMoveLimit : bool) : IReadOnlyList<HexCoord>
     }
 
     interface ILevelRepository {
@@ -68,7 +69,11 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       + Add(offset : HexCoord) : HexCoord
       + Subtract(other : HexCoord) : HexCoord
       + GetNeighbors() : IReadOnlyList<HexCoord>
+      + TryGetRayDirection(target : HexCoord, maxSteps : int, out dir : HexCoord, out steps : int) : bool
+      + GetRetreatStepPath(target : HexCoord, maxSteps : int) : IReadOnlyList<HexCoord>
       + {static} FromOddR(col : int, row : int) : HexCoord
+      + ToOddR(out col : int, out row : int) : void
+      + IsInOddRBounds(width : int, height : int) : bool
     }
 
     struct CombatPreview <<ValueObject>> {
@@ -79,17 +84,20 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       - _hasHillAttackBonus : bool
       - _willTriggerCounter : bool
       - _isLethal : bool
-      + NetDamageTrade() : int
     }
 
     struct SkillPreview <<ValueObject>> {
       - _skillType : SkillType
       - _estimatedDamage : int
       - _estimatedHeal : int
-      - _causesCollision : bool
-      - _displacesFromDefensePoint : bool
-      - _displacesFromDefensiveTerrain : bool
+      - _affectedTargetsCount : int
       - _grantedDamageReduction : float
+      - _grantedDefenseBonus : int
+      - _grantedAttackBonusMultiplier : float
+      - _retreatDistance : int
+      - _durationRounds : int
+      - _grantedBlockHits : int
+      + GrantsDamageImmunity : bool
     }
 
     struct AIAction <<ValueObject>> {
@@ -105,6 +113,7 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
     }
 
     struct ScoreBreakdown <<ValueObject>> {
+      + {static} Zero : ScoreBreakdown
       - _baseClearScore : int
       - _killScore : int
       - _survivalScore : int
@@ -170,18 +179,36 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
     }
 
     enum SkillType {
-      Push
-      Guard
       Heal
+      Whirlwind
+      PiercingThrust
+      AttackBuff
+      Guard
+      RetreatShot
+      SiegeQuake
+      StoneBarrage
+      FireArrowVolley
+    }
+
+    enum BuffType {
+      Guarding
+      AttackBoost
+      DamageImmunity
     }
 
     class StatusBuff {
       - _buffType : BuffType
       - _damageReduction : float
+      - _defenseBonus : int
+      - _attackBonusMultiplier : float
       - _remainingRounds : int
-      + DamageReduction : float
+      - _consumeOnAttack : bool
+      - _remainingBlocks : int
+      + HasDamageBlock : bool
       + IsExpired : bool
+      + GrantsDamageImmunity : bool
       + TickRound() : void
+      + TryConsumeHitBlock() : bool
     }
 
     interface ISkill {
@@ -189,12 +216,17 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       + SkillType : SkillType
       + MaxCooldown : int
       + CurrentCooldown : int
+      + MaxUsesPerBattle : int
+      + UsesUsed : int
+      + IsExhausted : bool
       + IsReady : bool
+      + EndsCasterTurn : bool
       + CanExecute(session : BattleSession, caster : Unit, targetCoord : HexCoord) : bool
+      + CanExecuteFromPosition(session : BattleSession, caster : Unit, castPos : HexCoord, targetCoord : HexCoord) : bool
       + PreviewEffect(session : BattleSession, caster : Unit, castPos : HexCoord, targetCoord : HexCoord) : SkillPreview
       + Execute(session : BattleSession, caster : Unit, targetCoord : HexCoord) : SkillExecutionResult
       + TickCooldown() : void
-      + RestoreCooldown(cooldown : int) : void
+      + RestoreState(cooldown : int, usesUsed : int) : void
     }
 
     abstract class SkillBase {
@@ -204,34 +236,89 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       - _currentCooldown : int
       - _minRange : int
       - _maxRange : int
-      # TriggerCooldown() : void
-      + CanExecute(session : BattleSession, caster : Unit, targetCoord : HexCoord) : bool
-      + {abstract} PreviewEffect(session : BattleSession, caster : Unit, castPos : HexCoord, targetCoord : HexCoord) : SkillPreview
-      + {abstract} Execute(session : BattleSession, caster : Unit, targetCoord : HexCoord) : SkillExecutionResult
+      - _maxUsesPerBattle : int
+      - _usesUsed : int
+      + EndsCasterTurn : bool
+      # ConsumeUseAndTriggerCooldown() : void
+      + CanExecute(...) : bool
+      + CanExecuteFromPosition(...) : bool
+      + {abstract} PreviewEffect(...) : SkillPreview
+      + {abstract} Execute(...) : SkillExecutionResult
       + TickCooldown() : void
-      + RestoreCooldown(cooldown : int) : void
-    }
-
-    class PushSkill {
-      - _damageMultiplier : float
-      - _pushDistance : int
-      - _collisionDamage : int
-      - _ruleEngine : RuleEngine
-      + PreviewEffect(...) : SkillPreview
-      + Execute(...) : SkillExecutionResult
-    }
-
-    class GuardSkill {
-      - _damageReduction : float
-      - _durationRounds : int
-      + PreviewEffect(...) : SkillPreview
-      + Execute(...) : SkillExecutionResult
+      + RestoreState(cooldown : int, usesUsed : int) : void
     }
 
     class HealSkill {
       - _healAmount : int
       + PreviewEffect(...) : SkillPreview
       + Execute(...) : SkillExecutionResult
+    }
+
+    class GuardSkill {
+      - _aoeRadius : int
+      - _damageReduction : float
+      - _durationRounds : int
+      - _blockHits : int
+      + PreviewEffect(...) : SkillPreview
+      + Execute(...) : SkillExecutionResult
+    }
+
+    class AttackBuffSkill {
+      - _attackBonusMultiplier : float
+      - _durationRounds : int
+      + EndsCasterTurn : bool
+      + PreviewEffect(...) : SkillPreview
+      + Execute(...) : SkillExecutionResult
+    }
+
+    class WhirlwindSkill {
+      - _damageMultiplier : float
+      - _ruleEngine : RuleEngine
+      + PreviewEffect(...) : SkillPreview
+      + Execute(...) : SkillExecutionResult
+    }
+
+    class PiercingThrustSkill {
+      - _damageMultiplier : float
+      - _lineLength : int
+      - _ruleEngine : RuleEngine
+      + PreviewEffect(...) : SkillPreview
+      + Execute(...) : SkillExecutionResult
+    }
+
+    class RetreatShotSkill {
+      - _damageMultiplier : float
+      - _retreatDistance : int
+      - _ruleEngine : RuleEngine
+      + PreviewEffect(...) : SkillPreview
+      + Execute(...) : SkillExecutionResult
+    }
+
+    class SiegeQuakeSkill {
+      - _damageMultiplier : float
+      - _defenseBonus : int
+      - _damageReduction : float
+      - _durationRounds : int
+      - _ruleEngine : RuleEngine
+      + PreviewEffect(...) : SkillPreview
+      + Execute(...) : SkillExecutionResult
+    }
+
+    abstract class TacticalAoESkillBase {
+      + {static} CommanderCasterId : string
+      - _baseDamage : int
+      - _aoeRadius : int
+      - _ruleEngine : RuleEngine
+      + PreviewEffect(...) : SkillPreview
+      + Execute(...) : SkillExecutionResult
+    }
+
+    class StoneBarrageSkill {
+      + StoneBarrageSkill(...)
+    }
+
+    class FireArrowVolleySkill {
+      + FireArrowVolleySkill(...)
     }
 
     abstract class Unit {
@@ -250,6 +337,7 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       - _maxRange : int
       - _hasMoved : bool
       - _hasActed : bool
+      - _canMeleeCounter : bool
       - _skills : List<ISkill>
       - _activeBuffs : List<StatusBuff>
       + IsAlive : bool
@@ -263,28 +351,27 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       + ForceDisplaceTo(destination : HexCoord) : void
       + GetEffectiveMaxRange(terrain : TerrainType) : int
       + ApplyBuff(buff : StatusBuff) : void
+      + TryConsumeDamageBlock() : bool
       + GetTotalDamageReduction() : float
+      + GetTotalDefenseBonus() : int
+      + GetTotalAttackMultiplier() : float
+      + ConsumeAttackBuffs() : void
       + TickTurnStart() : void
       + MarkActed() : void
+      + RestoreState(...) : void
     }
 
-    class SwordUnit {
-      + SwordUnit(...)
-    }
-    class AxeUnit {
-      + AxeUnit(...)
-    }
-    class LanceUnit {
-      + LanceUnit(...)
-    }
+    class SwordUnit
+    class AxeUnit
+    class LanceUnit
+    class ShieldUnit
+
     class ArcherUnit {
       - _hillRangeBonus : int
       + CanMeleeCounter : bool
       + GetEffectiveMaxRange(terrain : TerrainType) : int
     }
-    class ShieldUnit {
-      + ShieldUnit(...)
-    }
+
     class BossUnit {
       - _isEnragedPhase : bool
       - _enrageThreshold : float
@@ -300,28 +387,28 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       - _defenseBonus : int
       - _attackMultiplier : float
       - _isPassable : bool
-      - _triggersCollision : bool
       - _isDefensePoint : bool
       - _occupant : Unit
       + IsOccupied : bool
-      + CanPassThrough(moverFaction : Faction) : bool
+      + CanPassThrough(mover : Unit) : bool
       + CanStopOn() : bool
       + PlaceUnit(unit : Unit) : void
       + RemoveUnit() : void
     }
 
     class HexGrid {
+      + {static} MaxPlayerDeploymentDepth : int = 2
       - _width : int
       - _height : int
       - _tiles : Dictionary<HexCoord, HexTile>
       - _defensePoint : HexCoord?
       + Tiles : IReadOnlyDictionary<HexCoord, HexTile>
       + IsInBounds(coord : HexCoord) : bool
+      + IsInPlayerDeploymentZone(coord : HexCoord) : bool
       + GetTile(coord : HexCoord) : HexTile
       + GetNeighborTiles(coord : HexCoord) : IReadOnlyList<HexTile>
       + MoveUnit(unit : Unit, to : HexCoord) : void
       + IsFlanking(attacker : Unit, attackerPos : HexCoord, target : Unit) : bool
-      + GetPushDestination(casterPos : HexCoord, targetPos : HexCoord) : HexCoord
     }
 
     class BattleMetrics {
@@ -330,7 +417,6 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       - _collisionCount : int
       + RecordKill() : void
       + RecordFlank() : void
-      + RecordCollision() : void
       + Restore(kills : int, flanks : int, collisions : int) : void
     }
 
@@ -338,18 +424,22 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       - _levelId : string
       - _grid : HexGrid
       - _units : List<Unit>
+      - _playerTacticalSkills : List<ISkill>
+      - _initialSquadDeployment : List<SquadSlotSelection>
       - _metrics : BattleMetrics
       - _currentRound : int
       - _currentPhase : TurnPhase
       - _objectiveType : ObjectiveType
       + Units : IReadOnlyList<Unit>
+      + PlayerTacticalSkills : IReadOnlyList<ISkill>
       + RegisterUnit(unit : Unit) : void
       + GetAliveUnits(faction : Faction) : IReadOnlyList<Unit>
       + GetUnitById(id : string) : Unit
+      + CaptureCurrentDeployment() : void
+      + TickPlayerTacticalSkillCooldowns() : void
       + RemoveDefeatedFromGrid() : void
-      + SetPhase(nextPhase : TurnPhase) : void
-      + AdvanceRound() : void
-      + CreateSnapshot(unlockedLevel : int, campaignScore : int) : BattleSnapshot
+      + CreateSnapshot(...) : BattleSnapshot
+      + {static} FromSnapshot(...) : BattleSession
     }
   }
 
@@ -364,6 +454,10 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
 
     abstract class DamageCalculatorDecorator {
       # _inner : IDamageCalculator
+      + Evaluate(request : DamageRequest) : DamageCalculation
+    }
+
+    class AttackBuffDecorator {
       + Evaluate(request : DamageRequest) : DamageCalculation
     }
 
@@ -394,6 +488,7 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
     interface IUnitFactory {
       + CreateUnit(id : string, faction : Faction, unitClass : UnitClass, pos : HexCoord, aiType : AIType?, statScale : float) : Unit
       + RestoreUnit(snapshot : UnitSnapshot) : Unit
+      + CreatePlayerTacticalSkills() : IReadOnlyList<ISkill>
     }
 
     class UnitFactory {
@@ -401,10 +496,11 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       - _ruleEngine : RuleEngine
       + CreateUnit(...) : Unit
       + RestoreUnit(snapshot : UnitSnapshot) : Unit
+      + CreatePlayerTacticalSkills() : IReadOnlyList<ISkill>
     }
   }
 
-  package "AI (Strategy Pattern)" #FDEDEC {
+  package "AI (Strategy & Template Method)" #FDEDEC {
     interface IAIStrategy {
       + DecideAction(session : BattleSession, actingUnit : Unit) : AIAction
     }
@@ -419,50 +515,37 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       # {abstract} DecideFallbackMove(...) : AIAction
     }
 
-    class AggressiveAI {
-      # ScorePosition(...) : float
-      # ScoreAttack(...) : float
-      # ScoreSkill(...) : float
-      # DecideFallbackMove(...) : AIAction
-    }
-
-    class TriangleHunterAI {
-      # ScorePosition(...) : float
-      # ScoreAttack(...) : float
-      # ScoreSkill(...) : float
-      # DecideFallbackMove(...) : AIAction
-    }
-
-    class BossAI {
-      # ScorePosition(...) : float
-      # ScoreAttack(...) : float
-      # ScoreSkill(...) : float
-      # DecideFallbackMove(...) : AIAction
-    }
+    class AggressiveAI
+    class TriangleHunterAI
+    class BossAI
   }
 
   package "Rules (Domain Services & Orchestrator)" #EAFAF1 {
     class RuleEngine {
       - _balance : BalanceConfig
-      + GetTriangleRelation(atk : WeaponType, def : WeaponType) : TriangleRelation
+      + {static} GetTriangleRelation(atk : WeaponType, def : WeaponType) : TriangleRelation
       + BuildDamagePipeline(request : DamageRequest) : IDamageCalculator
-      + CalculateAttackPreview(session : BattleSession, attacker : Unit, attackerPos : HexCoord, defender : Unit) : CombatPreview
-      + ResolveAttack(session : BattleSession, attacker : Unit, defender : Unit) : CombatResolution
-      + CalculateSkillDamage(session : BattleSession, caster : Unit, target : Unit, multiplier : float) : int
-      + ApplyCollisionDamage(target : Unit, rawCollisionDmg : int) : int
+      + CalculateAttackPreview(...) : CombatPreview
+      + ResolveAttack(...) : CombatResolution
+      + ApplyHitDamage(target : Unit, computedDamage : int) : void
+      + CalculateSkillDamage(...) : int
+      + CalculateTacticalSkillDamage(session : BattleSession, target : Unit, baseDamage : int) : int
     }
 
     class Pathfinder {
       + GetReachableTiles(grid : HexGrid, unit : Unit) : IReadOnlyDictionary<HexCoord, int>
-      + FindShortestPath(grid : HexGrid, unit : Unit, goal : HexCoord, ignoreMoveLimit : bool) : IReadOnlyList<HexCoord>
+      + FindShortestPath(...) : IReadOnlyList<HexCoord>
+      + FindShortestPathFrom(...) : IReadOnlyList<HexCoord>
       - {static} ReconstructPath(...) : IReadOnlyList<HexCoord>
     }
 
     class MoveValidator {
       - _pathfinder : IPathfinder
-      + ValidateMove(session : BattleSession, unit : Unit, destination : HexCoord) : void
-      + ValidateAttack(session : BattleSession, attacker : Unit, target : Unit) : void
-      + ValidateSkill(session : BattleSession, caster : Unit, skillId : string, targetCoord : HexCoord) : void
+      + ValidateMove(...) : void
+      + ValidateAttack(...) : void
+      + ValidateSkill(...) : void
+      + ValidatePlayerTacticalSkill(...) : void
+      + ValidateDeploymentReposition(...) : void
     }
 
     class SquadSetupValidator {
@@ -471,6 +554,7 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
 
     class VictoryEvaluator {
       + Evaluate(session : BattleSession, isEndOfEnemyPhase : bool) : BattleOutcome
+      + {static} IsDefensePointCaptured(session : BattleSession) : bool
     }
 
     class ScoreCalculator {
@@ -482,6 +566,7 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       - _storage : ISaveStorage
       + GetTopScores() : IReadOnlyList<HighScoreEntry>
       + SubmitScore(entry : HighScoreEntry) : IReadOnlyList<HighScoreEntry>
+      + ResetAndSubmitScore(entry : HighScoreEntry) : IReadOnlyList<HighScoreEntry>
     }
 
     class TurnManager {
@@ -495,9 +580,12 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       - _observers : List<IGameObserver>
       + Subscribe(observer : IGameObserver) : void
       + Unsubscribe(observer : IGameObserver) : void
+      + RepositionDeploymentUnit(unitId : string, destination : HexCoord) : void
+      + ConfirmDeployment() : void
       + ExecutePlayerMove(unitId : string, dest : HexCoord) : void
       + ExecutePlayerAttack(attackerId : string, targetId : string) : void
       + ExecutePlayerSkill(casterId : string, skillId : string, targetCoord : HexCoord) : void
+      + ExecutePlayerTacticalSkill(skillId : string, targetCoord : HexCoord) : void
       + ExecutePlayerWait(unitId : string) : void
       + EndPlayerTurn() : void
       + ExecuteEnemyPhase() : void
@@ -519,12 +607,14 @@ package "HexStrategy.Data (Persistence & Config JSON)" #FEF5E7 {
   class JsonBalanceLoader {
     - _streamingAssetsRoot : string
     + LoadBalanceConfig() : BalanceConfig
+    + ParseAndValidate(json : string, sourceName : string) : BalanceConfig
   }
 
   class JsonLevelLoader {
     - _streamingAssetsRoot : string
     + LoadLevel(levelId : string) : LevelDefinition
     + LoadAllLevels() : IReadOnlyList<LevelDefinition>
+    + ParseAndValidate(json : string, sourceName : string) : LevelDefinition
   }
 
   class JsonSaveStorage {
@@ -548,45 +638,64 @@ package "HexStrategy.Data (Persistence & Config JSON)" #FEF5E7 {
 ' ============================================================================
 package "HexStrategy.App (Unity Thin Adapters)" #F5EEF8 {
   class GameBootstrap <<CompositionRoot>> {
+    + BootstrapDependencies(streamingAssetsRoot : string, persistentDataRoot : string) : void
     + BuildBattleController(levelId : string, squad : IReadOnlyList<SquadSlotSelection>) : BattleController
+    + LoadSavedBattle() : bool
+    + RestartCurrentBattle() : void
   }
 
   class BattleController {
     - _inputProvider : IInputProvider
     - _turnManager : TurnManager
+    - _ruleEngine : RuleEngine
+    - _pathfinder : IPathfinder
     - _saveStorage : ISaveStorage
     - _isPaused : bool
     + ProcessInputTick() : void
     + TogglePause() : void
-    + SaveCurrentBattle() : void
+    + SaveCurrentBattle() : bool
   }
 
   class UnityInputAdapter {
-    + PollNextCommand() : BattleCommand
     + HasPendingCommand() : bool
+    + PollNextCommand() : BattleCommand
+    + PollUnityInputs(deltaTime : float) : void
+  }
+
+  class HexCoordinateMapper {
+    + HexToWorld(coord : HexCoord, z : float) : Vector3
+    + WorldToHex(worldPos : Vector3) : HexCoord
   }
 
   class BattleView {
-    + OnUnitMoved(...) : void
-    + OnUnitDamaged(...) : void
-    + OnSkillUsed(...) : void
-    + OnUnitDefeated(...) : void
-    + OnBossPhaseChanged(...) : void
-    + OnTurnChanged(...) : void
-    + OnBattleEnded(...) : void
+    - _spriteFactory : ProceduralHexSpriteFactory
+    - _downstreamObservers : List<IGameObserver>
+    + BindSession(session : BattleSession) : void
+    + ClearBoard() : void
   }
 
   class HudView {
-    + OnTurnChanged(...) : void
-    + OnBattleEnded(...) : void
-    + ShowCombatPreview(preview : CombatPreview) : void
+    - _uiSprites : ProceduralUiSpriteFactory
+    + ShowBattleHud(session : BattleSession, levelTitle : string) : void
+    + {static} FormatVictorySummary(breakdown : ScoreBreakdown) : string
   }
 
   class AudioController {
-    + OnUnitMoved(...) : void
-    + OnUnitDamaged(...) : void
-    + OnSkillUsed(...) : void
-    + OnBattleEnded(...) : void
+    - _mixState : AudioMixState
+    - _proceduralFactory : ProceduralAudioClipFactory
+    + ToggleBgmMute() : void
+    + ToggleSfxMute() : void
+    + ToggleAllMute() : bool
+  }
+
+  class AudioMixState {
+    - _bgmVolume : float
+    - _sfxVolume : float
+    - _isBgmMuted : bool
+    - _isSfxMuted : bool
+    - _isPausedDucked : bool
+    + EffectiveBgmVolume : float
+    + EffectiveSfxVolume : float
   }
 }
 
@@ -600,14 +709,22 @@ Unit <|-- ArcherUnit
 Unit <|-- ShieldUnit
 Unit <|-- BossUnit
 
-SkillBase <|-- PushSkill
-SkillBase <|-- GuardSkill
 SkillBase <|-- HealSkill
+SkillBase <|-- GuardSkill
+SkillBase <|-- AttackBuffSkill
+SkillBase <|-- WhirlwindSkill
+SkillBase <|-- PiercingThrustSkill
+SkillBase <|-- RetreatShotSkill
+SkillBase <|-- SiegeQuakeSkill
+SkillBase <|-- TacticalAoESkillBase
+TacticalAoESkillBase <|-- StoneBarrageSkill
+TacticalAoESkillBase <|-- FireArrowVolleySkill
 
 AIStrategyBase <|-- AggressiveAI
 AIStrategyBase <|-- TriangleHunterAI
 AIStrategyBase <|-- BossAI
 
+DamageCalculatorDecorator <|-- AttackBuffDecorator
 DamageCalculatorDecorator <|-- TriangleModifierDecorator
 DamageCalculatorDecorator <|-- TerrainModifierDecorator
 DamageCalculatorDecorator <|-- FlankingModifierDecorator
@@ -634,6 +751,7 @@ ISaveStorage <|.. JsonSaveStorage
 IRandomProvider <|.. SystemRandomProvider
 
 IInputProvider <|.. UnityInputAdapter
+IGameObserver <|.. GameBootstrap
 IGameObserver <|.. BattleView
 IGameObserver <|.. HudView
 IGameObserver <|.. AudioController
@@ -641,16 +759,18 @@ IGameObserver <|.. AudioController
 ' ============================================================================
 ' 3. COMPOSITION (Tạo & hủy nội bộ vòng đời chặt: *--)
 ' ============================================================================
-HexGrid "1" *-- "35..88" HexTile : owns lifecycle
+HexGrid "1" *-- "88..165" HexTile : owns lifecycle
 BattleSession "1" *-- "1" HexGrid : creates & owns
 BattleSession "1" *-- "1" BattleMetrics : creates & owns
 Unit "1" *-- "0..*" StatusBuff : owns lifecycle
+AudioController "1" *-- "1" AudioMixState : owns lifecycle
 
 ' ============================================================================
 ' 4. AGGREGATION (Truyền từ ngoài vào, vòng đời độc lập: o--)
 ' ============================================================================
 BattleSession "1" o-- "1..*" Unit : aggregates units
-Unit "1" o-- "1..2" ISkill : injected skills
+BattleSession "1" o-- "0..2" ISkill : player tactical skills
+Unit "1" o-- "2" ISkill : injected skills
 TurnManager "1" o-- "0..*" IGameObserver : subscribers
 TurnManager "1" o-- "3" IAIStrategy : injected strategies
 DamageCalculatorDecorator "1" o-- "1" IDamageCalculator : wraps _inner
@@ -668,11 +788,16 @@ TurnManager --> ScoreCalculator : _scoreCalculator
 MoveValidator --> IPathfinder : _pathfinder
 AIStrategyBase --> RuleEngine : _ruleEngine
 AIStrategyBase --> IPathfinder : _pathfinder
-PushSkill --> RuleEngine : _ruleEngine
+WhirlwindSkill --> RuleEngine : _ruleEngine
+PiercingThrustSkill --> RuleEngine : _ruleEngine
+RetreatShotSkill --> RuleEngine : _ruleEngine
+SiegeQuakeSkill --> RuleEngine : _ruleEngine
+TacticalAoESkillBase --> RuleEngine : _ruleEngine
 HighScoreService --> ISaveStorage : _storage
 BattleController --> IInputProvider : _inputProvider
 BattleController --> TurnManager : _turnManager
 BattleController --> ISaveStorage : _saveStorage
+UnityInputAdapter --> HexCoordinateMapper : _mapper
 
 ' ============================================================================
 ' 6. DEPENDENCY (Dùng tạm qua tham số / tạo ngắn hạn / ném ngoại lệ: ..>)

@@ -115,11 +115,6 @@ namespace HexStrategy.Core.Entities
             _currentCooldown = Math.Max(0, _currentCooldown - 1);
         }
 
-        public void RestoreCooldown(int cooldown)
-        {
-            RestoreState(cooldown, _usesUsed);
-        }
-
         public void RestoreState(int cooldown, int usesUsed)
         {
             if (cooldown < 0 || cooldown > _maxCooldown)

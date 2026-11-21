@@ -23,6 +23,7 @@ namespace HexStrategy.Core.Entities
         private bool _hasMoved;
         private bool _hasActed;
         private readonly AIType? _aiType;
+        private readonly bool _canMeleeCounter;
         private readonly List<ISkill> _skills;
         private readonly List<StatusBuff> _activeBuffs;
 
@@ -39,7 +40,8 @@ namespace HexStrategy.Core.Entities
             int minRange,
             int maxRange,
             AIType? aiType,
-            IReadOnlyList<ISkill> skills)
+            IReadOnlyList<ISkill> skills,
+            bool canMeleeCounter = true)
         {
             if (string.IsNullOrWhiteSpace(id))
             {
@@ -109,6 +111,7 @@ namespace HexStrategy.Core.Entities
             _hasMoved = false;
             _hasActed = false;
             _aiType = aiType;
+            _canMeleeCounter = canMeleeCounter;
             _activeBuffs = new List<StatusBuff>();
         }
 
@@ -129,7 +132,7 @@ namespace HexStrategy.Core.Entities
         public bool HasActed => _hasActed;
         public AIType? AIType => _aiType;
         public bool IsAlive => _currentHp > 0;
-        public virtual bool CanMeleeCounter => true;
+        public virtual bool CanMeleeCounter => _canMeleeCounter;
         public virtual bool IsEnragedPhase => false;
         public IReadOnlyList<ISkill> Skills => _skills;
         public IReadOnlyList<StatusBuff> ActiveBuffs => _activeBuffs;
