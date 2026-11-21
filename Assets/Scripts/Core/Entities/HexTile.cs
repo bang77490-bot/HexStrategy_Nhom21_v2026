@@ -10,7 +10,6 @@ namespace HexStrategy.Core.Entities
         private readonly int _defenseBonus;
         private readonly float _attackMultiplier;
         private readonly bool _isPassable;
-        private readonly bool _triggersCollision;
         private readonly bool _isDefensePoint;
         private Unit _occupant;
 
@@ -21,7 +20,6 @@ namespace HexStrategy.Core.Entities
             int defenseBonus,
             float attackMultiplier,
             bool isPassable,
-            bool triggersCollision,
             bool isDefensePoint)
         {
             if (moveCost < 1)
@@ -52,7 +50,6 @@ namespace HexStrategy.Core.Entities
             _defenseBonus = defenseBonus;
             _attackMultiplier = attackMultiplier;
             _isPassable = isPassable;
-            _triggersCollision = triggersCollision;
             _isDefensePoint = isDefensePoint;
             _occupant = null;
         }
@@ -63,7 +60,6 @@ namespace HexStrategy.Core.Entities
         public int DefenseBonus => _defenseBonus;
         public float AttackMultiplier => _attackMultiplier;
         public bool IsPassable => _isPassable;
-        public bool TriggersCollision => _triggersCollision;
         public bool IsDefensePoint => _isDefensePoint;
         public Unit Occupant => _occupant;
         public bool IsOccupied => _occupant != null;

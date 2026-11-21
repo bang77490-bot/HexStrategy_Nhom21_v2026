@@ -8,23 +8,20 @@ namespace HexStrategy.Core.Entities
     {
         private readonly int _enemyKills;
         private readonly int _flankCount;
-        private readonly int _collisionCount;
 
-        public BattleMetricsSnapshot(int enemyKills, int flankCount, int collisionCount)
+        public BattleMetricsSnapshot(int enemyKills, int flankCount)
         {
-            if (enemyKills < 0 || flankCount < 0 || collisionCount < 0)
+            if (enemyKills < 0 || flankCount < 0)
             {
                 throw new SaveCorruptedException("BattleMetricsSnapshot values cannot be negative.");
             }
 
             _enemyKills = enemyKills;
             _flankCount = flankCount;
-            _collisionCount = collisionCount;
         }
 
         public int EnemyKills => _enemyKills;
         public int FlankCount => _flankCount;
-        public int CollisionCount => _collisionCount;
     }
 
     public readonly struct SkillStateSnapshot

@@ -89,8 +89,7 @@ namespace HexStrategy.Data
                 JsonValidationHelper.RequireInt(obj, "killBonus", "balance.scoring", exFactory),
                 JsonValidationHelper.RequireInt(obj, "survivingUnitBonus", "balance.scoring", exFactory),
                 JsonValidationHelper.RequireInt(obj, "parTurnSavedBonus", "balance.scoring", exFactory),
-                JsonValidationHelper.RequireInt(obj, "flankHitBonus", "balance.scoring", exFactory),
-                JsonValidationHelper.RequireInt(obj, "collisionHitBonus", "balance.scoring", exFactory));
+                JsonValidationHelper.RequireInt(obj, "flankHitBonus", "balance.scoring", exFactory));
         }
 
         private static Dictionary<TerrainType, TerrainConfig> ParseTerrains(
@@ -118,8 +117,7 @@ namespace HexStrategy.Data
                     JsonValidationHelper.RequireInt(tileObj, "defenseBonus", ctx, exFactory),
                     JsonValidationHelper.RequireFloat(tileObj, "attackMultiplier", ctx, exFactory),
                     JsonValidationHelper.RequireInt(tileObj, "archerRangeBonus", ctx, exFactory),
-                    JsonValidationHelper.RequireBool(tileObj, "isPassable", ctx, exFactory),
-                    JsonValidationHelper.RequireBool(tileObj, "triggersCollision", ctx, exFactory));
+                    JsonValidationHelper.RequireBool(tileObj, "isPassable", ctx, exFactory));
 
                 terrains[terrainType] = config;
             }

@@ -4,6 +4,7 @@ using HexStrategy.Core.Entities;
 using HexStrategy.Core.Interfaces;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.UI;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -96,6 +97,11 @@ namespace HexStrategy.App.Input
                 return;
             }
 
+            if (IsTypingInTextInput())
+            {
+                return;
+            }
+
             if (WasHelpKeyPressedThisFrame())
             {
                 OnToggleHelpHotkeyPressed?.Invoke();
@@ -109,6 +115,18 @@ namespace HexStrategy.App.Input
             HandleCameraControls(deltaTime);
             HandleActionHotkeys();
             HandlePointerHoverAndClicks();
+        }
+
+        private static bool IsTypingInTextInput()
+        {
+            EventSystem current = EventSystem.current;
+            if (current == null || current.currentSelectedGameObject == null)
+            {
+                return false;
+            }
+
+            InputField inputField = current.currentSelectedGameObject.GetComponent<InputField>();
+            return inputField != null && inputField.isFocused;
         }
 
         private void HandleActionHotkeys()

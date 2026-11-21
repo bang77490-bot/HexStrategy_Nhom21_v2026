@@ -149,7 +149,6 @@ namespace HexStrategy.Core.Entities
                 targetCoord,
                 target.Id,
                 skillDamage: damage,
-                collisionDamage: 0,
                 healAmount: 0,
                 targetDisplaced: false,
                 displacedTo: target.Position,

@@ -2,21 +2,23 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Text;
 using HexStrategy.Core.Entities;
 using HexStrategy.Core.Exceptions;
-using HexStrategy.Core.Interfaces;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace HexStrategy.Data
 {
-    public sealed class JsonSaveStorage : ISaveStorage
+    public sealed class JsonSaveStorage : ISaveSlotStorage
     {
         public const string SupportedSchemaVersion = "1.0";
         public const int DefaultMaxHighScores = 10;
+        public const int DefaultMaxSaveSlots = 5;
+        public const int MaxSaveNameLength = 40;
 
         private readonly string _persistentDataRoot;
-        private readonly string _saveFilePath;
+        private readonly string _savesDirectory;
         private readonly string _highScoresFilePath;
 
         public JsonSaveStorage(string persistentDataRoot)
@@ -27,22 +29,272 @@ namespace HexStrategy.Data
             }
 
             _persistentDataRoot = persistentDataRoot;
-            _saveFilePath = Path.Combine(_persistentDataRoot, "saves", "save_slot_1.json");
+            _savesDirectory = Path.Combine(_persistentDataRoot, "saves");
             _highScoresFilePath = Path.Combine(_persistentDataRoot, "highscores.json");
+        }
+
+        public int MaxSaveSlots => DefaultMaxSaveSlots;
+
+        public string GetSlotFilePath(int slotIndex)
+        {
+            ValidateSlotIndex(slotIndex);
+            return Path.Combine(_savesDirectory, $"save_slot_{slotIndex}.json");
+        }
+
+        public static int ExtractLevelNumber(string levelId)
+        {
+            if (string.IsNullOrWhiteSpace(levelId))
+            {
+                return 0;
+            }
+
+            int end = levelId.Length - 1;
+            while (end >= 0 && !char.IsDigit(levelId[end]))
+            {
+                end--;
+            }
+
+            if (end < 0)
+            {
+                return 0;
+            }
+
+            int start = end;
+            while (start > 0 && char.IsDigit(levelId[start - 1]))
+            {
+                start--;
+            }
+
+            string digits = levelId.Substring(start, end - start + 1);
+            return int.TryParse(digits, NumberStyles.Integer, CultureInfo.InvariantCulture, out int num) && num > 0
+                ? num
+                : 0;
+        }
+
+        public static string FormatDefaultSaveName(string levelId, int currentRound)
+        {
+            int safeRound = currentRound > 0 ? currentRound : 1;
+            int levelNum = ExtractLevelNumber(levelId);
+            return levelNum > 0
+                ? $"Màn {levelNum} - Lượt {safeRound}"
+                : $"{(string.IsNullOrWhiteSpace(levelId) ? "Trận đấu" : levelId.Trim())} - Lượt {safeRound}";
+        }
+
+        public static string NormalizeSaveName(string rawName, string levelId, int currentRound)
+        {
+            if (string.IsNullOrWhiteSpace(rawName))
+            {
+                return FormatDefaultSaveName(levelId, currentRound);
+            }
+
+            var sb = new StringBuilder(rawName.Length);
+            bool previousWasSpace = false;
+            for (int i = 0; i < rawName.Length; i++)
+            {
+                char ch = rawName[i];
+                if (char.IsControl(ch) || char.IsWhiteSpace(ch))
+                {
+                    if (!previousWasSpace && sb.Length > 0)
+                    {
+                        sb.Append(' ');
+                        previousWasSpace = true;
+                    }
+                }
+                else
+                {
+                    sb.Append(ch);
+                    previousWasSpace = false;
+                }
+            }
+
+            string cleaned = sb.ToString().Trim();
+            if (string.IsNullOrEmpty(cleaned))
+            {
+                return FormatDefaultSaveName(levelId, currentRound);
+            }
+
+            if (cleaned.Length > MaxSaveNameLength)
+            {
+                cleaned = cleaned.Substring(0, MaxSaveNameLength).TrimEnd();
+            }
+
+            return string.IsNullOrEmpty(cleaned)
+                ? FormatDefaultSaveName(levelId, currentRound)
+                : cleaned;
         }
 
         public bool HasSavedBattle()
         {
-            return File.Exists(_saveFilePath);
+            for (int slot = 1; slot <= DefaultMaxSaveSlots; slot++)
+            {
+                if (File.Exists(GetSlotFilePath(slot)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public int FindFirstEmptySlot()
+        {
+            for (int slot = 1; slot <= DefaultMaxSaveSlots; slot++)
+            {
+                if (!File.Exists(GetSlotFilePath(slot)))
+                {
+                    return slot;
+                }
+            }
+
+            return -1;
+        }
+
+        public bool AreAllSlotsFull()
+        {
+            return FindFirstEmptySlot() < 0;
+        }
+
+        public IReadOnlyList<SaveSlotInfo> GetSaveSlots()
+        {
+            var result = new List<SaveSlotInfo>(DefaultMaxSaveSlots);
+            for (int slot = 1; slot <= DefaultMaxSaveSlots; slot++)
+            {
+                result.Add(GetSaveSlotInfo(slot));
+            }
+
+            return result;
+        }
+
+        public SaveSlotInfo GetSaveSlotInfo(int slotIndex)
+        {
+            ValidateSlotIndex(slotIndex);
+            string slotPath = GetSlotFilePath(slotIndex);
+            if (!File.Exists(slotPath))
+            {
+                return SaveSlotInfo.CreateEmpty(slotIndex);
+            }
+
+            try
+            {
+                string json = File.ReadAllText(slotPath);
+                BattleSnapshot snapshot = ParseAndValidateBattleSlot(
+                    json,
+                    slotPath,
+                    out string saveName);
+
+                return BuildSlotInfo(slotIndex, saveName, snapshot);
+            }
+            catch (SaveCorruptedException ex)
+            {
+                return SaveSlotInfo.CreateCorrupted(slotIndex, ex.Message);
+            }
+            catch (IOException ex)
+            {
+                return SaveSlotInfo.CreateCorrupted(slotIndex, $"Failed to read save slot {slotIndex}: {ex.Message}");
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return SaveSlotInfo.CreateCorrupted(slotIndex, $"Access denied reading save slot {slotIndex}: {ex.Message}");
+            }
         }
 
         public void SaveBattle(BattleSnapshot snapshot)
         {
+            SaveBattleToSlot(1, snapshot, saveName: null);
+        }
+
+        public SaveSlotInfo SaveBattleToSlot(int slotIndex, BattleSnapshot snapshot, string saveName = null)
+        {
+            ValidateSlotIndex(slotIndex);
             if (snapshot == null)
             {
                 throw new SaveCorruptedException("Cannot save a null BattleSnapshot.");
             }
 
+            string normalizedName = NormalizeSaveName(saveName, snapshot.LevelId, snapshot.CurrentRound);
+            string json = SerializeBattleSnapshot(snapshot, normalizedName);
+            WriteFileAtomic(GetSlotFilePath(slotIndex), json);
+            return BuildSlotInfo(slotIndex, normalizedName, snapshot);
+        }
+
+        public BattleSnapshot LoadBattle()
+        {
+            return LoadBattleFromSlot(1);
+        }
+
+        public BattleSnapshot LoadBattleFromSlot(int slotIndex)
+        {
+            ValidateSlotIndex(slotIndex);
+            string slotPath = GetSlotFilePath(slotIndex);
+            if (!File.Exists(slotPath))
+            {
+                throw new SaveCorruptedException($"Save file not found at '{slotPath}'.");
+            }
+
+            string json;
+            try
+            {
+                json = File.ReadAllText(slotPath);
+            }
+            catch (IOException ex)
+            {
+                throw new SaveCorruptedException($"Failed to read save file '{slotPath}'.", ex);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                throw new SaveCorruptedException($"Access denied reading save file '{slotPath}'.", ex);
+            }
+
+            return ParseAndValidateBattleSlot(json, slotPath, out _);
+        }
+
+        public void DeleteSaveSlot(int slotIndex)
+        {
+            ValidateSlotIndex(slotIndex);
+            string slotPath = GetSlotFilePath(slotIndex);
+            string tempPath = slotPath + ".tmp";
+
+            try
+            {
+                if (File.Exists(slotPath))
+                {
+                    File.Delete(slotPath);
+                }
+
+                if (File.Exists(tempPath))
+                {
+                    File.Delete(tempPath);
+                }
+            }
+            catch (IOException ex)
+            {
+                throw new SaveCorruptedException($"Failed to delete save file '{slotPath}'.", ex);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                throw new SaveCorruptedException($"Access denied deleting save file '{slotPath}'.", ex);
+            }
+        }
+
+        public SaveSlotInfo DeleteAndSaveBattleToSlot(int slotIndexToDelete, BattleSnapshot snapshot, string saveName = null)
+        {
+            ValidateSlotIndex(slotIndexToDelete);
+            if (snapshot == null)
+            {
+                throw new SaveCorruptedException("Cannot save a null BattleSnapshot.");
+            }
+
+            // Prepare & validate serialized payload before permanently deleting the old slot file
+            string normalizedName = NormalizeSaveName(saveName, snapshot.LevelId, snapshot.CurrentRound);
+            string json = SerializeBattleSnapshot(snapshot, normalizedName);
+
+            DeleteSaveSlot(slotIndexToDelete);
+            WriteFileAtomic(GetSlotFilePath(slotIndexToDelete), json);
+            return BuildSlotInfo(slotIndexToDelete, normalizedName, snapshot);
+        }
+
+        private static string SerializeBattleSnapshot(BattleSnapshot snapshot, string normalizedSaveName)
+        {
             var unitsArray = new JArray();
             for (int i = 0; i < snapshot.Units.Count; i++)
             {
@@ -126,6 +378,7 @@ namespace HexStrategy.Data
             var root = new JObject
             {
                 ["schemaVersion"] = SupportedSchemaVersion,
+                ["saveName"] = normalizedSaveName,
                 ["savedAt"] = snapshot.SavedAtUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
                 ["levelId"] = snapshot.LevelId,
                 ["unlockedLevelIndex"] = snapshot.UnlockedLevelIndex,
@@ -135,43 +388,64 @@ namespace HexStrategy.Data
                 ["battleMetrics"] = new JObject
                 {
                     ["enemyKills"] = snapshot.BattleMetrics.EnemyKills,
-                    ["flankCount"] = snapshot.BattleMetrics.FlankCount,
-                    ["collisionCount"] = snapshot.BattleMetrics.CollisionCount
+                    ["flankCount"] = snapshot.BattleMetrics.FlankCount
                 },
                 ["playerTacticalSkillStates"] = tacticalSkillsArray,
                 ["initialSquadDeployment"] = deploymentArray,
                 ["units"] = unitsArray
             };
 
-            string json = root.ToString(Formatting.Indented);
-            WriteFileAtomic(_saveFilePath, json);
+            return root.ToString(Formatting.Indented);
         }
 
-        public BattleSnapshot LoadBattle()
+        private static SaveSlotInfo BuildSlotInfo(int slotIndex, string saveName, BattleSnapshot snapshot)
         {
-            if (!File.Exists(_saveFilePath))
+            int alivePlayers = 0;
+            int aliveEnemies = 0;
+            for (int i = 0; i < snapshot.Units.Count; i++)
             {
-                throw new SaveCorruptedException($"Save file not found at '{_saveFilePath}'.");
+                UnitSnapshot u = snapshot.Units[i];
+                if (u.CurrentHp <= 0)
+                {
+                    continue;
+                }
+
+                if (u.Faction == Faction.Player)
+                {
+                    alivePlayers++;
+                }
+                else
+                {
+                    aliveEnemies++;
+                }
             }
 
-            string json;
-            try
-            {
-                json = File.ReadAllText(_saveFilePath);
-            }
-            catch (IOException ex)
-            {
-                throw new SaveCorruptedException($"Failed to read save file '{_saveFilePath}'.", ex);
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                throw new SaveCorruptedException($"Access denied reading save file '{_saveFilePath}'.", ex);
-            }
+            return SaveSlotInfo.CreateValid(
+                slotIndex,
+                saveName,
+                snapshot.LevelId,
+                ExtractLevelNumber(snapshot.LevelId),
+                snapshot.CurrentRound,
+                snapshot.SavedAtUtc,
+                alivePlayers,
+                aliveEnemies);
+        }
 
-            return ParseAndValidateBattleSnapshot(json, _saveFilePath);
+        private static void ValidateSlotIndex(int slotIndex)
+        {
+            if (slotIndex < 1 || slotIndex > DefaultMaxSaveSlots)
+            {
+                throw new SaveCorruptedException(
+                    $"Invalid save slot index {slotIndex}; expected a slot between 1 and {DefaultMaxSaveSlots}.");
+            }
         }
 
         public BattleSnapshot ParseAndValidateBattleSnapshot(string json, string sourceName = "save_slot_1.json")
+        {
+            return ParseAndValidateBattleSlot(json, sourceName, out _);
+        }
+
+        public BattleSnapshot ParseAndValidateBattleSlot(string json, string sourceName, out string saveName)
         {
             Func<string, Exception> exFactory = msg => new SaveCorruptedException(msg);
 
@@ -183,6 +457,7 @@ namespace HexStrategy.Data
                     $"Unsupported save schemaVersion '{schemaVersion}' in '{sourceName}' (expected '{SupportedSchemaVersion}').");
             }
 
+            string rawSaveName = JsonValidationHelper.OptionalString(root, "saveName", null, sourceName, exFactory);
             DateTime savedAtUtc = JsonValidationHelper.RequireUtcDateTime(root, "savedAt", sourceName, exFactory);
             string levelId = JsonValidationHelper.RequireString(root, "levelId", sourceName, exFactory);
             int unlockedLevelIndex = JsonValidationHelper.RequireInt(root, "unlockedLevelIndex", sourceName, exFactory);
@@ -194,11 +469,12 @@ namespace HexStrategy.Data
                 sourceName,
                 exFactory);
 
+            saveName = NormalizeSaveName(rawSaveName, levelId, currentRound);
+
             JObject metricsObj = JsonValidationHelper.RequireObject(root, "battleMetrics", sourceName, exFactory);
             var metrics = new BattleMetricsSnapshot(
                 JsonValidationHelper.RequireInt(metricsObj, "enemyKills", $"{sourceName}.battleMetrics", exFactory),
-                JsonValidationHelper.RequireInt(metricsObj, "flankCount", $"{sourceName}.battleMetrics", exFactory),
-                JsonValidationHelper.RequireInt(metricsObj, "collisionCount", $"{sourceName}.battleMetrics", exFactory));
+                JsonValidationHelper.RequireInt(metricsObj, "flankCount", $"{sourceName}.battleMetrics", exFactory));
 
             JArray unitsArray = JsonValidationHelper.RequireArray(root, "units", sourceName, exFactory);
             var units = new List<UnitSnapshot>(unitsArray.Count);

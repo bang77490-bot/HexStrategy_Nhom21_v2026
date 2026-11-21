@@ -6,18 +6,15 @@ namespace HexStrategy.Core.Entities
     {
         private int _enemyKills;
         private int _flankCount;
-        private int _collisionCount;
 
         public BattleMetrics()
         {
             _enemyKills = 0;
             _flankCount = 0;
-            _collisionCount = 0;
         }
 
         public int EnemyKills => _enemyKills;
         public int FlankCount => _flankCount;
-        public int CollisionCount => _collisionCount;
 
         public void RecordKill()
         {
@@ -29,22 +26,21 @@ namespace HexStrategy.Core.Entities
             _flankCount++;
         }
 
-        public void Restore(int kills, int flanks, int collisions)
+        public void Restore(int kills, int flanks)
         {
-            if (kills < 0 || flanks < 0 || collisions < 0)
+            if (kills < 0 || flanks < 0)
             {
                 throw new SaveCorruptedException(
-                    $"BattleMetrics cannot be restored with negative values ({kills}, {flanks}, {collisions}).");
+                    $"BattleMetrics cannot be restored with negative values ({kills}, {flanks}).");
             }
 
             _enemyKills = kills;
             _flankCount = flanks;
-            _collisionCount = collisions;
         }
 
         public BattleMetricsSnapshot ToSnapshot()
         {
-            return new BattleMetricsSnapshot(_enemyKills, _flankCount, _collisionCount);
+            return new BattleMetricsSnapshot(_enemyKills, _flankCount);
         }
     }
 }

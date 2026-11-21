@@ -72,7 +72,6 @@ namespace HexStrategy.Core.Entities
                         cfg.DefenseBonus,
                         cfg.AttackMultiplier,
                         cfg.IsPassable,
-                        cfg.TriggersCollision,
                         isDefPoint);
                     _tiles.Add(coord, tile);
                 }

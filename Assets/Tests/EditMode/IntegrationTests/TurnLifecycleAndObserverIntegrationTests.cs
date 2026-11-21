@@ -44,7 +44,7 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             turnManager.Subscribe(observer);
 
             // Hand calculation for Victory score on Round 1:
-            // Base=500 + Kills(1*50=50) + Survivors(1*150=150) + ParSaved((6-1)*100=500) + Flank(0) + Collision(0) = 1200
+            // Base=500 + Kills(1*50=50) + Survivors(1*150=150) + ParSaved((6-1)*100=500) + Flank(0) = 1200
             const int expectedVictoryScore = 1200;
 
             // Act

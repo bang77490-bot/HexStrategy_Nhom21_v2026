@@ -154,6 +154,26 @@ namespace HexStrategy.Data
             return token.Value<bool>();
         }
 
+        public static string OptionalString(
+            JObject parent,
+            string propertyName,
+            string defaultValue,
+            string context,
+            Func<string, Exception> exceptionFactory)
+        {
+            if (parent == null || !parent.TryGetValue(propertyName, out JToken token) || token.Type == JTokenType.Null)
+            {
+                return defaultValue;
+            }
+
+            if (token.Type != JTokenType.String)
+            {
+                throw exceptionFactory($"Property '{propertyName}' in {context} must be a string.");
+            }
+
+            return token.Value<string>();
+        }
+
         public static int OptionalInt(
             JObject parent,
             string propertyName,

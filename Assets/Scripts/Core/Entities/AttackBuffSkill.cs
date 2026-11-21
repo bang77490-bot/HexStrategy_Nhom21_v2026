@@ -99,7 +99,6 @@ namespace HexStrategy.Core.Entities
                 targetCoord,
                 caster.Id,
                 skillDamage: 0,
-                collisionDamage: 0,
                 healAmount: 0,
                 targetDisplaced: false,
                 displacedTo: caster.Position,

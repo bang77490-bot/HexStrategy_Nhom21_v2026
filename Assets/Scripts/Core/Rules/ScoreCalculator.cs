@@ -15,7 +15,7 @@ namespace HexStrategy.Core.Rules
         /// <summary>
         /// R11 exact integer scoring formula:
         /// LevelScore = BaseClearScore + EnemyKills * 50 + SurvivingUnits * 150
-        ///              + max(0, ParTurns - TurnsUsed) * 100 + FlankCount * 30 + CollisionCount * 40
+        ///              + max(0, ParTurns - TurnsUsed) * 100 + FlankCount * 30
         /// Returns ScoreBreakdown.Zero when outcome != Victory.
         /// </summary>
         public ScoreBreakdown Calculate(BattleSession session, BattleOutcome outcome)
@@ -37,15 +37,13 @@ namespace HexStrategy.Core.Rules
             int parTurnsSaved = Math.Max(0, session.ParTurns - session.CurrentRound);
             int parTurnScore = parTurnsSaved * scoring.ParTurnSavedBonus;
             int flankScore = session.Metrics.FlankCount * scoring.FlankHitBonus;
-            int collisionScore = session.Metrics.CollisionCount * scoring.CollisionHitBonus;
 
             return new ScoreBreakdown(
                 baseClear,
                 killScore,
                 survivalScore,
                 parTurnScore,
-                flankScore,
-                collisionScore);
+                flankScore);
         }
     }
 }

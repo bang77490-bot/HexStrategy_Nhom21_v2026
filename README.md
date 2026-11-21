@@ -18,7 +18,7 @@
   - **Thương (`Lance`):** Công thủ toàn diện; Kỹ năng 2 *Đâm Xuyên (`PiercingThrustSkill`)* đâm thẳng tia 2 ô (bị chặn bởi `Obstacle`).
   - **Cung (`Archer`):** Tầm xa 2 ô (+1 tầm trên `Hill`), **không bị đơn vị cận chiến phản công**; Kỹ năng 2 *Bắn Nhảy Lùi (`RetreatShotSkill`)* vừa bắn vừa nhảy lùi tối đa 2 ô.
   - **Khiên (`Shield`):** Máu và giáp cao giữ tuyến trước; Kỹ năng 2 *Khiên Chắn Đồng Đội (`GuardSkill`)* tạo khiên chặn 1 đòn (0 sát thương) cho bản thân và đồng minh 6 ô kề.
-  - **Thủ lĩnh (`Boss` — Màn 7):** 300 HP, tự động chuyển sang **Pha 2 (Cuồng nộ / Cố thủ)** một chiều khi `HP <= 50%` (`<= 150 HP`), sở hữu *Địa Chấn Thiết Giáp (`SiegeQuakeSkill`)*.
+  - **Thủ lĩnh (`Boss` — Màn 7):** `270` HP gốc (`284` HP ở Màn 7 với `statMultiplier 1.05`), tự động chuyển sang **Pha 2 (Cuồng nộ / Cố thủ)** một chiều khi `HP <= 50%` (`<= 135 HP` gốc / `<= 142 HP` ở Màn 7), sở hữu *Địa Chấn Thiết Giáp (`SiegeQuakeSkill`)*.
   - Mọi binh chủng đều có Kỹ năng 1 *Hồi Máu (`HealSkill`)* (+25 HP, giới hạn 1 lần/trận). Ngoài ra người chơi có **2 Kỹ năng Chiến thuật Chỉ huy** dùng trên toàn chiến trường: *Pháo Bắn Đá (`StoneBarrageSkill`, tầm 1–6)* và *Mưa Tên Lửa (`FireArrowVolleySkill`, tầm 1–7)*.
 - **Đội hình trước trận (Không tiền tệ):** Chọn quân theo giới hạn slot cố định (`4–6` slot tùy màn) và tự do xếp vị trí trong **2 hàng đầu** (`SquadPrep` → `ConfirmDeployment`).
 - **Chiến dịch 7 màn chơi JSON (`level_01.json` .. `level_07.json`):** Kết hợp 3 loại mục tiêu: **Tiêu diệt (`Elimination` — Màn 1–4)**, **Thủ thành (`Defense` — Màn 5–6)**, và **Công thành / Boss (`BossKill` — Màn 7)**.
@@ -38,15 +38,15 @@ Assets/Scripts/
 │   │                # VictoryEvaluator, ScoreCalculator, SquadSetupValidator, HighScoreService
 │   ├── AI/          # AIStrategyBase (Template Method), AggressiveAI, TriangleHunterAI, BossAI
 │   ├── Patterns/    # UnitFactory, BaseDamageCalculator, DamageCalculatorDecorator + 6 Concrete Decorators
-│   ├── Interfaces/  # IInputProvider, ISaveStorage, IGameObserver, IRandomProvider, IPathfinder,
+│   ├── Interfaces/  # IInputProvider, ISaveStorage, IGameObserver, IPathfinder,
 │   │                # IAIStrategy, ISkill, IDamageCalculator, IUnitFactory, IBalanceRepository, ILevelRepository
 │   └── Exceptions/  # GameException -> InvalidMoveException, InvalidLevelDataException, SaveCorruptedException
 ├── Data/  (HexStrategy.Data.asmdef -> chỉ tham chiếu HexStrategy.Core)
-│   └── JsonBalanceLoader, JsonLevelLoader, JsonSaveStorage (ghi nguyên tử .tmp), JsonValidationHelper, SystemRandomProvider
+│   └── JsonBalanceLoader, JsonLevelLoader, JsonSaveStorage (ghi nguyên tử .tmp), JsonValidationHelper
 └── App/   (HexStrategy.App.asmdef -> tham chiếu Core, Data, Unity.InputSystem)
-    ├── Bootstrap/   # GameBootstrap (Composition Root), BattleController
+    ├── Bootstrap/   # GameBootstrap (Composition Root), BattleController, UserFacingErrorFormatter
     ├── Input/       # UnityInputAdapter (: IInputProvider), HexCoordinateMapper
-    ├── View/        # BattleView (: IGameObserver), HudView (: IGameObserver), ProceduralHexSpriteFactory, ProceduralUiSpriteFactory
+    ├── View/        # BattleView*, HudView*, Level1TutorialView*, ProceduralHexSpriteFactory*, ProceduralUiSpriteFactory (* tách partial theo trách nhiệm)
     ├── Audio/       # AudioController (: IGameObserver), AudioMixState, AudioCueResolver, ProceduralAudioClipFactory
     └── Editor/      # IronHexSceneUiBuilder (Editor-only, không đóng gói vào bản .exe)
 ```
@@ -99,15 +99,15 @@ Assets/Scripts/
 
 ---
 
-## 5. Hướng dẫn Chạy Bộ Kiểm thử Tự động (66 NUnit EditMode Test Cases)
+## 5. Hướng dẫn Chạy Bộ Kiểm thử Tự động (72 NUnit EditMode Test Cases)
 
-Toàn bộ **66 test cases** (**49 Unit Test cases** + **17 Integration & Regression Test cases**) đặt tại `Assets/Tests/EditMode/` (viết theo chuẩn AAA, dùng 5 Fakes xác định trong `Assets/Tests/EditMode/Fakes/`).
+Toàn bộ **72 test cases** (**54 Unit Test cases** + **18 Integration & Regression Test cases**) đặt tại `Assets/Tests/EditMode/` (viết theo chuẩn AAA, dùng 4 Fakes xác định trong `Assets/Tests/EditMode/Fakes/`).
 
 ### Chạy trong Unity Editor (Khuyến nghị)
 1. Mở dự án trong Unity Editor `6000.6.10f1`.
 2. Vào menu **`Window → General → Test Runner`**.
 3. Chọn tab **`EditMode`**, nhấn **`Run All`** (chạy *headless*, không cần bấm Play Scene).
-4. Kỳ vọng: **66 / 66 PASS (100% xanh)** trong vài giây.
+4. Kỳ vọng: **72 / 72 PASS (100% xanh)** trong vài giây.
 
 ### Chạy bằng dòng lệnh (Unity CLI Batchmode — Windows PowerShell)
 *(Đóng Unity Editor trước khi chạy lệnh CLI)*:
@@ -132,5 +132,5 @@ dotnet build HexStrategy.Tests.EditMode.csproj -nologo -v minimal
 - [docs/01_KhaoSat_GDD.md](docs/01_KhaoSat_GDD.md) — Đặc tả trò chơi (GDD), Luật `R01–R12`, 7 màn chơi và Bảng Cân bằng khớp 100% JSON.
 - [docs/02_PhanTich.md](docs/02_PhanTich.md) — Phân tích Use Case, Từ điển Thực thể và Giả mã Thuật toán (Dijkstra, A*, Utility AI).
 - [docs/03_ThietKe_OOP.md](docs/03_ThietKe_OOP.md) — Kiến trúc 3 tầng, DIP/DI, 6 quan hệ UML, 5 mẫu GoF & phân tích Đánh đổi (W).
-- [docs/04_KiemThu_Playtest_BugLog.md](docs/04_KiemThu_Playtest_BugLog.md) — Ma trận Truy vết 66 test cases, Bảng Playtest (10 kịch bản), Bug Log (5 lỗi + Regression Tests) & Kịch bản Kiểm định sống (`G_Epistemic`).
+- [docs/04_KiemThu_Playtest_BugLog.md](docs/04_KiemThu_Playtest_BugLog.md) — Ma trận Truy vết 72 test cases, Bảng Playtest (10 kịch bản), Bug Log (5 lỗi + Regression Tests) & Kịch bản Kiểm định sống (`G_Epistemic`).
 - `docs/uml/` — 4 sơ đồ PlantUML đồng bộ 1-1 với mã nguồn: `usecase.puml`, `class_diagram.puml`, `sequence_turn_action.puml`, `state_machine.puml`.

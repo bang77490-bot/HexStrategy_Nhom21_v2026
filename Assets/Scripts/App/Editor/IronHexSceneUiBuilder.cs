@@ -3,6 +3,7 @@ using HexStrategy.App.Audio;
 using HexStrategy.App.Bootstrap;
 using HexStrategy.App.Input;
 using HexStrategy.App.View;
+using HexStrategy.Data;
 using UnityEditor;
 using UnityEditor.Events;
 using UnityEditor.SceneManagement;
@@ -133,6 +134,18 @@ namespace HexStrategy.App.Editor
             public Image TutorialFocusRingImage;
             public RectTransform TutorialFocusBoxRect;
             public Image TutorialFocusBoxImage;
+
+            // 5-Slot Save/Load Modal refs
+            public GameObject SaveLoadModalPanel;
+            public Text SaveLoadTitleText;
+            public Text SaveLoadSubtitleText;
+            public GameObject SaveNameInputBox;
+            public InputField SaveNameInputField;
+            public Transform SaveSlotListContainer;
+            public Button SaveLoadConfirmButton;
+            public Text SaveLoadConfirmButtonText;
+            public Button SaveLoadCancelButton;
+            public Text SaveLoadCancelButtonText;
         }
 
         [MenuItem("Tools/IronHex/Build Complete UI & Wire Scene")]
@@ -172,6 +185,7 @@ namespace HexStrategy.App.Editor
             BuildPauseOverlayPanel(canvasGo.transform, uiFont, hudView, refs);
             BuildResultOverlayPanel(canvasGo.transform, uiFont, hudView, refs);
             BuildHighScoresPanel(canvasGo.transform, uiFont, hudView, refs);
+            BuildSaveLoadModalPanel(canvasGo.transform, uiFont, hudView, refs);
             BuildHelpReferencePanel(canvasGo.transform, uiFont, hudView, refs);
             BuildNotificationPanel(canvasGo.transform, uiFont, refs);
 
@@ -187,7 +201,7 @@ namespace HexStrategy.App.Editor
 
             Debug.Log(
                 "[IronHexSceneUiBuilder] Completed! Baked minimalist Medieval Warfare 9-slice UI sprites & Level 1 Tutorial Hand Pointer into " +
-                GeneratedUiAssetFolder + ", built all themed UI panels (including Level1TutorialOverlay) on IronHexCanvas, and wired GameSystem. Press Ctrl+S to save the scene.");
+                GeneratedUiAssetFolder + ", built all themed UI panels (including 5-Slot SaveLoadModalPanel & Level1TutorialOverlay) on IronHexCanvas, and wired GameSystem. Press Ctrl+S to save the scene.");
         }
 
         private static UiThemeAssets EnsureGeneratedUiSprites()
@@ -290,7 +304,7 @@ namespace HexStrategy.App.Editor
             Camera cam = Camera.main;
             if (cam == null)
             {
-                cam = Object.FindFirstObjectByType<Camera>();
+                cam = Object.FindAnyObjectByType<Camera>();
             }
 
             if (cam == null)
@@ -319,7 +333,7 @@ namespace HexStrategy.App.Editor
 
         private static void EnsureEventSystem()
         {
-            EventSystem existing = Object.FindFirstObjectByType<EventSystem>();
+            EventSystem existing = Object.FindAnyObjectByType<EventSystem>();
             GameObject esGo;
             if (existing != null)
             {
@@ -358,7 +372,7 @@ namespace HexStrategy.App.Editor
             GameObject gameSystem = GameObject.Find(GameSystemName);
             if (gameSystem == null)
             {
-                GameBootstrap existingBootstrap = Object.FindFirstObjectByType<GameBootstrap>();
+                GameBootstrap existingBootstrap = Object.FindAnyObjectByType<GameBootstrap>();
                 gameSystem = existingBootstrap != null ? existingBootstrap.gameObject : new GameObject(GameSystemName);
                 gameSystem.name = GameSystemName;
             }
@@ -1168,6 +1182,198 @@ namespace HexStrategy.App.Editor
         }
 
         // =====================================================================
+        // 7B. 5-SLOT SAVE / LOAD MODAL PANEL
+        // =====================================================================
+        private static void BuildSaveLoadModalPanel(Transform canvasRoot, Font font, HudView hud, WiredUiRefs refs)
+        {
+            GameObject panel = CreateFullScreenPanel("SaveLoadModalPanel", canvasRoot, ColBackdropDim, raycastTarget: true, isOverlay: true);
+            refs.SaveLoadModalPanel = panel;
+
+            GameObject card = CreateCenteredCard("SaveLoadCard", panel.transform, new Vector2(1060f, 820f), ColCard);
+            AddVerticalLayout(card, spacing: 12f, padding: new RectOffset(36, 36, 26, 26));
+
+            refs.SaveLoadTitleText = CreateText(
+                "SaveLoadTitle",
+                card.transform,
+                font,
+                "QUẢN LÝ 5 Ô LƯU TRẬN ĐẤU",
+                30,
+                FontStyle.Bold,
+                ColGold,
+                TextAnchor.MiddleCenter,
+                preferredHeight: 42f);
+
+            CreateDividerLine("SaveLoadDivider", card.transform, ColDividerGold, preferredHeight: 10f);
+
+            refs.SaveLoadSubtitleText = CreateText(
+                "SaveLoadSubtitle",
+                card.transform,
+                font,
+                "Chọn một ô lưu bên dưới để nạp hoặc lưu trận đấu.",
+                18,
+                FontStyle.Normal,
+                ColTextMuted,
+                TextAnchor.MiddleCenter,
+                preferredHeight: 46f);
+
+            // Save name input row (shown during SaveNew & SaveFullReplace, hidden in Load)
+            GameObject inputBox = CreateContainer("SaveNameInputBox", card.transform, preferredHeight: 58f);
+            HorizontalLayoutGroup inputHlg = inputBox.AddComponent<HorizontalLayoutGroup>();
+            inputHlg.spacing = 14f;
+            inputHlg.childAlignment = TextAnchor.MiddleLeft;
+            inputHlg.childControlWidth = true;
+            inputHlg.childControlHeight = true;
+            inputHlg.childForceExpandWidth = false;
+            inputHlg.childForceExpandHeight = true;
+            refs.SaveNameInputBox = inputBox;
+
+            Text nameLabel = CreateText(
+                "SaveNameLabel",
+                inputBox.transform,
+                font,
+                "Tên tệp lưu:",
+                20,
+                FontStyle.Bold,
+                ColGold,
+                TextAnchor.MiddleLeft,
+                preferredHeight: 50f);
+            LayoutElement nameLabelLe = nameLabel.GetComponent<LayoutElement>();
+            nameLabelLe.preferredWidth = 152f;
+            nameLabelLe.minWidth = 152f;
+
+            var inputFieldGo = new GameObject("SaveNameInputField", typeof(RectTransform), typeof(Image), typeof(InputField), typeof(LayoutElement));
+            inputFieldGo.transform.SetParent(inputBox.transform, worldPositionStays: false);
+            Image inputBg = inputFieldGo.GetComponent<Image>();
+            ApplySlicedSprite(inputBg, _activeTheme?.SubPanel);
+            inputBg.color = new Color(0.20f, 0.16f, 0.12f, 0.98f);
+            LayoutElement inputLe = inputFieldGo.GetComponent<LayoutElement>();
+            inputLe.flexibleWidth = 1f;
+            inputLe.preferredHeight = 52f;
+            inputLe.minHeight = 52f;
+
+            Text placeholderTxt = CreateStretchedText(
+                "Placeholder",
+                inputFieldGo.transform,
+                font,
+                "Nhập tên tệp lưu (để trống sẽ tự đặt theo màn/lượt)...",
+                19,
+                FontStyle.Italic,
+                new Color(0.65f, 0.59f, 0.51f, 0.85f),
+                TextAnchor.MiddleLeft,
+                paddingX: 16f,
+                paddingY: 6f);
+            placeholderTxt.raycastTarget = false;
+
+            Text inputText = CreateStretchedText(
+                "Text",
+                inputFieldGo.transform,
+                font,
+                string.Empty,
+                20,
+                FontStyle.Bold,
+                ColTextPrimary,
+                TextAnchor.MiddleLeft,
+                paddingX: 16f,
+                paddingY: 6f);
+            inputText.supportRichText = false;
+            inputText.raycastTarget = false;
+
+            InputField inputField = inputFieldGo.GetComponent<InputField>();
+            inputField.targetGraphic = inputBg;
+            inputField.textComponent = inputText;
+            inputField.placeholder = placeholderTxt;
+            inputField.characterLimit = JsonSaveStorage.MaxSaveNameLength;
+            inputField.lineType = InputField.LineType.SingleLine;
+            refs.SaveNameInputField = inputField;
+
+            // 5 Save slot rows container
+            GameObject listContainer = CreateContainer("SaveSlotListContainer", card.transform, preferredHeight: 500f);
+            listContainer.GetComponent<LayoutElement>().flexibleHeight = 1f;
+            AddVerticalLayout(listContainer, spacing: 10f, padding: new RectOffset(0, 0, 0, 0));
+            refs.SaveSlotListContainer = listContainer.transform;
+
+            for (int slot = 1; slot <= JsonSaveStorage.DefaultMaxSaveSlots; slot++)
+            {
+                BuildSaveSlotRow(listContainer.transform, font, hud, slot);
+            }
+
+            // Footer actions
+            GameObject footerRow = CreateContainer("SaveLoadFooterRow", card.transform, preferredHeight: 60f);
+            AddHorizontalLayout(footerRow, spacing: 16f);
+
+            Button btnConfirm = CreateButton("BtnConfirmSave", footerRow.transform, font, "LƯU TRẬN ĐẤU", ColBtnPrimary, 21, preferredHeight: 58f, isPrimary: true);
+            BindVoid(btnConfirm, hud.TriggerConfirmSaveToFirstEmptySlot);
+            refs.SaveLoadConfirmButton = btnConfirm;
+            refs.SaveLoadConfirmButtonText = btnConfirm.GetComponentInChildren<Text>();
+
+            Button btnCancel = CreateButton("BtnCancelSaveLoad", footerRow.transform, font, "Hủy", ColBtnNeutral, 21, preferredHeight: 58f);
+            BindVoid(btnCancel, hud.TriggerCancelSaveLoadModal);
+            refs.SaveLoadCancelButton = btnCancel;
+            refs.SaveLoadCancelButtonText = btnCancel.GetComponentInChildren<Text>();
+
+            panel.SetActive(false);
+        }
+
+        private static void BuildSaveSlotRow(Transform parent, Font font, HudView hud, int slotIndex)
+        {
+            GameObject row = CreatePanelBox($"SaveSlotRow_{slotIndex}", parent, ColSubPanel, preferredHeight: 90f);
+            HorizontalLayoutGroup hlg = row.AddComponent<HorizontalLayoutGroup>();
+            hlg.spacing = 14f;
+            hlg.padding = new RectOffset(16, 16, 10, 10);
+            hlg.childAlignment = TextAnchor.MiddleLeft;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = true;
+
+            GameObject badgeBox = CreatePanelBox("SlotBadgeBox", row.transform, ColBtnNeutral, preferredHeight: 68f);
+            LayoutElement badgeLe = badgeBox.GetComponent<LayoutElement>();
+            badgeLe.preferredWidth = 78f;
+            badgeLe.minWidth = 78f;
+            Text badgeTxt = CreateStretchedText(
+                "SlotBadgeText",
+                badgeBox.transform,
+                font,
+                $"Ô {slotIndex}",
+                20,
+                FontStyle.Bold,
+                ColTextPrimary,
+                TextAnchor.MiddleCenter,
+                paddingX: 4f,
+                paddingY: 4f);
+            badgeTxt.raycastTarget = false;
+
+            GameObject infoCol = CreateContainer("SlotInfoColumn", row.transform, preferredHeight: 68f);
+            infoCol.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            VerticalLayoutGroup infoVlg = infoCol.AddComponent<VerticalLayoutGroup>();
+            infoVlg.spacing = 4f;
+            infoVlg.childAlignment = TextAnchor.MiddleLeft;
+            infoVlg.childControlWidth = true;
+            infoVlg.childControlHeight = true;
+            infoVlg.childForceExpandWidth = true;
+            infoVlg.childForceExpandHeight = false;
+
+            Text nameTxt = CreateText("SlotNameText", infoCol.transform, font, "Ô trống", 20, FontStyle.Bold, ColTextPrimary, TextAnchor.MiddleLeft, preferredHeight: 30f);
+            nameTxt.raycastTarget = false;
+
+            Text metaTxt = CreateText("SlotMetaText", infoCol.transform, font, "Trạng thái: Ô trống — Chưa có dữ liệu trận đấu", 15, FontStyle.Normal, ColTextMuted, TextAnchor.MiddleLeft, preferredHeight: 24f);
+            metaTxt.raycastTarget = false;
+
+            Text statusTxt = CreateText("SlotStatusText", row.transform, font, "TRỐNG", 15, FontStyle.Bold, ColTextMuted, TextAnchor.MiddleCenter, preferredHeight: 40f);
+            statusTxt.raycastTarget = false;
+            LayoutElement statusLe = statusTxt.GetComponent<LayoutElement>();
+            statusLe.preferredWidth = 96f;
+            statusLe.minWidth = 96f;
+
+            Button btnPrimary = CreateFixedWidthButton("BtnSlotPrimary", row.transform, font, "Nạp trận", ColBtnPrimary, 17, width: 168f);
+            BindInt(btnPrimary, hud.TriggerSlotPrimaryAction, slotIndex);
+
+            Button btnDelete = CreateFixedWidthButton("BtnSlotSecondary", row.transform, font, "Xóa", ColBtnDanger, 17, width: 82f);
+            BindInt(btnDelete, hud.TriggerSlotDeleteAction, slotIndex);
+            btnDelete.gameObject.SetActive(false);
+        }
+
+        // =====================================================================
         // 8. HELP REFERENCE PANEL (Topmost Multi-Card Modal)
         // =====================================================================
         private static void BuildHelpReferencePanel(Transform canvasRoot, Font font, HudView hud, WiredUiRefs refs)
@@ -1351,6 +1557,17 @@ namespace HexStrategy.App.Editor
             SetObjectProperty(so, "_skill2Icon", refs.Skill2Icon);
             SetObjectProperty(so, "_tacticalSkill1Icon", refs.TacticalSkill1Icon);
             SetObjectProperty(so, "_tacticalSkill2Icon", refs.TacticalSkill2Icon);
+
+            SetObjectProperty(so, "_saveLoadModalPanel", refs.SaveLoadModalPanel);
+            SetObjectProperty(so, "_saveLoadTitleText", refs.SaveLoadTitleText);
+            SetObjectProperty(so, "_saveLoadSubtitleText", refs.SaveLoadSubtitleText);
+            SetObjectProperty(so, "_saveNameInputBox", refs.SaveNameInputBox);
+            SetObjectProperty(so, "_saveNameInputField", refs.SaveNameInputField);
+            SetObjectProperty(so, "_saveSlotListContainer", refs.SaveSlotListContainer);
+            SetObjectProperty(so, "_saveLoadConfirmButton", refs.SaveLoadConfirmButton);
+            SetObjectProperty(so, "_saveLoadConfirmButtonText", refs.SaveLoadConfirmButtonText);
+            SetObjectProperty(so, "_saveLoadCancelButton", refs.SaveLoadCancelButton);
+            SetObjectProperty(so, "_saveLoadCancelButtonText", refs.SaveLoadCancelButtonText);
 
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(hudView);

@@ -22,11 +22,11 @@ Dự án áp dụng **Clean / Layered Architecture 3 tầng** được cưỡng 
    - Thiết lập `"noEngineReferences": true`, `"references": []`.
    - **Thuần C# 100%:** Tuyệt đối **0** `using UnityEngine`, **0** `using UnityEditor`, **0** `System.IO`, **0** thư viện giải mã JSON và **0** API Audio.
    - Chứa toàn bộ thực thể miền (`Entities/`), luật chơi & dịch vụ chiến thuật (`Rules/`), chiến thuật AI (`AI/`), các mẫu thiết kế GoF (`Patterns/`), hợp đồng giao tiếp theo DIP (`Interfaces/`), và cây ngoại lệ nghiệp vụ (`Exceptions/`).
-   - Cho phép chạy toàn bộ **66 ca kiểm thử NUnit EditMode** hoàn toàn *headless* mà không cần dựng Unity Scene.
+   - Cho phép chạy toàn bộ **72 ca kiểm thử NUnit EditMode** hoàn toàn *headless* mà không cần dựng Unity Scene.
 
 2. **Tầng Dữ liệu & Lưu trữ — `HexStrategy.Data` (`Assets/Scripts/Data/HexStrategy.Data.asmdef`):**
    - Chỉ tham chiếu một chiều tới `HexStrategy.Core`.
-   - Triển khai các interface đọc/ghi do `Core` định nghĩa (`IBalanceRepository`, `ILevelRepository`, `ISaveStorage`, `IRandomProvider`).
+   - Triển khai các interface đọc/ghi do `Core` định nghĩa (`IBalanceRepository`, `ILevelRepository`, `ISaveStorage`).
    - Đọc cấu hình cân bằng & 7 màn chơi từ `Application.streamingAssetsPath`, lưu/nạp tiến độ trận (`save_slot_1.json`) & BXH (`highscores.json`) tại `Application.persistentDataPath`, kiểm chứng toàn vẹn dữ liệu và ném `InvalidLevelDataException` hoặc `SaveCorruptedException` khi dữ liệu lỗi.
 
 3. **Tầng Trình diễn & Lắp ráp — `HexStrategy.App` (`Assets/Scripts/App/HexStrategy.App.asmdef`):**
@@ -50,15 +50,13 @@ flowchart TB
         BAL["JsonBalanceLoader"]
         LVL["JsonLevelLoader"]
         SAV["JsonSaveStorage"]
-        RND["SystemRandomProvider"]
     end
 
     subgraph CORE ["Tầng 1: HexStrategy.Core (Pure C# — noEngineReferences: true)"]
-        subgraph IFACES ["Core/Interfaces (11 Hợp đồng DIP / ISP)"]
+        subgraph IFACES ["Core/Interfaces (10 Hợp đồng DIP / ISP)"]
             I_INP["«interface» IInputProvider"]
             I_SAV["«interface» ISaveStorage"]
             I_OBS["«interface» IGameObserver"]
-            I_RND["«interface» IRandomProvider"]
             I_PATH["«interface» IPathfinder"]
             I_BAL["«interface» IBalanceRepository"]
             I_LVL["«interface» ILevelRepository"]
@@ -81,7 +79,6 @@ flowchart TB
     BAL -.->|implements| I_BAL
     LVL -.->|implements| I_LVL
     SAV -.->|implements| I_SAV
-    RND -.->|implements| I_RND
     PATH -.->|implements| I_PATH
 
     TURN --> I_OBS
@@ -101,14 +98,13 @@ flowchart TB
     CTRL --> I_SAV
 ```
 
-### 1.3. Danh mục 11 Interface Gọn theo ISP & Tiêm Phụ thuộc (Constructor Injection)
+### 1.3. Danh mục 10 Interface Gọn theo ISP & Tiêm Phụ thuộc (Constructor Injection)
 
 | Interface (`Core`) | Nhóm vai trò (ISP) | Phương thức cốt lõi | Tầng triển khai Production | Bản giả lập Test (`Fakes/`) |
 | :--- | :--- | :--- | :--- | :--- |
 | **`IInputProvider`** | Đọc lệnh người chơi | `PollNextCommand()`, `HasPendingCommand()` | `UnityInputAdapter` (`App`) | `FakeInputProvider` |
 | **`ISaveStorage`** | Lưu / nạp trận & BXH | `SaveBattle()`, `LoadBattle()`, `HasSavedBattle()`, `SaveHighScores()`, `LoadHighScores()` | `JsonSaveStorage` (`Data`) | `FakeSaveStorage` |
-| **`IGameObserver`** | Lắng nghe sự kiện trận | `OnUnitMoved()`, `OnUnitDamaged()`, `OnSkillUsed()`, `OnUnitDefeated()`, `OnBossPhaseChanged()`, `OnTurnChanged()`, `OnBattleEnded()` | `BattleView`, `HudView`, `AudioController` (`App`) | `FakeGameObserver` |
-| **`IRandomProvider`** | Nguồn ngẫu nhiên tất định | `NextInt(min, max)`, `NextDouble()` | `SystemRandomProvider` (`Data`) *(tiêm tại `GameBootstrap`, sẵn sàng mở rộng RNG tất định; lõi chiến đấu hiện tại 100% deterministic)* | `FakeRandomProvider` |
+| **`IGameObserver`** | Lắng nghe sự kiện trận | `OnUnitMoved()`, `OnUnitDamaged()`, `OnSkillUsed()`, `OnUnitDefeated()`, `OnBossPhaseChanged()`, `OnTurnChanged()`, `OnBattleEnded()` | `BattleView`, `HudView`, `AudioController`, `GameBootstrap` (`App`) | `FakeGameObserver` |
 | **`IPathfinder`** | Tìm đường trên HexGrid | `GetReachableTiles()`, `FindShortestPath()`, `FindShortestPathFrom()` | `Pathfinder` (`Core`) | Dùng trực tiếp `Pathfinder` |
 | **`IAIStrategy`** | Quyết định hành động AI | `DecideAction(session, actingUnit)` | `AggressiveAI`, `TriangleHunterAI`, `BossAI` (`Core`) | `FakeAIStrategy` |
 | **`ISkill`** | Thực thi kỹ năng chủ động | `CanExecute()`, `PreviewEffect()`, `Execute()`, `TickCooldown()`, `RestoreState()` | `SkillBase` → `TacticalAoESkillBase` + 9 lớp kỹ năng (`Core`) | Kiểm thử từng kỹ năng trực tiếp |
@@ -139,8 +135,8 @@ Loại bỏ toàn bộ DTO JSON rỗng (`*Dto`) và Enum $\le 2$ giá trị (`Fa
 - **AI Strategies (`Core/AI/` — 4 lớp):** `AIStrategyBase`, `AggressiveAI`, `TriangleHunterAI`, `BossAI`.
 - **Domain Services (`Core/Rules/` — 8 lớp):** `RuleEngine`, `Pathfinder`, `MoveValidator`, `SquadSetupValidator`, `VictoryEvaluator`, `ScoreCalculator`, `HighScoreService`, `TurnManager`.
 - **Exceptions (`Core/Exceptions/` — 4 lớp):** `GameException`, `InvalidMoveException`, `InvalidLevelDataException`, `SaveCorruptedException`.
-- **Data Adapters (`HexStrategy.Data/` — 4 lớp):** `JsonBalanceLoader`, `JsonLevelLoader`, `JsonSaveStorage`, `SystemRandomProvider`.
-- **App Adapters (`HexStrategy.App/` — 11 lớp):** `GameBootstrap`, `BattleController`, `UnityInputAdapter`, `BattleView`, `HudView`, `HexCoordinateMapper`, `ProceduralUiSpriteFactory`, `AudioController`, `AudioMixState`, `AudioCueResolver`, `ProceduralAudioClipFactory`.
+- **Data Adapters (`HexStrategy.Data/` — 3 lớp):** `JsonBalanceLoader`, `JsonLevelLoader`, `JsonSaveStorage` (+ `JsonValidationHelper`).
+- **App Adapters (`HexStrategy.App/` — 13 lớp):** `GameBootstrap`, `BattleController`, `UserFacingErrorFormatter`, `UnityInputAdapter`, `BattleView` *(partial)*, `HudView` *(partial)*, `Level1TutorialView` *(partial)*, `HexCoordinateMapper`, `ProceduralHexSpriteFactory` *(partial)*, `ProceduralUiSpriteFactory`, `AudioController`, `AudioMixState`, `AudioCueResolver`, `ProceduralAudioClipFactory`.
 - **Enum giàu nghĩa ($\ge 3$ giá trị — 12 Enum trong `Core`):** `UnitClass`, `WeaponType`, `TerrainType`, `ObjectiveType`, `TurnPhase`, `AIType`, `SkillType`, `BuffType`, `TriangleRelation`, `AIActionType`, `BattleOutcome`, `BattleCommandType`.
 
 ### 2.2. Giải thích Ngữ nghĩa Vòng đời của Đủ 6 Quan hệ UML
@@ -157,7 +153,7 @@ Loại bỏ toàn bộ DTO JSON rỗng (`*Dto`) và Enum $\le 2$ giá trị (`Fa
 ### 2.3. Phân tích Đánh đổi chọn `abstract class` vs `interface` (W)
 
 - **Chọn `abstract class` (`Unit`, `SkillBase`, `TacticalAoESkillBase`, `AIStrategyBase`, `DamageCalculatorDecorator`, `GameException`):** Khi các lớp con chia sẻ trạng thái `private`, bất biến miền chung và khung thuật toán chung (Template Method). Ví dụ: gom chung logic AoE tầm xa của `StoneBarrageSkill` và `FireArrowVolleySkill` vào `TacticalAoESkillBase` loại bỏ hơn 200 dòng mã trùng (DRY).
-- **Chọn `interface` (`IInputProvider`, `ISaveStorage`, `IGameObserver`, `IRandomProvider`, `IPathfinder`, `IAIStrategy`, `ISkill`, `IDamageCalculator`, `IUnitFactory`, `IBalanceRepository`, `ILevelRepository`):** Khi định nghĩa ranh giới vượt tầng (`App`/`Data` → `Core`) hoặc khi lớp triển khai đã kế thừa `MonoBehaviour`.
+- **Chọn `interface` (`IInputProvider`, `ISaveStorage`, `IGameObserver`, `IPathfinder`, `IAIStrategy`, `ISkill`, `IDamageCalculator`, `IUnitFactory`, `IBalanceRepository`, `ILevelRepository`):** Khi định nghĩa ranh giới vượt tầng (`App`/`Data` → `Core`) hoặc khi lớp triển khai đã kế thừa `MonoBehaviour`.
 - **Chiến lược lai (`Interface` + `Abstract Base`):** Client phụ thuộc vào `interface` tối giản (`ISkill`, `IAIStrategy`, `IDamageCalculator`), còn các hiện thực chuẩn kế thừa lớp `abstract` để tái sử dụng mã và giữ DRY.
 
 ### 2.4. Bảo vệ Bất biến Miền & Đóng gói Nghiêm ngặt

@@ -67,17 +67,14 @@ namespace HexStrategy.Core.Entities
         private readonly int _survivingUnitBonus;
         private readonly int _parTurnSavedBonus;
         private readonly int _flankHitBonus;
-        private readonly int _collisionHitBonus;
 
         public ScoringBalance(
             int killBonus,
             int survivingUnitBonus,
             int parTurnSavedBonus,
-            int flankHitBonus,
-            int collisionHitBonus)
+            int flankHitBonus)
         {
-            if (killBonus < 0 || survivingUnitBonus < 0 || parTurnSavedBonus < 0 ||
-                flankHitBonus < 0 || collisionHitBonus < 0)
+            if (killBonus < 0 || survivingUnitBonus < 0 || parTurnSavedBonus < 0 || flankHitBonus < 0)
             {
                 throw new InvalidLevelDataException("Scoring bonus values cannot be negative.");
             }
@@ -86,14 +83,12 @@ namespace HexStrategy.Core.Entities
             _survivingUnitBonus = survivingUnitBonus;
             _parTurnSavedBonus = parTurnSavedBonus;
             _flankHitBonus = flankHitBonus;
-            _collisionHitBonus = collisionHitBonus;
         }
 
         public int KillBonus => _killBonus;
         public int SurvivingUnitBonus => _survivingUnitBonus;
         public int ParTurnSavedBonus => _parTurnSavedBonus;
         public int FlankHitBonus => _flankHitBonus;
-        public int CollisionHitBonus => _collisionHitBonus;
     }
 
     public sealed class TerrainConfig
@@ -104,7 +99,6 @@ namespace HexStrategy.Core.Entities
         private readonly float _attackMultiplier;
         private readonly int _archerRangeBonus;
         private readonly bool _isPassable;
-        private readonly bool _triggersCollision;
 
         public TerrainConfig(
             TerrainType terrainType,
@@ -112,8 +106,7 @@ namespace HexStrategy.Core.Entities
             int defenseBonus,
             float attackMultiplier,
             int archerRangeBonus,
-            bool isPassable,
-            bool triggersCollision)
+            bool isPassable)
         {
             if (moveCost < 1)
             {
@@ -149,7 +142,6 @@ namespace HexStrategy.Core.Entities
             _attackMultiplier = attackMultiplier;
             _archerRangeBonus = archerRangeBonus;
             _isPassable = isPassable;
-            _triggersCollision = triggersCollision;
         }
 
         public TerrainType TerrainType => _terrainType;
@@ -158,7 +150,6 @@ namespace HexStrategy.Core.Entities
         public float AttackMultiplier => _attackMultiplier;
         public int ArcherRangeBonus => _archerRangeBonus;
         public bool IsPassable => _isPassable;
-        public bool TriggersCollision => _triggersCollision;
     }
 
     public sealed class SkillConfig

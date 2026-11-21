@@ -11,8 +11,7 @@
     "killBonus": 50,
     "survivingUnitBonus": 150,
     "parTurnSavedBonus": 100,
-    "flankHitBonus": 30,
-    "collisionHitBonus": 40
+    "flankHitBonus": 30
   },
   "terrains": {
     "Plain": {
@@ -20,32 +19,28 @@
       "defenseBonus": 0,
       "attackMultiplier": 1.00,
       "archerRangeBonus": 0,
-      "isPassable": true,
-      "triggersCollision": false
+      "isPassable": true
     },
     "Forest": {
       "moveCost": 2,
       "defenseBonus": 3,
       "attackMultiplier": 1.00,
       "archerRangeBonus": 0,
-      "isPassable": true,
-      "triggersCollision": false
+      "isPassable": true
     },
     "Hill": {
       "moveCost": 2,
       "defenseBonus": 2,
       "attackMultiplier": 1.10,
       "archerRangeBonus": 1,
-      "isPassable": true,
-      "triggersCollision": false
+      "isPassable": true
     },
     "Obstacle": {
       "moveCost": 999,
       "defenseBonus": 0,
       "attackMultiplier": 1.00,
       "archerRangeBonus": 0,
-      "isPassable": false,
-      "triggersCollision": true
+      "isPassable": false
     }
   },
   "playerTacticalSkills": [

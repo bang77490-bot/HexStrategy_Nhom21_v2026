@@ -28,14 +28,12 @@ namespace HexStrategy.Tests.EditMode.Fakes
         public readonly string CasterId;
         public readonly SkillType SkillType;
         public readonly HexCoord TargetCoord;
-        public readonly int CollisionDamage;
 
-        public SkillEventRecord(string casterId, SkillType skillType, HexCoord targetCoord, int collisionDamage)
+        public SkillEventRecord(string casterId, SkillType skillType, HexCoord targetCoord)
         {
             CasterId = casterId;
             SkillType = skillType;
             TargetCoord = targetCoord;
-            CollisionDamage = collisionDamage;
         }
     }
 
@@ -94,9 +92,9 @@ namespace HexStrategy.Tests.EditMode.Fakes
             OnAnyCallbackInvoked?.Invoke();
         }
 
-        public void OnSkillUsed(string casterId, SkillType skillType, HexCoord targetCoord, int collisionDamage)
+        public void OnSkillUsed(string casterId, SkillType skillType, HexCoord targetCoord)
         {
-            _skillEvents.Add(new SkillEventRecord(casterId, skillType, targetCoord, collisionDamage));
+            _skillEvents.Add(new SkillEventRecord(casterId, skillType, targetCoord));
             OnAnyCallbackInvoked?.Invoke();
         }
 

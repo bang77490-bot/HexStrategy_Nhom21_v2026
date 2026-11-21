@@ -29,16 +29,11 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
     interface IGameObserver {
       + OnUnitMoved(unitId : string, path : IReadOnlyList<HexCoord>) : void
       + OnUnitDamaged(attackerId : string, targetId : string, damage : int, isCounter : bool, isFlanking : bool) : void
-      + OnSkillUsed(casterId : string, skillType : SkillType, targetCoord : HexCoord, collisionDamage : int) : void
+      + OnSkillUsed(casterId : string, skillType : SkillType, targetCoord : HexCoord) : void
       + OnUnitDefeated(unitId : string) : void
       + OnBossPhaseChanged(bossId : string) : void
       + OnTurnChanged(round : int, phase : TurnPhase) : void
       + OnBattleEnded(outcome : BattleOutcome, breakdown : ScoreBreakdown) : void
-    }
-
-    interface IRandomProvider {
-      + NextInt(minInclusive : int, maxExclusive : int) : int
-      + NextDouble() : double
     }
 
     interface IPathfinder {
@@ -119,7 +114,6 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       - _survivalScore : int
       - _parTurnScore : int
       - _flankScore : int
-      - _collisionScore : int
       + TotalScore : int
     }
 
@@ -414,10 +408,9 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
     class BattleMetrics {
       - _enemyKills : int
       - _flankCount : int
-      - _collisionCount : int
       + RecordKill() : void
       + RecordFlank() : void
-      + Restore(kills : int, flanks : int, collisions : int) : void
+      + Restore(kills : int, flanks : int) : void
     }
 
     class BattleSession {
@@ -625,12 +618,6 @@ package "HexStrategy.Data (Persistence & Config JSON)" #FEF5E7 {
     + SaveHighScores(entries : IReadOnlyList<HighScoreEntry>) : void
     + LoadHighScores() : IReadOnlyList<HighScoreEntry>
   }
-
-  class SystemRandomProvider {
-    - _random : Random
-    + NextInt(minInclusive : int, maxExclusive : int) : int
-    + NextDouble() : double
-  }
 }
 
 ' ============================================================================
@@ -748,7 +735,6 @@ IUnitFactory <|.. UnitFactory
 IBalanceRepository <|.. JsonBalanceLoader
 ILevelRepository <|.. JsonLevelLoader
 ISaveStorage <|.. JsonSaveStorage
-IRandomProvider <|.. SystemRandomProvider
 
 IInputProvider <|.. UnityInputAdapter
 IGameObserver <|.. GameBootstrap

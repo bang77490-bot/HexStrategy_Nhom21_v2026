@@ -7,6 +7,7 @@ using HexStrategy.Core.Entities;
 using HexStrategy.Core.Exceptions;
 using HexStrategy.Core.Interfaces;
 using HexStrategy.Core.Rules;
+using HexStrategy.Data;
 using UnityEngine;
 
 namespace HexStrategy.App.Bootstrap
@@ -31,6 +32,7 @@ namespace HexStrategy.App.Bootstrap
         private Func<int> _getUnlockedLevelIndex;
         private Func<int> _getCampaignScore;
         private Action _onQuickLoadRequested;
+        private Action _onQuickSaveRequested;
 
         private string _selectedUnitId;
         private string _activeSkillId;
@@ -61,7 +63,8 @@ namespace HexStrategy.App.Bootstrap
             Func<int> getUnlockedLevelIndex,
             Func<int> getCampaignScore,
             Action onQuickLoadRequested,
-            UnityInputAdapter unityInputAdapter = null)
+            UnityInputAdapter unityInputAdapter = null,
+            Action onQuickSaveRequested = null)
         {
             DetachInputEvents();
 
@@ -77,6 +80,7 @@ namespace HexStrategy.App.Bootstrap
             _getCampaignScore = getCampaignScore;
             _onQuickLoadRequested = onQuickLoadRequested;
             _unityInputAdapter = unityInputAdapter;
+            _onQuickSaveRequested = onQuickSaveRequested;
 
             _selectedUnitId = null;
             _activeSkillId = null;
@@ -132,7 +136,7 @@ namespace HexStrategy.App.Bootstrap
 
         public void ProcessInputTick()
         {
-            if (!_isInitialized || _isPaused || IsEnemyTurnPlaying)
+            if (!_isInitialized || _isPaused || IsEnemyTurnPlaying || (_hudView != null && _hudView.IsSaveLoadModalOpen))
             {
                 return;
             }
@@ -189,8 +193,11 @@ namespace HexStrategy.App.Bootstrap
             }
         }
 
-        public bool SaveCurrentBattle()
+        public bool TryCreatePendingSaveSnapshot(out BattleSnapshot snapshot, out string defaultSaveName)
         {
+            snapshot = null;
+            defaultSaveName = string.Empty;
+
             if (!_isInitialized || IsEnemyTurnPlaying)
             {
                 if (IsEnemyTurnPlaying)
@@ -205,25 +212,54 @@ namespace HexStrategy.App.Bootstrap
             {
                 int unlockedLevel = _getUnlockedLevelIndex != null ? _getUnlockedLevelIndex() : _turnManager.Session.LevelIndex;
                 int campaignScore = _getCampaignScore != null ? _getCampaignScore() : 0;
-                BattleSnapshot snapshot = _turnManager.Session.CreateSnapshot(unlockedLevel, campaignScore);
-                _saveStorage.SaveBattle(snapshot);
-
-                _audioController?.PlayUiClick();
-                _hudView?.ShowNotification("Đã lưu trạng thái trận đấu thành công!");
+                snapshot = _turnManager.Session.CreateSnapshot(unlockedLevel, campaignScore);
+                defaultSaveName = JsonSaveStorage.FormatDefaultSaveName(snapshot.LevelId, snapshot.CurrentRound);
                 return true;
             }
             catch (InvalidMoveException ex)
             {
                 Debug.LogWarning($"[BattleController] Save rejected: {ex.Message}");
                 _audioController?.PlayErrorCue();
-                _hudView?.ShowNotification("Chỉ có thể lưu trận đấu trong lượt của Người chơi.", isError: true);
+                _hudView?.ShowNotification(UserFacingErrorFormatter.FormatSaveError(ex), isError: true);
                 return false;
+            }
+        }
+
+        public bool SaveCurrentBattle()
+        {
+            if (!TryCreatePendingSaveSnapshot(out BattleSnapshot snapshot, out string defaultSaveName))
+            {
+                return false;
+            }
+
+            try
+            {
+                if (_saveStorage is ISaveSlotStorage slotStorage)
+                {
+                    int emptySlot = slotStorage.FindFirstEmptySlot();
+                    if (emptySlot < 1)
+                    {
+                        _audioController?.PlayErrorCue();
+                        _hudView?.ShowNotification("Cả 5 ô lưu đều đã đầy. Vui lòng chọn 1 tệp cũ để xóa trước khi lưu mới.", isError: true);
+                        return false;
+                    }
+
+                    SaveSlotInfo saved = slotStorage.SaveBattleToSlot(emptySlot, snapshot, defaultSaveName);
+                    _audioController?.PlayUiClick();
+                    _hudView?.ShowNotification($"Đã lưu \"{saved.SaveName}\" vào Ô {saved.SlotIndex}/{slotStorage.MaxSaveSlots}!");
+                    return true;
+                }
+
+                _saveStorage.SaveBattle(snapshot);
+                _audioController?.PlayUiClick();
+                _hudView?.ShowNotification("Đã lưu trạng thái trận đấu thành công!");
+                return true;
             }
             catch (SaveCorruptedException ex)
             {
                 Debug.LogError($"[BattleController] Save failed: {ex.Message}");
                 _audioController?.PlayErrorCue();
-                _hudView?.ShowNotification($"Lỗi lưu tệp trận đấu: {ex.Message}", isError: true);
+                _hudView?.ShowNotification(UserFacingErrorFormatter.FormatSaveError(ex), isError: true);
                 return false;
             }
         }
@@ -466,13 +502,13 @@ namespace HexStrategy.App.Bootstrap
             {
                 Debug.LogWarning($"[BattleController] Invalid move rejected by Core: {ex.Message}");
                 _audioController?.PlayErrorCue();
-                _hudView?.ShowNotification(ex.Message, isError: true);
+                _hudView?.ShowNotification(UserFacingErrorFormatter.FormatInvalidMoveError(ex), isError: true);
             }
             catch (GameException ex)
             {
                 Debug.LogError($"[BattleController] Domain error: {ex.Message}");
                 _audioController?.PlayErrorCue();
-                _hudView?.ShowNotification($"Lỗi hệ thống: {ex.Message}", isError: true);
+                _hudView?.ShowNotification(UserFacingErrorFormatter.FormatGeneralDomainError(ex), isError: true);
             }
         }
 
@@ -660,6 +696,12 @@ namespace HexStrategy.App.Bootstrap
 
         private void HandlePauseHotkey()
         {
+            if (_hudView != null && _hudView.IsSaveLoadModalOpen)
+            {
+                _hudView.TriggerCancelSaveLoadModal();
+                return;
+            }
+
             if (!string.IsNullOrEmpty(_activeTacticalSkillId))
             {
                 _activeTacticalSkillId = null;
@@ -683,6 +725,12 @@ namespace HexStrategy.App.Bootstrap
 
         private void HandleQuickSaveHotkey()
         {
+            if (_onQuickSaveRequested != null)
+            {
+                _onQuickSaveRequested.Invoke();
+                return;
+            }
+
             SaveCurrentBattle();
         }
 

@@ -203,7 +203,7 @@ namespace HexStrategy.Tests.EditMode.UnitTests
         [Test]
         public void ScoreCalculatorAndHighScoreService_MatchHandCalculatedR11FormulaAndTieBreaking()
         {
-            // Arrange — BaseClear=750, ParTurns=9, Round=7 (2 saved), 3 kills, 4 survivors, 2 flanks, 1 collision
+            // Arrange — BaseClear=750, ParTurns=9, Round=7 (2 saved), 3 kills, 4 survivors, 2 flanks
             BattleSession session = TestDataBuilder.CreateEmptySession(
                 _balance,
                 parTurns: 9,
@@ -214,15 +214,15 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             session.RegisterUnit(_factory.CreateUnit("P3", Faction.Player, UnitClass.Lance, new HexCoord(0, 2)));
             session.RegisterUnit(_factory.CreateUnit("P4", Faction.Player, UnitClass.Archer, new HexCoord(0, 3)));
             for (int r = 1; r < 7; r++) session.AdvanceRound();
-            session.Metrics.Restore(kills: 3, flanks: 2, collisions: 1);
+            session.Metrics.Restore(kills: 3, flanks: 2);
 
             var calculator = new ScoreCalculator(_balance);
             var storage = new FakeSaveStorage();
             var highScoreService = new HighScoreService(storage);
 
             // Hand calculation:
-            // Base=750 + Kills(3*50=150) + Survivors(4*150=600) + ParSaved((9-7)*100=200) + Flank(2*30=60) + Collision(1*40=40) = 1800
-            const int expectedTotal = 1800;
+            // Base=750 + Kills(3*50=150) + Survivors(4*150=600) + ParSaved((9-7)*100=200) + Flank(2*30=60) = 1760
+            const int expectedTotal = 1760;
 
             // Act
             ScoreBreakdown victoryScore = calculator.Calculate(session, BattleOutcome.Victory);
@@ -230,9 +230,9 @@ namespace HexStrategy.Tests.EditMode.UnitTests
 
             DateTime t1 = new DateTime(2026, 11, 20, 10, 0, 0, DateTimeKind.Utc);
             DateTime t2 = new DateTime(2026, 11, 20, 12, 0, 0, DateTimeKind.Utc);
-            highScoreService.SubmitScore(new HighScoreEntry("SlowTie", "level_03", 1800, turnsUsed: 8, survivingUnits: 4, t1));
-            highScoreService.SubmitScore(new HighScoreEntry("FastOld", "level_03", 1800, turnsUsed: 7, survivingUnits: 4, t1));
-            highScoreService.SubmitScore(new HighScoreEntry("FastNew", "level_03", 1800, turnsUsed: 7, survivingUnits: 4, t2));
+            highScoreService.SubmitScore(new HighScoreEntry("SlowTie", "level_03", 1760, turnsUsed: 8, survivingUnits: 4, t1));
+            highScoreService.SubmitScore(new HighScoreEntry("FastOld", "level_03", 1760, turnsUsed: 7, survivingUnits: 4, t1));
+            highScoreService.SubmitScore(new HighScoreEntry("FastNew", "level_03", 1760, turnsUsed: 7, survivingUnits: 4, t2));
             IReadOnlyList<HighScoreEntry> ranking = highScoreService.GetTopScores();
 
             // Assert
@@ -241,7 +241,6 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             Assert.AreEqual(600, victoryScore.SurvivalScore);
             Assert.AreEqual(200, victoryScore.ParTurnScore);
             Assert.AreEqual(60, victoryScore.FlankScore);
-            Assert.AreEqual(40, victoryScore.CollisionScore);
             Assert.AreEqual(expectedTotal, victoryScore.TotalScore);
             Assert.AreEqual(0, defeatScore.TotalScore);
 

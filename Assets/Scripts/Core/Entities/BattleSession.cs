@@ -384,8 +384,7 @@ namespace HexStrategy.Core.Entities
             session._currentPhase = snapshot.CurrentPhase;
             session._metrics.Restore(
                 snapshot.BattleMetrics.EnemyKills,
-                snapshot.BattleMetrics.FlankCount,
-                snapshot.BattleMetrics.CollisionCount);
+                snapshot.BattleMetrics.FlankCount);
 
             for (int i = 0; i < snapshot.Units.Count; i++)
             {

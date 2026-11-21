@@ -41,8 +41,7 @@ namespace HexStrategy.App.Bootstrap
         // Data layer adapters (resolved via StreamingAssets / persistentDataPath — zero hardcoded paths)
         private IBalanceRepository _balanceRepository;
         private ILevelRepository _levelRepository;
-        private ISaveStorage _saveStorage;
-        private IRandomProvider _randomProvider;
+        private ISaveSlotStorage _saveStorage;
 
         // Core services (pure C# constructed via DI)
         private BalanceConfig _balanceConfig;
@@ -66,13 +65,17 @@ namespace HexStrategy.App.Bootstrap
         private ScoreBreakdown _lastScoreBreakdown;
         private BattleOutcome _lastOutcome;
         private bool _isBootstrapped;
+        private string _startupErrorMessage;
         private Coroutine _pendingBattleResultCoroutine;
+        private BattleSnapshot _pendingSaveSnapshot;
+        private string _pendingDefaultSaveName;
+        private Action<string> _errorLogger;
 
         public bool IsBootstrapped => _isBootstrapped;
+        public string StartupErrorMessage => _startupErrorMessage;
         public int UnlockedLevelIndex => _unlockedLevelIndex;
         public int CampaignTotalScore => _campaignTotalScore;
         public IReadOnlyList<LevelDefinition> CampaignLevels => _campaignLevels;
-        public IRandomProvider RandomProvider => _randomProvider;
 
         private void Awake()
         {
@@ -93,6 +96,10 @@ namespace HexStrategy.App.Bootstrap
 
                 OpenMainMenu();
             }
+            else
+            {
+                _hudView?.ShowStartupError(_startupErrorMessage);
+            }
         }
 
         private void OnDestroy()
@@ -101,14 +108,17 @@ namespace HexStrategy.App.Bootstrap
             TeardownActiveBattle();
         }
 
-        public void BootstrapDependencies(string streamingAssetsRoot, string persistentDataRoot)
+        public void BootstrapDependencies(
+            string streamingAssetsRoot,
+            string persistentDataRoot,
+            Action<string> errorLogger = null)
         {
+            _errorLogger = errorLogger ?? (msg => Debug.LogError(msg));
             try
             {
                 _balanceRepository = new JsonBalanceLoader(streamingAssetsRoot);
                 _levelRepository = new JsonLevelLoader(streamingAssetsRoot);
                 _saveStorage = new JsonSaveStorage(persistentDataRoot);
-                _randomProvider = new SystemRandomProvider();
 
                 _balanceConfig = _balanceRepository.LoadBalanceConfig();
                 _campaignLevels = _levelRepository.LoadAllLevels();
@@ -130,19 +140,54 @@ namespace HexStrategy.App.Bootstrap
                 };
 
                 _isBootstrapped = true;
+                _startupErrorMessage = null;
             }
             catch (InvalidLevelDataException ex)
             {
                 _isBootstrapped = false;
-                Debug.LogError($"[GameBootstrap] Failed to load balance/level configuration: {ex.Message}");
-                _hudView?.ShowNotification($"Lỗi dữ liệu cấu hình màn chơi: {ex.Message}", isError: true);
+                _startupErrorMessage = UserFacingErrorFormatter.FormatStartupConfigError(ex);
+                LogTechnicalError($"[GameBootstrap] Failed to load balance/level configuration: {ex.Message}");
+                _hudView?.ShowStartupError(_startupErrorMessage);
             }
             catch (SaveCorruptedException ex)
             {
                 _isBootstrapped = false;
-                Debug.LogError($"[GameBootstrap] Failed to initialize save storage: {ex.Message}");
-                _hudView?.ShowNotification($"Lỗi khởi tạo thư mục lưu trữ: {ex.Message}", isError: true);
+                _startupErrorMessage = UserFacingErrorFormatter.FormatStartupStorageError(ex);
+                LogTechnicalError($"[GameBootstrap] Failed to initialize save storage: {ex.Message}");
+                _hudView?.ShowStartupError(_startupErrorMessage);
             }
+        }
+
+        private void LogTechnicalError(string message)
+        {
+            if (_errorLogger != null)
+            {
+                _errorLogger(message);
+            }
+            else
+            {
+                Debug.LogError(message);
+            }
+        }
+
+        public bool RetryBootstrap()
+        {
+            BootstrapDependencies(Application.streamingAssetsPath, Application.persistentDataPath);
+            if (!_isBootstrapped)
+            {
+                _audioController?.PlayErrorCue();
+                return false;
+            }
+
+            _hudView?.HideStartupError();
+            if (_audioController != null)
+            {
+                _hudView?.RefreshAudioButtonStates(_audioController.IsBgmMuted, _audioController.IsSfxMuted);
+            }
+
+            OpenMainMenu();
+            _hudView?.ShowNotification("Đã nạp lại dữ liệu trò chơi thành công!");
+            return true;
         }
 
         public void OpenMainMenu()
@@ -179,7 +224,7 @@ namespace HexStrategy.App.Bootstrap
             {
                 Debug.LogError($"[GameBootstrap] Invalid level '{levelId}': {ex.Message}");
                 _audioController?.PlayErrorCue();
-                _hudView?.ShowNotification($"Không thể mở màn '{levelId}': {ex.Message}", isError: true);
+                _hudView?.ShowNotification(UserFacingErrorFormatter.FormatLevelLoadError(levelId), isError: true);
             }
         }
 
@@ -263,16 +308,232 @@ namespace HexStrategy.App.Bootstrap
             return ActivateSession(session, level);
         }
 
-        public bool LoadSavedBattle()
+        public IReadOnlyList<SaveSlotInfo> GetSaveSlots()
         {
-            if (!_isBootstrapped)
+            if (_saveStorage == null)
+            {
+                return Array.Empty<SaveSlotInfo>();
+            }
+
+            return _saveStorage.GetSaveSlots();
+        }
+
+        public void OpenLoadSlotMenu()
+        {
+            if (!_isBootstrapped || _saveStorage == null)
+            {
+                return;
+            }
+
+            _pendingSaveSnapshot = null;
+            _pendingDefaultSaveName = null;
+            _inputAdapter?.SetBoardInputEnabled(false);
+
+            IReadOnlyList<SaveSlotInfo> slots = _saveStorage.GetSaveSlots();
+            _hudView?.ShowLoadSlotsModal(slots);
+        }
+
+        public void OpenSaveSlotMenu()
+        {
+            if (!_isBootstrapped || _saveStorage == null || _battleController == null)
+            {
+                return;
+            }
+
+            if (!_battleController.TryCreatePendingSaveSnapshot(out BattleSnapshot snapshot, out string defaultSaveName))
+            {
+                return;
+            }
+
+            _pendingSaveSnapshot = snapshot;
+            _pendingDefaultSaveName = defaultSaveName;
+            _inputAdapter?.SetBoardInputEnabled(false);
+
+            IReadOnlyList<SaveSlotInfo> slots = _saveStorage.GetSaveSlots();
+            int levelIndex = _activeLevel != null
+                ? _activeLevel.LevelIndex
+                : JsonSaveStorage.ExtractLevelNumber(snapshot.LevelId);
+
+            if (_saveStorage.AreAllSlotsFull())
+            {
+                _hudView?.ShowSaveFullDeleteModal(slots, defaultSaveName, levelIndex, snapshot.CurrentRound);
+            }
+            else
+            {
+                _hudView?.ShowSaveNewModal(slots, defaultSaveName, levelIndex, snapshot.CurrentRound);
+            }
+        }
+
+        public bool SavePendingBattleToEmptySlot(int slotIndex, string customSaveName)
+        {
+            if (!_isBootstrapped || _saveStorage == null)
+            {
+                return false;
+            }
+
+            BattleSnapshot snapshot = _pendingSaveSnapshot;
+            if (snapshot == null &&
+                (_battleController == null || !_battleController.TryCreatePendingSaveSnapshot(out snapshot, out _)))
             {
                 return false;
             }
 
             try
             {
-                BattleSnapshot snapshot = _saveStorage.LoadBattle();
+                SaveSlotInfo targetInfo = _saveStorage.GetSaveSlotInfo(slotIndex);
+                if (targetInfo.IsOccupied)
+                {
+                    if (_saveStorage.AreAllSlotsFull())
+                    {
+                        int lvlIdx = _activeLevel != null
+                            ? _activeLevel.LevelIndex
+                            : JsonSaveStorage.ExtractLevelNumber(snapshot.LevelId);
+                        string fallbackName = string.IsNullOrWhiteSpace(customSaveName)
+                            ? (_pendingDefaultSaveName ?? JsonSaveStorage.FormatDefaultSaveName(snapshot.LevelId, snapshot.CurrentRound))
+                            : customSaveName;
+                        _hudView?.ShowSaveFullDeleteModal(_saveStorage.GetSaveSlots(), fallbackName, lvlIdx, snapshot.CurrentRound);
+                    }
+                    else
+                    {
+                        _audioController?.PlayErrorCue();
+                        _hudView?.ShowNotification($"Ô lưu {slotIndex} đã có dữ liệu. Hãy chọn một ô trống.", isError: true);
+                    }
+
+                    return false;
+                }
+
+                SaveSlotInfo saved = _saveStorage.SaveBattleToSlot(slotIndex, snapshot, customSaveName);
+                _pendingSaveSnapshot = null;
+                _pendingDefaultSaveName = null;
+                _hudView?.HideSaveLoadModal();
+                RestoreBoardInputAfterModalClosed();
+
+                _audioController?.PlayUiClick();
+                _hudView?.ShowNotification($"Đã lưu \"{saved.SaveName}\" vào Ô {saved.SlotIndex}/{_saveStorage.MaxSaveSlots}!");
+                return true;
+            }
+            catch (SaveCorruptedException ex)
+            {
+                LogTechnicalError($"[GameBootstrap] Save to slot {slotIndex} failed: {ex.Message}");
+                _audioController?.PlayErrorCue();
+                _hudView?.ShowNotification(UserFacingErrorFormatter.FormatSaveError(ex), isError: true);
+                return false;
+            }
+        }
+
+        public bool ReplaceSaveSlotWithPendingBattle(int slotIndexToDelete, string customSaveName)
+        {
+            if (!_isBootstrapped || _saveStorage == null)
+            {
+                return false;
+            }
+
+            BattleSnapshot snapshot = _pendingSaveSnapshot;
+            if (snapshot == null &&
+                (_battleController == null || !_battleController.TryCreatePendingSaveSnapshot(out snapshot, out _)))
+            {
+                return false;
+            }
+
+            try
+            {
+                SaveSlotInfo oldSlot = _saveStorage.GetSaveSlotInfo(slotIndexToDelete);
+                string oldLabel = oldSlot.Status == SaveSlotStatus.Valid
+                    ? oldSlot.SaveName
+                    : $"Ô {slotIndexToDelete}";
+
+                SaveSlotInfo saved = _saveStorage.DeleteAndSaveBattleToSlot(slotIndexToDelete, snapshot, customSaveName);
+                _pendingSaveSnapshot = null;
+                _pendingDefaultSaveName = null;
+                _hudView?.HideSaveLoadModal();
+                RestoreBoardInputAfterModalClosed();
+
+                _audioController?.PlayUiClick();
+                _hudView?.ShowNotification(
+                    $"Đã xóa vĩnh viễn \"{oldLabel}\" và lưu \"{saved.SaveName}\" vào Ô {saved.SlotIndex}/{_saveStorage.MaxSaveSlots}!");
+                return true;
+            }
+            catch (SaveCorruptedException ex)
+            {
+                LogTechnicalError($"[GameBootstrap] Replace save slot {slotIndexToDelete} failed: {ex.Message}");
+                _audioController?.PlayErrorCue();
+                _hudView?.ShowNotification(UserFacingErrorFormatter.FormatSaveError(ex), isError: true);
+                return false;
+            }
+        }
+
+        public bool DeleteSaveSlot(int slotIndex)
+        {
+            if (!_isBootstrapped || _saveStorage == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                SaveSlotInfo oldSlot = _saveStorage.GetSaveSlotInfo(slotIndex);
+                string oldLabel = oldSlot.Status == SaveSlotStatus.Valid
+                    ? oldSlot.SaveName
+                    : $"Ô {slotIndex}";
+
+                _saveStorage.DeleteSaveSlot(slotIndex);
+                _audioController?.PlayUiClick();
+
+                if (_hudView != null && _hudView.CurrentSaveLoadModalMode == SaveLoadModalMode.Load)
+                {
+                    _hudView.ShowLoadSlotsModal(_saveStorage.GetSaveSlots());
+                }
+
+                _hudView?.ShowNotification($"Đã xóa vĩnh viễn tệp lưu \"{oldLabel}\" ở Ô {slotIndex}.");
+                return true;
+            }
+            catch (SaveCorruptedException ex)
+            {
+                LogTechnicalError($"[GameBootstrap] Delete save slot {slotIndex} failed: {ex.Message}");
+                _audioController?.PlayErrorCue();
+                _hudView?.ShowNotification(UserFacingErrorFormatter.FormatDeleteSaveError(ex), isError: true);
+                return false;
+            }
+        }
+
+        public void CancelSaveLoadModal()
+        {
+            _pendingSaveSnapshot = null;
+            _pendingDefaultSaveName = null;
+            _hudView?.HideSaveLoadModal();
+            RestoreBoardInputAfterModalClosed();
+        }
+
+        public bool LoadSavedBattle()
+        {
+            if (!_isBootstrapped || _saveStorage == null)
+            {
+                return false;
+            }
+
+            IReadOnlyList<SaveSlotInfo> slots = _saveStorage.GetSaveSlots();
+            for (int i = 0; i < slots.Count; i++)
+            {
+                if (slots[i].IsLoadable)
+                {
+                    return LoadSavedBattleFromSlot(slots[i].SlotIndex);
+                }
+            }
+
+            return LoadSavedBattleFromSlot(1);
+        }
+
+        public bool LoadSavedBattleFromSlot(int slotIndex)
+        {
+            if (!_isBootstrapped || _saveStorage == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                SaveSlotInfo slotInfo = _saveStorage.GetSaveSlotInfo(slotIndex);
+                BattleSnapshot snapshot = _saveStorage.LoadBattleFromSlot(slotIndex);
                 LevelDefinition level = _levelRepository.LoadLevel(snapshot.LevelId);
                 BattleSession restoredSession = BattleSession.FromSnapshot(level, _balanceConfig, snapshot, _unitFactory);
 
@@ -283,24 +544,35 @@ namespace HexStrategy.App.Bootstrap
                     ? new List<SquadSlotSelection>(snapshot.InitialSquadDeployment)
                     : BuildDefaultSquadSelections(level);
 
+                _pendingSaveSnapshot = null;
+                _pendingDefaultSaveName = null;
+                _hudView?.HideSaveLoadModal();
+
                 ActivateSession(restoredSession, level);
-                _hudView?.ShowNotification($"Đã nạp trận đấu màn {level.LevelIndex} (Vòng {restoredSession.CurrentRound}).");
+                string displayName = !string.IsNullOrWhiteSpace(slotInfo.SaveName)
+                    ? slotInfo.SaveName
+                    : JsonSaveStorage.FormatDefaultSaveName(level.LevelId, restoredSession.CurrentRound);
+                _hudView?.ShowNotification(
+                    $"Đã nạp \"{displayName}\" (Màn {level.LevelIndex} — Lượt {restoredSession.CurrentRound}).");
                 return true;
             }
             catch (SaveCorruptedException ex)
             {
-                Debug.LogError($"[GameBootstrap] Save file corrupted: {ex.Message}");
+                LogTechnicalError($"[GameBootstrap] Save slot {slotIndex} corrupted: {ex.Message}");
                 _audioController?.PlayErrorCue();
-                _hudView?.ShowNotification(
-                    "Tệp lưu bị hỏng hoặc sai phiên bản. Vui lòng bắt đầu màn chơi mới.",
-                    isError: true);
+                if (_hudView != null && _hudView.CurrentSaveLoadModalMode == SaveLoadModalMode.Load)
+                {
+                    _hudView.ShowLoadSlotsModal(_saveStorage.GetSaveSlots());
+                }
+
+                _hudView?.ShowNotification(UserFacingErrorFormatter.FormatLoadError(ex), isError: true);
                 return false;
             }
             catch (InvalidLevelDataException ex)
             {
-                Debug.LogError($"[GameBootstrap] Level referenced by save is invalid: {ex.Message}");
+                LogTechnicalError($"[GameBootstrap] Level referenced by save slot {slotIndex} is invalid: {ex.Message}");
                 _audioController?.PlayErrorCue();
-                _hudView?.ShowNotification($"Không thể nạp màn của tệp lưu: {ex.Message}", isError: true);
+                _hudView?.ShowNotification(UserFacingErrorFormatter.FormatLoadError(ex), isError: true);
                 return false;
             }
         }
@@ -328,7 +600,7 @@ namespace HexStrategy.App.Bootstrap
             {
                 Debug.LogError($"[GameBootstrap] Restart failed: {ex.Message}");
                 _audioController?.PlayErrorCue();
-                _hudView?.ShowNotification($"Không thể chơi lại màn: {ex.Message}", isError: true);
+                _hudView?.ShowNotification(UserFacingErrorFormatter.FormatRestartError(ex), isError: true);
             }
         }
 
@@ -406,7 +678,7 @@ namespace HexStrategy.App.Bootstrap
         // --- IGameObserver (Lifecycle Hooks) ---
         public void OnUnitMoved(string unitId, IReadOnlyList<HexCoord> path) { }
         public void OnUnitDamaged(string attackerId, string targetId, int damage, bool isCounter, bool isFlanking) { }
-        public void OnSkillUsed(string casterId, SkillType skillType, HexCoord targetCoord, int collisionDamage) { }
+        public void OnSkillUsed(string casterId, SkillType skillType, HexCoord targetCoord) { }
         public void OnUnitDefeated(string unitId) { }
         public void OnBossPhaseChanged(string bossId) { }
 
@@ -555,8 +827,9 @@ namespace HexStrategy.App.Bootstrap
                 _audioController,
                 () => _unlockedLevelIndex,
                 () => _campaignTotalScore,
-                () => LoadSavedBattle(),
-                _inputAdapter);
+                () => OpenLoadSlotMenu(),
+                _inputAdapter,
+                () => OpenSaveSlotMenu());
 
             _activeTurnManager.StartBattle();
 
@@ -578,6 +851,9 @@ namespace HexStrategy.App.Bootstrap
         private void TeardownActiveBattle()
         {
             CancelPendingBattleResultDelay();
+            _pendingSaveSnapshot = null;
+            _pendingDefaultSaveName = null;
+            _hudView?.HideSaveLoadModal();
 
             if (_battleController != null)
             {
@@ -675,7 +951,7 @@ namespace HexStrategy.App.Bootstrap
             _hudView.OnCycleUnitClicked += HandleCycleUnitClicked;
             _hudView.OnSkillSlotClicked += HandleSkillSlotClicked;
             _hudView.OnTacticalSkillSlotClicked += HandleTacticalSkillSlotClicked;
-            _hudView.OnSubmitHighScoreClicked += SubmitHighScore;
+            _hudView.OnRetryBootstrapClicked += HandleRetryBootstrapClicked;
             _hudView.OnResetHighScoresClicked += HandleResetHighScoresClicked;
             _hudView.OnBgmVolumeChanged += HandleBgmVolumeChanged;
             _hudView.OnSfxVolumeChanged += HandleSfxVolumeChanged;
@@ -683,6 +959,11 @@ namespace HexStrategy.App.Bootstrap
             _hudView.OnToggleSfxMuteClicked += HandleToggleSfxMuteClicked;
             _hudView.OnToggleAllAudioMuteClicked += HandleToggleAllAudioMuteClicked;
             _hudView.OnUiFeedbackClicked += HandleUiFeedbackClicked;
+            _hudView.OnSaveToEmptySlotConfirmed += HandleSaveToEmptySlotConfirmed;
+            _hudView.OnSaveReplaceSlotConfirmed += HandleSaveReplaceSlotConfirmed;
+            _hudView.OnLoadSlotSelected += HandleLoadSlotSelected;
+            _hudView.OnDeleteSaveSlotRequested += HandleDeleteSaveSlotRequested;
+            _hudView.OnSaveLoadModalCancelled += HandleSaveLoadModalCancelled;
 
             if (_audioController != null)
             {
@@ -727,7 +1008,7 @@ namespace HexStrategy.App.Bootstrap
             _hudView.OnCycleUnitClicked -= HandleCycleUnitClicked;
             _hudView.OnSkillSlotClicked -= HandleSkillSlotClicked;
             _hudView.OnTacticalSkillSlotClicked -= HandleTacticalSkillSlotClicked;
-            _hudView.OnSubmitHighScoreClicked -= SubmitHighScore;
+            _hudView.OnRetryBootstrapClicked -= HandleRetryBootstrapClicked;
             _hudView.OnResetHighScoresClicked -= HandleResetHighScoresClicked;
             _hudView.OnBgmVolumeChanged -= HandleBgmVolumeChanged;
             _hudView.OnSfxVolumeChanged -= HandleSfxVolumeChanged;
@@ -735,6 +1016,11 @@ namespace HexStrategy.App.Bootstrap
             _hudView.OnToggleSfxMuteClicked -= HandleToggleSfxMuteClicked;
             _hudView.OnToggleAllAudioMuteClicked -= HandleToggleAllAudioMuteClicked;
             _hudView.OnUiFeedbackClicked -= HandleUiFeedbackClicked;
+            _hudView.OnSaveToEmptySlotConfirmed -= HandleSaveToEmptySlotConfirmed;
+            _hudView.OnSaveReplaceSlotConfirmed -= HandleSaveReplaceSlotConfirmed;
+            _hudView.OnLoadSlotSelected -= HandleLoadSlotSelected;
+            _hudView.OnDeleteSaveSlotRequested -= HandleDeleteSaveSlotRequested;
+            _hudView.OnSaveLoadModalCancelled -= HandleSaveLoadModalCancelled;
         }
 
         private void HandleAudioStateChanged(bool isBgmMuted, bool isSfxMuted)
@@ -760,7 +1046,7 @@ namespace HexStrategy.App.Bootstrap
         private void HandleContinueClicked()
         {
             _audioController?.PlayUiClick();
-            LoadSavedBattle();
+            OpenLoadSlotMenu();
         }
 
         private void HandleHighScoresClicked()
@@ -799,6 +1085,12 @@ namespace HexStrategy.App.Bootstrap
             ProceedToNextLevel();
         }
 
+        private void HandleRetryBootstrapClicked()
+        {
+            _audioController?.PlayUiClick();
+            RetryBootstrap();
+        }
+
         private void HandleStartBattleClicked(IReadOnlyList<SquadSlotSelection> selections)
         {
             if (_activeLevel == null)
@@ -815,13 +1107,13 @@ namespace HexStrategy.App.Bootstrap
             {
                 Debug.LogWarning($"[GameBootstrap] Squad setup rejected: {ex.Message}");
                 _audioController?.PlayErrorCue();
-                _hudView?.ShowNotification(ex.Message, isError: true);
+                _hudView?.ShowNotification(UserFacingErrorFormatter.FormatSquadSetupError(ex), isError: true);
             }
             catch (InvalidLevelDataException ex)
             {
                 Debug.LogError($"[GameBootstrap] Level start failed: {ex.Message}");
                 _audioController?.PlayErrorCue();
-                _hudView?.ShowNotification($"Dữ liệu màn chơi không hợp lệ: {ex.Message}", isError: true);
+                _hudView?.ShowNotification(UserFacingErrorFormatter.FormatSquadSetupError(ex), isError: true);
             }
         }
 
@@ -839,7 +1131,50 @@ namespace HexStrategy.App.Bootstrap
 
         private void HandleSaveClicked()
         {
-            _battleController?.SaveCurrentBattle();
+            _audioController?.PlayUiClick();
+            OpenSaveSlotMenu();
+        }
+
+        private void HandleSaveToEmptySlotConfirmed(int slotIndex, string customSaveName)
+        {
+            SavePendingBattleToEmptySlot(slotIndex, customSaveName);
+        }
+
+        private void HandleSaveReplaceSlotConfirmed(int slotIndexToDelete, string customSaveName)
+        {
+            ReplaceSaveSlotWithPendingBattle(slotIndexToDelete, customSaveName);
+        }
+
+        private void HandleLoadSlotSelected(int slotIndex)
+        {
+            _audioController?.PlayUiClick();
+            LoadSavedBattleFromSlot(slotIndex);
+        }
+
+        private void HandleDeleteSaveSlotRequested(int slotIndex)
+        {
+            DeleteSaveSlot(slotIndex);
+        }
+
+        private void HandleSaveLoadModalCancelled()
+        {
+            _audioController?.PlayUiClick();
+            CancelSaveLoadModal();
+        }
+
+        private void RestoreBoardInputAfterModalClosed()
+        {
+            if (_inputAdapter == null)
+            {
+                return;
+            }
+
+            bool shouldEnableBoard =
+                _activeTurnManager != null &&
+                _battleController != null &&
+                !_battleController.IsPaused &&
+                (_hudView == null || _hudView.CurrentScreen == AppScreenState.Battle);
+            _inputAdapter.SetBoardInputEnabled(shouldEnableBoard);
         }
 
         private void HandleEndTurnClicked()
@@ -887,7 +1222,7 @@ namespace HexStrategy.App.Bootstrap
             {
                 Debug.LogError($"[GameBootstrap] Failed to reset highscores: {ex.Message}");
                 _audioController?.PlayErrorCue();
-                _hudView?.ShowNotification($"Không thể đặt lại BXH: {ex.Message}", isError: true);
+                _hudView?.ShowNotification(UserFacingErrorFormatter.FormatHighScoreResetError(ex), isError: true);
             }
         }
 

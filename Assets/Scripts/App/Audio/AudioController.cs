@@ -52,7 +52,6 @@ namespace HexStrategy.App.Audio
         [Header("Optional Skill SFX (Skill 1 + Skill 2 + Chiến thuật)")]
         [SerializeField] private AudioClip _sfxSkillHeal;
         [SerializeField] private AudioClip _sfxSkillGuard;
-        [SerializeField] private AudioClip _sfxSkillPush;
         [SerializeField] private AudioClip _sfxSkillAttackBuff;
         [SerializeField] private AudioClip _sfxSkillWhirlwind;
         [SerializeField] private AudioClip _sfxSkillPiercingThrust;
@@ -231,7 +230,7 @@ namespace HexStrategy.App.Audio
             PlaySfxCue(cue);
         }
 
-        public void OnSkillUsed(string casterId, SkillType skillType, HexCoord targetCoord, int collisionDamage)
+        public void OnSkillUsed(string casterId, SkillType skillType, HexCoord targetCoord)
         {
             AudioSfxCue cue = AudioCueResolver.ResolveSkillCue(skillType);
             PlaySfxCue(cue);
@@ -386,13 +385,13 @@ namespace HexStrategy.App.Audio
                 case AudioSfxCue.AttackCounter: return _sfxAttackCounter != null ? _sfxAttackCounter : _sfxAttackMelee;
                 case AudioSfxCue.ShieldBlock: return _sfxShieldBlock != null ? _sfxShieldBlock : _sfxSkillGuard;
                 case AudioSfxCue.SkillHeal: return _sfxSkillHeal;
-                case AudioSfxCue.SkillAttackBuff: return _sfxSkillAttackBuff != null ? _sfxSkillAttackBuff : _sfxSkillPush;
-                case AudioSfxCue.SkillWhirlwind: return _sfxSkillWhirlwind != null ? _sfxSkillWhirlwind : _sfxSkillPush;
-                case AudioSfxCue.SkillPiercingThrust: return _sfxSkillPiercingThrust != null ? _sfxSkillPiercingThrust : _sfxSkillPush;
+                case AudioSfxCue.SkillAttackBuff: return _sfxSkillAttackBuff;
+                case AudioSfxCue.SkillWhirlwind: return _sfxSkillWhirlwind;
+                case AudioSfxCue.SkillPiercingThrust: return _sfxSkillPiercingThrust;
                 case AudioSfxCue.SkillGuard: return _sfxSkillGuard;
                 case AudioSfxCue.SkillRetreatShot: return _sfxSkillRetreatShot != null ? _sfxSkillRetreatShot : _sfxAttackBow;
-                case AudioSfxCue.SkillSiegeQuake: return _sfxSkillSiegeQuake != null ? _sfxSkillSiegeQuake : _sfxSkillPush;
-                case AudioSfxCue.SkillStoneBarrage: return _sfxSkillStoneBarrage != null ? _sfxSkillStoneBarrage : _sfxSkillPush;
+                case AudioSfxCue.SkillSiegeQuake: return _sfxSkillSiegeQuake;
+                case AudioSfxCue.SkillStoneBarrage: return _sfxSkillStoneBarrage;
                 case AudioSfxCue.SkillFireArrowVolley: return _sfxSkillFireArrowVolley != null ? _sfxSkillFireArrowVolley : _sfxAttackBow;
                 case AudioSfxCue.TurnEnd: return _sfxTurnEnd;
                 case AudioSfxCue.UnitDefeated: return _sfxUnitDefeated;

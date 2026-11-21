@@ -205,14 +205,13 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
         [Test]
         public void BUG05_HudVictorySummary_OmitsObsoleteZeroCollisionLineAndPreservesActiveScores()
         {
-            // Arrange — Typical victory with 0 collision score (since PushSkill was replaced by class skills)
+            // Arrange — Typical victory breakdown (Collision mechanism fully removed after PushSkill deprecation)
             var cleanVictory = new ScoreBreakdown(
                 baseClearScore: 500,
                 killScore: 200,
                 survivalScore: 600,
                 parTurnScore: 300,
-                flankScore: 60,
-                collisionScore: 0);
+                flankScore: 60);
 
             // Act
             string formatted = HudView.FormatVictorySummary(cleanVictory);

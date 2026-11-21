@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using HexStrategy.App.Bootstrap;
+using HexStrategy.App.View;
 using HexStrategy.Core.Entities;
 using HexStrategy.Core.Exceptions;
 using HexStrategy.Core.Interfaces;
@@ -205,7 +207,7 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
 
             originalSession.AdvanceRound();
             originalSession.AdvanceRound(); // Round = 3
-            originalSession.Metrics.Restore(kills: 2, flanks: 3, collisions: 0);
+            originalSession.Metrics.Restore(kills: 2, flanks: 3);
 
             // Shield exhausts HealSkill (1/1, +25 HP) & casts GuardSkill (0-damage immunity for Shield + adjacent Sword)
             playerShield.TakeDamage(50); // 130 -> 80 HP
@@ -332,7 +334,7 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
               ""campaignTotalScore"": 0,
               ""currentRound"": 1,
               ""currentPhase"": ""PlayerPhase"",
-              ""battleMetrics"": { ""enemyKills"": 0, ""flankCount"": 0, ""collisionCount"": 0 },
+              ""battleMetrics"": { ""enemyKills"": 0, ""flankCount"": 0 },
               ""units"": [{
                 ""instanceId"": ""P01"", ""faction"": ""Player"", ""unitClass"": ""Sword"", ""aiType"": null,
                 ""position"": { ""q"": 1, ""r"": 2 },
@@ -350,7 +352,7 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
               ""campaignTotalScore"": 0,
               ""currentRound"": 1,
               ""currentPhase"": ""PlayerPhase"",
-              ""battleMetrics"": { ""enemyKills"": 0, ""flankCount"": 0, ""collisionCount"": 0 },
+              ""battleMetrics"": { ""enemyKills"": 0, ""flankCount"": 0 },
               ""units"": [{
                 ""instanceId"": ""P01"", ""faction"": ""Player"", ""unitClass"": ""Sword"", ""aiType"": null,
                 ""position"": { ""q"": 1, ""r"": 2 },
@@ -383,11 +385,11 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
               ""campaignTotalScore"": 0,
               ""currentRound"": 1,
               ""currentPhase"": ""PlayerPhase"",
-              ""battleMetrics"": { ""enemyKills"": 0, ""flankCount"": 0, ""collisionCount"": 0 },
+              ""battleMetrics"": { ""enemyKills"": 0, ""flankCount"": 0 },
               ""units"": [{
                 ""instanceId"": ""P01"", ""faction"": ""Player"", ""unitClass"": ""Shield"", ""aiType"": null,
                 ""position"": { ""q"": 0, ""r"": 3 },
-                ""maxHp"": 140, ""currentHp"": 140, ""atk"": 18, ""def"": 14,
+                ""maxHp"": 130, ""currentHp"": 130, ""atk"": 18, ""def"": 14,
                 ""movePoints"": 2, ""remainingMovePoints"": 2, ""hasMoved"": false, ""hasActed"": false,
                 ""isEnragedPhase"": false, ""skillStates"": [],
                 ""activeBuffs"": [{ ""buffType"": ""DamageImmunity"", ""damageReduction"": 1.0, ""remainingRounds"": 0, ""remainingBlocks"": -1 }]
@@ -413,32 +415,416 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
         }
 
         [Test]
-        public void RandomProviders_AreDeterministicWhenSeededOrFaked()
+        public void UserFacingErrorFormatter_SanitizesTechnicalPathsAndDomainMessages()
         {
             // Arrange
-            var seededA = new SystemRandomProvider(seed: 42);
-            var seededB = new SystemRandomProvider(seed: 42);
-            var fake = new Fakes.FakeRandomProvider();
-            fake.EnqueueInt(3, 7);
-            fake.EnqueueDouble(0.25);
+            var configEx = new InvalidLevelDataException("Failed to read balance configuration file 'C:\\Secret\\StreamingAssets\\config\\balance.json'.");
+            var saveEx = new SaveCorruptedException("Access denied writing file to 'D:\\Users\\Player\\AppData\\LocalLow\\saves\\save_slot_1.json'.");
+            var moveEx = new InvalidMoveException("Destination (5, 4) is unreachable for unit 'P01' (blocked, occupied, or exceeds remaining MovePoints).");
+            var deployEx = new InvalidMoveException("Spawn coordinate (4, 2) is outside the allowed first 2 deployment rows/lines of level 'level_01'.");
 
             // Act
-            int a1 = seededA.NextInt(0, 100);
-            int b1 = seededB.NextInt(0, 100);
-            double ad = seededA.NextDouble();
-            double bd = seededB.NextDouble();
-            int f1 = fake.NextInt(0, 10);
-            int f2 = fake.NextInt(0, 10);
-            double fd = fake.NextDouble();
+            string startupMsg = UserFacingErrorFormatter.FormatStartupConfigError(configEx);
+            string saveMsg = UserFacingErrorFormatter.FormatSaveError(saveEx);
+            string moveMsg = UserFacingErrorFormatter.FormatInvalidMoveError(moveEx);
+            string deployMsg = UserFacingErrorFormatter.FormatSquadSetupError(deployEx);
+
+            // Assert — Friendly localized Vietnamese, zero filesystem paths or raw English stack/exception leaks
+            Assert.IsFalse(startupMsg.Contains("C:\\", StringComparison.OrdinalIgnoreCase));
+            Assert.IsFalse(startupMsg.Contains("Secret", StringComparison.OrdinalIgnoreCase));
+            Assert.IsTrue(startupMsg.Contains("THỬ NẠP LẠI", StringComparison.Ordinal));
+
+            Assert.IsFalse(saveMsg.Contains("D:\\", StringComparison.OrdinalIgnoreCase));
+            Assert.IsFalse(saveMsg.Contains("AppData", StringComparison.OrdinalIgnoreCase));
+
+            Assert.IsFalse(moveMsg.Contains("P01", StringComparison.Ordinal));
+            Assert.IsTrue(moveMsg.Contains("không thể di chuyển", StringComparison.OrdinalIgnoreCase));
+
+            Assert.IsTrue(deployMsg.Contains("2 hàng đầu", StringComparison.OrdinalIgnoreCase));
+        }
+
+        [Test]
+        public void CorruptedStartupConfig_EntersPersistentStartupErrorScreenAndRecoversOnValidBootstrap()
+        {
+            // Arrange — Empty temp directory has no config/balance.json -> startup fails gracefully
+            string brokenRoot = Path.Combine(_tempPersistentDir, "broken_streaming");
+            Directory.CreateDirectory(brokenRoot);
+
+            var go = new GameObject("StartupErrorTestRoot");
+            try
+            {
+                HudView hud = go.AddComponent<HudView>();
+                GameBootstrap bootstrap = go.AddComponent<GameBootstrap>();
+                typeof(GameBootstrap)
+                    .GetField("_hudView", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                    ?.SetValue(bootstrap, hud);
+
+                // Act 1: Bootstrap with corrupted/missing config directory (capture technical log cleanly without Console error noise)
+                string capturedTechnicalLog = null;
+                bootstrap.BootstrapDependencies(brokenRoot, _tempPersistentDir, msg => capturedTechnicalLog = msg);
+                bool bootstrappedWhenBroken = bootstrap.IsBootstrapped;
+                AppScreenState screenWhenBroken = hud.CurrentScreen;
+                string startupErrorMsg = hud.LastStartupErrorMessage;
+
+                // Act 2: Recover by re-bootstrapping with valid StreamingAssets
+                bootstrap.BootstrapDependencies(_streamingAssetsRoot, _tempPersistentDir, msg => capturedTechnicalLog = msg);
+                hud.HideStartupError();
+                bool bootstrappedAfterRecovery = bootstrap.IsBootstrapped;
+
+                // Assert — Technical detail logged (not swallowed), UI sanitized, StartupError shown & recovers cleanly
+                Assert.IsFalse(bootstrappedWhenBroken);
+                Assert.AreEqual(AppScreenState.StartupError, screenWhenBroken);
+                Assert.IsNotNull(capturedTechnicalLog);
+                Assert.IsTrue(capturedTechnicalLog.Contains("Failed to load balance/level configuration", StringComparison.Ordinal));
+                Assert.IsFalse(string.IsNullOrWhiteSpace(startupErrorMsg));
+                Assert.IsFalse(startupErrorMsg.Contains(brokenRoot, StringComparison.OrdinalIgnoreCase));
+                Assert.IsTrue(bootstrappedAfterRecovery);
+                Assert.IsNull(bootstrap.StartupErrorMessage);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void FiveSaveSlots_PersistIndependentlyWithCustomAndDefaultNamesAcrossRestarts()
+        {
+            // Arrange — Create two distinct battles (Level 1 Round 4 & Level 7 Round 2)
+            var balanceLoader = new JsonBalanceLoader(_streamingAssetsRoot);
+            var levelLoader = new JsonLevelLoader(_streamingAssetsRoot);
+            BalanceConfig balance = balanceLoader.LoadBalanceConfig();
+            LevelDefinition level1 = levelLoader.LoadLevel("level_01");
+            LevelDefinition level7 = levelLoader.LoadLevel("level_07");
+            var factory = new UnitFactory(balance, new RuleEngine(balance));
+
+            BattleSession sessionL1 = CreateMinimalBattleSession(level1, balance, factory, round: 4, playerHpDamage: 22);
+            BattleSession sessionL7 = CreateMinimalBattleSession(level7, balance, factory, round: 2, playerHpDamage: 40);
+
+            DateTime t1 = new DateTime(2026, 11, 21, 9, 0, 0, DateTimeKind.Utc);
+            DateTime t2 = new DateTime(2026, 11, 21, 9, 15, 0, DateTimeKind.Utc);
+            BattleSnapshot snapL1 = sessionL1.CreateSnapshot(unlockedLevelIndex: 1, campaignTotalScore: 0, t1);
+            BattleSnapshot snapL7 = sessionL7.CreateSnapshot(unlockedLevelIndex: 7, campaignTotalScore: 5200, t2);
+
+            // Act — Save Slot 1 with custom name and Slot 2 with blank name (auto default), then reload from a new storage instance
+            var writer = new JsonSaveStorage(_tempPersistentDir);
+            int firstEmptyBefore = writer.FindFirstEmptySlot();
+            SaveSlotInfo saved1 = writer.SaveBattleToSlot(1, snapL1, "  Màn 1 Lượt 4 - Tiền đồn \n ");
+            int nextEmptyAfterSlot1 = writer.FindFirstEmptySlot();
+            SaveSlotInfo saved2 = writer.SaveBattleToSlot(2, snapL7, "   ");
+
+            var reopenedReader = new JsonSaveStorage(_tempPersistentDir);
+            IReadOnlyList<SaveSlotInfo> allSlots = reopenedReader.GetSaveSlots();
+            BattleSnapshot reloaded1 = reopenedReader.LoadBattleFromSlot(1);
+            BattleSnapshot reloaded2 = reopenedReader.LoadBattleFromSlot(2);
+
+            // Assert — Both saves coexist independently without overwriting each other, names normalized/defaulted cleanly
+            Assert.AreEqual(5, reopenedReader.MaxSaveSlots);
+            Assert.AreEqual(1, firstEmptyBefore);
+            Assert.AreEqual(2, nextEmptyAfterSlot1);
+            Assert.AreEqual(3, reopenedReader.FindFirstEmptySlot());
+            Assert.IsFalse(reopenedReader.AreAllSlotsFull());
+            Assert.AreEqual(5, allSlots.Count);
+
+            Assert.AreEqual("Màn 1 Lượt 4 - Tiền đồn", saved1.SaveName);
+            Assert.AreEqual("Màn 7 - Lượt 2", saved2.SaveName);
+
+            Assert.AreEqual(SaveSlotStatus.Valid, allSlots[0].Status);
+            Assert.AreEqual("Màn 1 Lượt 4 - Tiền đồn", allSlots[0].SaveName);
+            Assert.AreEqual(1, allSlots[0].LevelNumber);
+            Assert.AreEqual(4, allSlots[0].CurrentRound);
+            Assert.AreEqual(1, allSlots[0].AlivePlayerUnits);
+            Assert.AreEqual(1, allSlots[0].AliveEnemyUnits);
+
+            Assert.AreEqual(SaveSlotStatus.Valid, allSlots[1].Status);
+            Assert.AreEqual("Màn 7 - Lượt 2", allSlots[1].SaveName);
+            Assert.AreEqual(7, allSlots[1].LevelNumber);
+            Assert.AreEqual(2, allSlots[1].CurrentRound);
+
+            Assert.AreEqual(SaveSlotStatus.Empty, allSlots[2].Status);
+            Assert.AreEqual(SaveSlotStatus.Empty, allSlots[3].Status);
+            Assert.AreEqual(SaveSlotStatus.Empty, allSlots[4].Status);
+
+            Assert.AreEqual("level_01", reloaded1.LevelId);
+            Assert.AreEqual(4, reloaded1.CurrentRound);
+            Assert.AreEqual(78, reloaded1.Units[0].CurrentHp); // Sword 100 - 22 = 78
+
+            Assert.AreEqual("level_07", reloaded2.LevelId);
+            Assert.AreEqual(2, reloaded2.CurrentRound);
+            Assert.AreEqual(60, reloaded2.Units[0].CurrentHp); // Sword 100 - 40 = 60
+        }
+
+        [Test]
+        public void SixthSaveWhenAllFiveSlotsFull_DeletesSelectedOldSlotPermanentlyAndSavesNewBattleIntoFreedSlot()
+        {
+            // Arrange — Fill all 5 slots with distinct rounds (Rounds 1..5)
+            var balanceLoader = new JsonBalanceLoader(_streamingAssetsRoot);
+            var levelLoader = new JsonLevelLoader(_streamingAssetsRoot);
+            BalanceConfig balance = balanceLoader.LoadBalanceConfig();
+            LevelDefinition level1 = levelLoader.LoadLevel("level_01");
+            LevelDefinition level5 = levelLoader.LoadLevel("level_05");
+            var factory = new UnitFactory(balance, new RuleEngine(balance));
+            var storage = new JsonSaveStorage(_tempPersistentDir);
+
+            for (int slot = 1; slot <= 5; slot++)
+            {
+                BattleSession s = CreateMinimalBattleSession(level1, balance, factory, round: slot, playerHpDamage: slot * 5);
+                storage.SaveBattleToSlot(slot, s.CreateSnapshot(1, 0), $"Bản lưu cũ số {slot}");
+            }
+
+            bool fullBeforeSixth = storage.AreAllSlotsFull();
+            int emptyBeforeSixth = storage.FindFirstEmptySlot();
+
+            // Prepare 6th battle save (Level 5, Round 9) to replace Slot 3 after deleting Slot 3 permanently
+            BattleSession sixthSession = CreateMinimalBattleSession(level5, balance, factory, round: 9, playerHpDamage: 33);
+            BattleSnapshot sixthSnapshot = sixthSession.CreateSnapshot(unlockedLevelIndex: 5, campaignTotalScore: 3100);
+
+            // Act — Permanently delete Slot 3 and save the 6th battle into Slot 3
+            SaveSlotInfo replacedInfo = storage.DeleteAndSaveBattleToSlot(3, sixthSnapshot, "Thủ cổng Lượt 9");
+            IReadOnlyList<SaveSlotInfo> slotsAfter = new JsonSaveStorage(_tempPersistentDir).GetSaveSlots();
+            BattleSnapshot loadedSlot3 = new JsonSaveStorage(_tempPersistentDir).LoadBattleFromSlot(3);
+
+            // Assert — Slot 3 permanently replaced by 6th save; Slots 1, 2, 4, 5 untouched
+            Assert.IsTrue(fullBeforeSixth);
+            Assert.AreEqual(-1, emptyBeforeSixth);
+            Assert.AreEqual(3, replacedInfo.SlotIndex);
+            Assert.AreEqual("Thủ cổng Lượt 9", replacedInfo.SaveName);
+
+            Assert.AreEqual("Bản lưu cũ số 1", slotsAfter[0].SaveName);
+            Assert.AreEqual(1, slotsAfter[0].CurrentRound);
+            Assert.AreEqual("Bản lưu cũ số 2", slotsAfter[1].SaveName);
+            Assert.AreEqual(2, slotsAfter[1].CurrentRound);
+
+            Assert.AreEqual("Thủ cổng Lượt 9", slotsAfter[2].SaveName);
+            Assert.AreEqual("level_05", slotsAfter[2].LevelId);
+            Assert.AreEqual(5, slotsAfter[2].LevelNumber);
+            Assert.AreEqual(9, slotsAfter[2].CurrentRound);
+            Assert.AreEqual(67, loadedSlot3.Units[0].CurrentHp); // Sword 100 - 33 = 67
+
+            Assert.AreEqual("Bản lưu cũ số 4", slotsAfter[3].SaveName);
+            Assert.AreEqual(4, slotsAfter[3].CurrentRound);
+            Assert.AreEqual("Bản lưu cũ số 5", slotsAfter[4].SaveName);
+            Assert.AreEqual(5, slotsAfter[4].CurrentRound);
+        }
+
+        [Test]
+        public void CorruptedAndMissingFieldSlotFiles_AreReportedSafelyWithoutCrashingValidSlots()
+        {
+            // Arrange — Slot 1 valid, Slot 2 malformed JSON, Slot 3 legacy valid JSON (missing optional saveName),
+            // Slot 4 missing required 'units' field, Slot 5 empty
+            var balanceLoader = new JsonBalanceLoader(_streamingAssetsRoot);
+            var levelLoader = new JsonLevelLoader(_streamingAssetsRoot);
+            BalanceConfig balance = balanceLoader.LoadBalanceConfig();
+            LevelDefinition level2 = levelLoader.LoadLevel("level_02");
+            var factory = new UnitFactory(balance, new RuleEngine(balance));
+            var storage = new JsonSaveStorage(_tempPersistentDir);
+
+            BattleSession validSession = CreateMinimalBattleSession(level2, balance, factory, round: 3, playerHpDamage: 10);
+            storage.SaveBattleToSlot(1, validSession.CreateSnapshot(2, 500), "Rừng phục kích L3");
+
+            string savesDir = Path.Combine(_tempPersistentDir, "saves");
+            File.WriteAllText(Path.Combine(savesDir, "save_slot_2.json"), "{ BROKEN_JSON_CORRUPTED");
+
+            string legacySaveWithoutName = @"{
+              ""schemaVersion"": ""1.0"",
+              ""savedAt"": ""2026-11-21T10:00:00Z"",
+              ""levelId"": ""level_03"",
+              ""unlockedLevelIndex"": 3,
+              ""campaignTotalScore"": 900,
+              ""currentRound"": 5,
+              ""currentPhase"": ""PlayerPhase"",
+              ""battleMetrics"": { ""enemyKills"": 1, ""flankCount"": 0 },
+              ""units"": [{
+                ""instanceId"": ""P01"", ""faction"": ""Player"", ""unitClass"": ""Sword"", ""aiType"": null,
+                ""position"": { ""q"": 0, ""r"": 2 },
+                ""maxHp"": 100, ""currentHp"": 95, ""atk"": 26, ""def"": 8,
+                ""movePoints"": 2, ""remainingMovePoints"": 2, ""hasMoved"": false, ""hasActed"": false,
+                ""isEnragedPhase"": false, ""skillStates"": [], ""activeBuffs"": []
+              }]
+            }";
+            File.WriteAllText(Path.Combine(savesDir, "save_slot_3.json"), legacySaveWithoutName);
+
+            string missingUnitsFieldSave = @"{
+              ""schemaVersion"": ""1.0"",
+              ""saveName"": ""Thiếu danh sách quân"",
+              ""savedAt"": ""2026-11-21T10:00:00Z"",
+              ""levelId"": ""level_01"",
+              ""unlockedLevelIndex"": 1,
+              ""campaignTotalScore"": 0,
+              ""currentRound"": 2,
+              ""currentPhase"": ""PlayerPhase"",
+              ""battleMetrics"": { ""enemyKills"": 0, ""flankCount"": 0 }
+            }";
+            File.WriteAllText(Path.Combine(savesDir, "save_slot_4.json"), missingUnitsFieldSave);
+
+            // Act — Scan all 5 slots safely (must NEVER throw!) and verify corrupted slots throw SaveCorruptedException on direct load
+            IReadOnlyList<SaveSlotInfo> slots = storage.GetSaveSlots();
+            BattleSnapshot loadedSlot1 = storage.LoadBattleFromSlot(1);
+            BattleSnapshot loadedSlot3 = storage.LoadBattleFromSlot(3);
 
             // Assert
-            Assert.AreEqual(a1, b1);
-            Assert.AreEqual(ad, bd, 1e-12);
-            Assert.AreEqual(3, f1);
-            Assert.AreEqual(7, f2);
-            Assert.AreEqual(0.25, fd, 1e-12);
-            Assert.AreEqual(2, fake.NextIntCalls);
-            Assert.AreEqual(1, fake.NextDoubleCalls);
+            Assert.AreEqual(5, slots.Count);
+            Assert.AreEqual(SaveSlotStatus.Valid, slots[0].Status);
+            Assert.AreEqual("Rừng phục kích L3", slots[0].SaveName);
+            Assert.AreEqual("level_02", loadedSlot1.LevelId);
+
+            Assert.AreEqual(SaveSlotStatus.Corrupted, slots[1].Status);
+            Assert.IsFalse(slots[1].IsLoadable);
+            Assert.IsTrue(slots[1].IsOccupied);
+            Assert.Throws<SaveCorruptedException>(() => storage.LoadBattleFromSlot(2));
+
+            Assert.AreEqual(SaveSlotStatus.Valid, slots[2].Status);
+            Assert.AreEqual("Màn 3 - Lượt 5", slots[2].SaveName);
+            Assert.AreEqual(3, slots[2].LevelNumber);
+            Assert.AreEqual(5, slots[2].CurrentRound);
+            Assert.AreEqual("level_03", loadedSlot3.LevelId);
+
+            Assert.AreEqual(SaveSlotStatus.Corrupted, slots[3].Status);
+            Assert.IsFalse(slots[3].IsLoadable);
+            Assert.Throws<SaveCorruptedException>(() => storage.LoadBattleFromSlot(4));
+
+            Assert.AreEqual(SaveSlotStatus.Empty, slots[4].Status);
+            Assert.AreEqual(5, storage.FindFirstEmptySlot());
+        }
+
+        [Test]
+        public void GameBootstrapFiveSlotWorkflow_HandlesSaveFullCancelReplaceLoadAndCorruptedSafely()
+        {
+            // Arrange — Spin up headless GameBootstrap + HudView + BattleController backed by real temp disk folder
+            var go = new GameObject("FiveSlotBootstrapTestRoot");
+            try
+            {
+                BattleController battleController = go.AddComponent<BattleController>();
+                HudView hud = go.AddComponent<HudView>();
+                GameBootstrap bootstrap = go.AddComponent<GameBootstrap>();
+                var inputAdapter = go.AddComponent<HexStrategy.App.Input.UnityInputAdapter>();
+
+                SetPrivateField(bootstrap, "_battleController", battleController);
+                SetPrivateField(bootstrap, "_inputAdapter", inputAdapter);
+                SetPrivateField(bootstrap, "_hudView", hud);
+
+                var capturedErrors = new List<string>();
+                bootstrap.BootstrapDependencies(_streamingAssetsRoot, _tempPersistentDir, msg => capturedErrors.Add(msg));
+                Assert.IsTrue(bootstrap.IsBootstrapped);
+
+                // Start Level 1 and confirm deployment so we are in PlayerPhase
+                LevelDefinition level1 = bootstrap.CampaignLevels[0];
+                var squad1 = new List<SquadSlotSelection>
+                {
+                    new SquadSlotSelection(UnitClass.Sword, level1.PlayerSpawnTiles[0]),
+                    new SquadSlotSelection(UnitClass.Archer, level1.PlayerSpawnTiles[1])
+                };
+                bootstrap.BuildBattleController(level1.LevelId, squad1);
+                battleController.TurnManager.ConfirmDeployment();
+
+                // Act 1: Save 5 distinct slots via GameBootstrap workflow
+                for (int i = 1; i <= 5; i++)
+                {
+                    bootstrap.OpenSaveSlotMenu();
+                    Assert.AreEqual(SaveLoadModalMode.SaveNew, hud.CurrentSaveLoadModalMode);
+                    bool saved = bootstrap.SavePendingBattleToEmptySlot(i, $"Chiến dịch Ô {i}");
+                    Assert.IsTrue(saved);
+                    Assert.IsFalse(hud.IsSaveLoadModalOpen);
+                }
+
+                // Act 2: Attempt 6th save -> must open SaveFullReplace modal; then Cancel -> all 5 files stay intact
+                bootstrap.OpenSaveSlotMenu();
+                SaveLoadModalMode modeOnSixthSave = hud.CurrentSaveLoadModalMode;
+                bootstrap.CancelSaveLoadModal();
+                bool isOpenAfterCancel = hud.IsSaveLoadModalOpen;
+                IReadOnlyList<SaveSlotInfo> slotsAfterCancel = bootstrap.GetSaveSlots();
+
+                // Act 3: Attempt 6th save again on Level 2 -> delete Slot 2 permanently & save new file there
+                LevelDefinition level2 = bootstrap.CampaignLevels[1];
+                var squad2 = new List<SquadSlotSelection>
+                {
+                    new SquadSlotSelection(UnitClass.Lance, level2.PlayerSpawnTiles[0]),
+                    new SquadSlotSelection(UnitClass.Shield, level2.PlayerSpawnTiles[1])
+                };
+                bootstrap.BuildBattleController(level2.LevelId, squad2);
+                battleController.TurnManager.ConfirmDeployment();
+                bootstrap.OpenSaveSlotMenu();
+                bool replacedSlot2 = bootstrap.ReplaceSaveSlotWithPendingBattle(2, "Màn 2 - Phục kích mới");
+
+                // Act 4: Corrupt Slot 4 on disk and verify OpenLoadSlotMenu + LoadSavedBattleFromSlot(4) never crash
+                File.WriteAllText(Path.Combine(_tempPersistentDir, "saves", "save_slot_4.json"), "{ invalid");
+                bootstrap.OpenLoadSlotMenu();
+                SaveLoadModalMode loadModalMode = hud.CurrentSaveLoadModalMode;
+                bool loadCorruptedResult = bootstrap.LoadSavedBattleFromSlot(4);
+                string corruptedNotification = hud.LastNotification;
+
+                // Act 5: Load valid Slot 2 (Level 2) from Load menu
+                bool loadValidSlot2 = bootstrap.LoadSavedBattleFromSlot(2);
+                string restoredLevelId = battleController.TurnManager.Session.LevelId;
+
+                // Assert
+                Assert.AreEqual(SaveLoadModalMode.SaveFullReplace, modeOnSixthSave);
+                Assert.IsFalse(isOpenAfterCancel);
+                Assert.AreEqual("Chiến dịch Ô 2", slotsAfterCancel[1].SaveName);
+
+                Assert.IsTrue(replacedSlot2);
+                IReadOnlyList<SaveSlotInfo> finalSlots = bootstrap.GetSaveSlots();
+                Assert.AreEqual("Màn 2 - Phục kích mới", finalSlots[1].SaveName);
+                Assert.AreEqual("level_02", finalSlots[1].LevelId);
+                Assert.AreEqual("Chiến dịch Ô 1", finalSlots[0].SaveName);
+                Assert.AreEqual(SaveSlotStatus.Corrupted, finalSlots[3].Status);
+
+                Assert.AreEqual(SaveLoadModalMode.Load, loadModalMode);
+                Assert.IsFalse(loadCorruptedResult);
+                Assert.IsTrue(capturedErrors.Exists(m => m.Contains("Save slot 4 corrupted", StringComparison.Ordinal)));
+                Assert.IsFalse(string.IsNullOrWhiteSpace(corruptedNotification));
+                Assert.IsFalse(corruptedNotification.Contains(_tempPersistentDir, StringComparison.OrdinalIgnoreCase));
+
+                Assert.IsTrue(loadValidSlot2);
+                Assert.AreEqual("level_02", restoredLevelId);
+                Assert.IsFalse(hud.IsSaveLoadModalOpen);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        private static BattleSession CreateMinimalBattleSession(
+            LevelDefinition level,
+            BalanceConfig balance,
+            UnitFactory factory,
+            int round,
+            int playerHpDamage)
+        {
+            var session = new BattleSession(level, balance, factory.CreatePlayerTacticalSkills());
+            Unit player = factory.CreateUnit("P01", Faction.Player, UnitClass.Sword, level.PlayerSpawnTiles[0]);
+            if (playerHpDamage > 0)
+            {
+                player.TakeDamage(playerHpDamage);
+            }
+
+            EnemySpawnDefinition enemyDef = level.Enemies[0];
+            Unit enemy = factory.CreateUnit(
+                enemyDef.InstanceId,
+                Faction.Enemy,
+                enemyDef.UnitClass,
+                enemyDef.SpawnCoord,
+                enemyDef.AIType,
+                enemyDef.StatMultiplier);
+
+            session.RegisterUnit(player);
+            session.RegisterUnit(enemy);
+            session.CaptureCurrentDeployment();
+
+            for (int r = 1; r < round; r++)
+            {
+                session.AdvanceRound();
+            }
+
+            return session;
+        }
+
+        private static void SetPrivateField(object target, string fieldName, object value)
+        {
+            target.GetType()
+                .GetField(fieldName, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                ?.SetValue(target, value);
         }
 
         private static HashSet<HexCoord> CollectPassableComponent(HexGrid grid, HexCoord start)

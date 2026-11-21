@@ -498,8 +498,7 @@ namespace HexStrategy.Core.Rules
                 snapshot[i].OnSkillUsed(
                     result.CasterId,
                     result.SkillType,
-                    result.TargetCoord,
-                    result.CollisionDamage);
+                    result.TargetCoord);
 
                 if (result.CasterMovePath != null && result.CasterMovePath.Count > 1 && !string.IsNullOrEmpty(result.CasterId))
                 {

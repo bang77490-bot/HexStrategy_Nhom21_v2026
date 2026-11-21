@@ -27,15 +27,14 @@ namespace HexStrategy.Tests.EditMode.Fakes
                 killBonus: 50,
                 survivingUnitBonus: 150,
                 parTurnSavedBonus: 100,
-                flankHitBonus: 30,
-                collisionHitBonus: 40);
+                flankHitBonus: 30);
 
             var terrains = new Dictionary<TerrainType, TerrainConfig>
             {
-                [TerrainType.Plain] = new TerrainConfig(TerrainType.Plain, 1, 0, 1.00f, 0, true, false),
-                [TerrainType.Forest] = new TerrainConfig(TerrainType.Forest, 2, 3, 1.00f, 0, true, false),
-                [TerrainType.Hill] = new TerrainConfig(TerrainType.Hill, 2, 2, 1.10f, 1, true, false),
-                [TerrainType.Obstacle] = new TerrainConfig(TerrainType.Obstacle, 999, 0, 1.00f, 0, false, true)
+                [TerrainType.Plain] = new TerrainConfig(TerrainType.Plain, 1, 0, 1.00f, 0, true),
+                [TerrainType.Forest] = new TerrainConfig(TerrainType.Forest, 2, 3, 1.00f, 0, true),
+                [TerrainType.Hill] = new TerrainConfig(TerrainType.Hill, 2, 2, 1.10f, 1, true),
+                [TerrainType.Obstacle] = new TerrainConfig(TerrainType.Obstacle, 999, 0, 1.00f, 0, false)
             };
 
             var skills = new Dictionary<string, SkillConfig>(StringComparer.Ordinal)
