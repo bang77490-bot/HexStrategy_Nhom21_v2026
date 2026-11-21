@@ -29,24 +29,24 @@ namespace HexStrategy.Tests.EditMode.UnitTests
         [Test]
         public void BossUnit_EnragesStrictlyWhenCurrentHpTimes2LessOrEqualMaxHp_WithOneWayLock()
         {
-            // Arrange — Boss MaxHp = 300, threshold = 50% (<= 150 HP)
+            // Arrange — Boss MaxHp = 270, threshold = 50% (<= 135 HP)
             Unit boss = _factory.CreateUnit("B01", Faction.Enemy, UnitClass.Boss, new HexCoord(3, 2), AIType.Boss);
 
-            // Act — Reduce to 151 HP (151 * 2 = 302 > 300 -> still Phase 1)
-            boss.TakeDamage(149);
-            bool enragedAt151 = boss.IsEnragedPhase;
+            // Act — Reduce to 136 HP (136 * 2 = 272 > 270 -> still Phase 1)
+            boss.TakeDamage(134);
+            bool enragedAt136 = boss.IsEnragedPhase;
 
-            // Act — Reduce by 1 more to 150 HP (150 * 2 = 300 <= 300 -> Phase 2 triggers!)
+            // Act — Reduce by 1 more to 135 HP (135 * 2 = 270 <= 270 -> Phase 2 triggers!)
             boss.TakeDamage(1);
-            bool enragedAt150 = boss.IsEnragedPhase;
+            bool enragedAt135 = boss.IsEnragedPhase;
 
-            // Act — Even if healed back to 175 HP, one-way lock preserves Phase 2
+            // Act — Even if healed back to 160 HP, one-way lock preserves Phase 2
             boss.Heal(25);
             bool enragedAfterHeal = boss.IsEnragedPhase;
 
             // Assert
-            Assert.IsFalse(enragedAt151);
-            Assert.IsTrue(enragedAt150);
+            Assert.IsFalse(enragedAt136);
+            Assert.IsTrue(enragedAt135);
             Assert.IsTrue(enragedAfterHeal);
         }
 
@@ -64,11 +64,11 @@ namespace HexStrategy.Tests.EditMode.UnitTests
 
             var bossAI = new BossAI(_ruleEngine, _pathfinder);
 
-            // Act — Phase 1 (300/300 HP): Boss should NOT waste its 1-time HealSkill
+            // Act — Phase 1 (270/270 HP): Boss should NOT waste its 1-time HealSkill
             AIAction phase1Action = bossAI.DecideAction(session, boss);
 
-            // Act — Trigger Phase 2 (150/300 HP): Boss prioritizes SiegeQuakeSkill (fortification + AoE)
-            boss.TakeDamage(150);
+            // Act — Trigger Phase 2 (135/270 HP): Boss prioritizes SiegeQuakeSkill (fortification + AoE)
+            boss.TakeDamage(135);
             AIAction phase2QuakeAction = bossAI.DecideAction(session, boss);
 
             // Act — With SiegeQuake on cooldown & Guard active, Phase 2 Boss prioritizes Archer (!CanMeleeCounter bonus)

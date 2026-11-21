@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using HexStrategy.App.Audio;
 using HexStrategy.App.Input;
@@ -29,8 +30,13 @@ namespace HexStrategy.App.Bootstrap
         [SerializeField] private UnityInputAdapter _inputAdapter;
         [SerializeField] private BattleView _battleView;
         [SerializeField] private HudView _hudView;
+        [SerializeField] private Level1TutorialView _level1TutorialView;
         [SerializeField] private AudioController _audioController;
         [SerializeField] private Camera _battleCamera;
+
+        [Header("Battle Result Presentation")]
+        [Tooltip("Thời gian dừng lại trên bản đồ (giây) sau khi thắng/thua trước khi hiện bảng Victory/Defeat.")]
+        [SerializeField] private float _battleResultDelaySeconds = 2.0f;
 
         // Data layer adapters (resolved via StreamingAssets / persistentDataPath — zero hardcoded paths)
         private IBalanceRepository _balanceRepository;
@@ -60,6 +66,7 @@ namespace HexStrategy.App.Bootstrap
         private ScoreBreakdown _lastScoreBreakdown;
         private BattleOutcome _lastOutcome;
         private bool _isBootstrapped;
+        private Coroutine _pendingBattleResultCoroutine;
 
         public bool IsBootstrapped => _isBootstrapped;
         public int UnlockedLevelIndex => _unlockedLevelIndex;
@@ -402,12 +409,17 @@ namespace HexStrategy.App.Bootstrap
         public void OnSkillUsed(string casterId, SkillType skillType, HexCoord targetCoord, int collisionDamage) { }
         public void OnUnitDefeated(string unitId) { }
         public void OnBossPhaseChanged(string bossId) { }
-        public void OnTurnChanged(int round, TurnPhase phase) { }
+
+        public void OnTurnChanged(int round, TurnPhase phase)
+        {
+            _level1TutorialView?.NotifyPhaseChanged(phase);
+        }
 
         public void OnBattleEnded(BattleOutcome outcome, ScoreBreakdown breakdown)
         {
             _lastOutcome = outcome;
             _lastScoreBreakdown = breakdown;
+            _level1TutorialView?.ClearAndHide();
 
             if (_inputAdapter != null)
             {
@@ -428,7 +440,36 @@ namespace HexStrategy.App.Bootstrap
                 SubmitHighScore(DefaultPlayerName);
             }
 
+            CancelPendingBattleResultDelay();
+            if (isActiveAndEnabled && _battleResultDelaySeconds > 0f)
+            {
+                _pendingBattleResultCoroutine = StartCoroutine(
+                    ShowBattleResultAfterDelayCoroutine(outcome, breakdown, levelIndex, hasNextLevel));
+            }
+            else
+            {
+                _hudView?.ShowBattleResult(outcome, breakdown, levelIndex, hasNextLevel);
+            }
+        }
+
+        private IEnumerator ShowBattleResultAfterDelayCoroutine(
+            BattleOutcome outcome,
+            ScoreBreakdown breakdown,
+            int levelIndex,
+            bool hasNextLevel)
+        {
+            yield return new WaitForSeconds(_battleResultDelaySeconds);
+            _pendingBattleResultCoroutine = null;
             _hudView?.ShowBattleResult(outcome, breakdown, levelIndex, hasNextLevel);
+        }
+
+        private void CancelPendingBattleResultDelay()
+        {
+            if (_pendingBattleResultCoroutine != null)
+            {
+                StopCoroutine(_pendingBattleResultCoroutine);
+                _pendingBattleResultCoroutine = null;
+            }
         }
 
         private BattleController ActivateSession(BattleSession session, LevelDefinition level)
@@ -518,11 +559,26 @@ namespace HexStrategy.App.Bootstrap
                 _inputAdapter);
 
             _activeTurnManager.StartBattle();
+
+            if (_level1TutorialView != null)
+            {
+                if (Level1TutorialView.ShouldActivateForLevel(level.LevelIndex, session.CurrentPhase))
+                {
+                    _level1TutorialView.StartForLevel1(session, _battleView, _hudView, cam);
+                }
+                else
+                {
+                    _level1TutorialView.ClearAndHide();
+                }
+            }
+
             return _battleController;
         }
 
         private void TeardownActiveBattle()
         {
+            CancelPendingBattleResultDelay();
+
             if (_battleController != null)
             {
                 _battleController.Detach();
@@ -562,6 +618,7 @@ namespace HexStrategy.App.Bootstrap
                 _battleView.ClearBoard();
             }
 
+            _level1TutorialView?.ClearAndHide();
             _hudView?.ClearActiveBattleState();
 
             if (_inputAdapter != null)
@@ -577,6 +634,7 @@ namespace HexStrategy.App.Bootstrap
             if (_inputAdapter == null) _inputAdapter = GetComponent<UnityInputAdapter>() ?? gameObject.AddComponent<UnityInputAdapter>();
             if (_battleView == null) _battleView = GetComponent<BattleView>() ?? gameObject.AddComponent<BattleView>();
             if (_hudView == null) _hudView = GetComponent<HudView>() ?? gameObject.AddComponent<HudView>();
+            if (_level1TutorialView == null) _level1TutorialView = GetComponent<Level1TutorialView>() ?? gameObject.AddComponent<Level1TutorialView>();
             if (_audioController == null) _audioController = GetComponent<AudioController>() ?? gameObject.AddComponent<AudioController>();
         }
 
@@ -585,6 +643,12 @@ namespace HexStrategy.App.Bootstrap
             if (_audioController != null)
             {
                 _audioController.OnAudioStateChanged += HandleAudioStateChanged;
+            }
+
+            if (_level1TutorialView != null)
+            {
+                _level1TutorialView.OnTutorialStepAdvanced += HandleUiFeedbackClicked;
+                _level1TutorialView.OnTutorialDismissed += HandleUiFeedbackClicked;
             }
 
             if (_hudView == null)
@@ -631,6 +695,12 @@ namespace HexStrategy.App.Bootstrap
             if (_audioController != null)
             {
                 _audioController.OnAudioStateChanged -= HandleAudioStateChanged;
+            }
+
+            if (_level1TutorialView != null)
+            {
+                _level1TutorialView.OnTutorialStepAdvanced -= HandleUiFeedbackClicked;
+                _level1TutorialView.OnTutorialDismissed -= HandleUiFeedbackClicked;
             }
 
             if (_hudView == null)

@@ -115,6 +115,24 @@ namespace HexStrategy.App.Editor
             public Image Skill2Icon;
             public Image TacticalSkill1Icon;
             public Image TacticalSkill2Icon;
+
+            // Level 1 Interactive Tutorial Overlay refs
+            public GameObject TutorialOverlayRoot;
+            public RectTransform TutorialCardRect;
+            public Button TutorialCardButton;
+            public Text TutorialStepBadgeText;
+            public Text TutorialTitleText;
+            public Text TutorialBodyText;
+            public Text TutorialHintText;
+            public Button TutorialNextButton;
+            public Text TutorialNextButtonText;
+            public Button TutorialSkipButton;
+            public RectTransform TutorialHandPointerRect;
+            public Image TutorialHandPointerImage;
+            public RectTransform TutorialFocusRingRect;
+            public Image TutorialFocusRingImage;
+            public RectTransform TutorialFocusBoxRect;
+            public Image TutorialFocusBoxImage;
         }
 
         [MenuItem("Tools/IronHex/Build Complete UI & Wire Scene")]
@@ -136,27 +154,31 @@ namespace HexStrategy.App.Editor
                 out UnityInputAdapter inputAdapter,
                 out BattleView battleView,
                 out HudView hudView,
+                out Level1TutorialView level1TutorialView,
                 out AudioController audioController);
 
             Font uiFont = LoadBuiltInFont();
             _activeTheme = EnsureGeneratedUiSprites();
+            Sprite tutorialHandSprite = BakeOrLoadTutorialHandSprite();
             GameObject canvasGo = RecreateCanvas();
             var refs = new WiredUiRefs();
 
-            // Build all 9 panels in proper visual z-order (bottom -> top)
+            // Build all panels in proper visual z-order (bottom -> top)
             BuildMainMenuPanel(canvasGo.transform, uiFont, hudView, refs);
             BuildSquadPrepPanel(canvasGo.transform, uiFont, hudView, refs);
             BuildBattleHudPanel(canvasGo.transform, uiFont, hudView, refs);
             BuildCombatPreviewPanel(canvasGo.transform, uiFont, refs);
+            BuildLevel1TutorialOverlay(canvasGo.transform, uiFont, tutorialHandSprite, refs);
             BuildPauseOverlayPanel(canvasGo.transform, uiFont, hudView, refs);
             BuildResultOverlayPanel(canvasGo.transform, uiFont, hudView, refs);
             BuildHighScoresPanel(canvasGo.transform, uiFont, hudView, refs);
             BuildHelpReferencePanel(canvasGo.transform, uiFont, hudView, refs);
             BuildNotificationPanel(canvasGo.transform, uiFont, refs);
 
-            // Wire all serialized references on HudView, GameBootstrap, and UnityInputAdapter
+            // Wire all serialized references on HudView, Level1TutorialView, GameBootstrap, and UnityInputAdapter
             WireHudView(hudView, refs);
-            WireGameBootstrap(bootstrap, battleController, inputAdapter, battleView, hudView, audioController, mainCamera);
+            WireLevel1TutorialView(level1TutorialView, refs);
+            WireGameBootstrap(bootstrap, battleController, inputAdapter, battleView, hudView, level1TutorialView, audioController, mainCamera);
             WireUnityInputAdapter(inputAdapter, mainCamera);
 
             EditorUtility.SetDirty(gameSystem);
@@ -164,8 +186,8 @@ namespace HexStrategy.App.Editor
             EditorSceneManager.MarkSceneDirty(activeScene);
 
             Debug.Log(
-                "[IronHexSceneUiBuilder] Completed! Baked minimalist Medieval Warfare 9-slice UI sprites into " +
-                GeneratedUiAssetFolder + ", built 9 themed UI panels on IronHexCanvas, and wired GameSystem. Press Ctrl+S to save the scene.");
+                "[IronHexSceneUiBuilder] Completed! Baked minimalist Medieval Warfare 9-slice UI sprites & Level 1 Tutorial Hand Pointer into " +
+                GeneratedUiAssetFolder + ", built all themed UI panels (including Level1TutorialOverlay) on IronHexCanvas, and wired GameSystem. Press Ctrl+S to save the scene.");
         }
 
         private static UiThemeAssets EnsureGeneratedUiSprites()
@@ -225,6 +247,38 @@ namespace HexStrategy.App.Editor
                 settings.spritePixelsPerUnit = spec.PixelsPerUnit;
                 importer.SetTextureSettings(settings);
 
+                importer.SaveAndReimport();
+            }
+
+            return AssetDatabase.LoadAssetAtPath<Sprite>(assetPath);
+        }
+
+        private static Sprite BakeOrLoadTutorialHandSprite()
+        {
+            const int size = 128;
+            string assetPath = $"{GeneratedUiAssetFolder}/ui_medieval_tutorial_hand.png";
+            string fullPath = Path.Combine(Directory.GetCurrentDirectory(), assetPath);
+
+            Color[] pixels = Level1TutorialView.GenerateHandPointerPixels(size);
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, mipChain: false);
+            tex.SetPixels(pixels);
+            tex.Apply();
+            byte[] pngBytes = tex.EncodeToPNG();
+            Object.DestroyImmediate(tex);
+
+            File.WriteAllBytes(fullPath, pngBytes);
+            AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceUpdate);
+
+            if (AssetImporter.GetAtPath(assetPath) is TextureImporter importer)
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.spritePixelsPerUnit = size;
+                importer.filterMode = FilterMode.Bilinear;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.mipmapEnabled = false;
+                importer.alphaIsTransparency = true;
+                importer.textureCompression = TextureImporterCompression.Uncompressed;
                 importer.SaveAndReimport();
             }
 
@@ -298,6 +352,7 @@ namespace HexStrategy.App.Editor
             out UnityInputAdapter inputAdapter,
             out BattleView battleView,
             out HudView hudView,
+            out Level1TutorialView level1TutorialView,
             out AudioController audioController)
         {
             GameObject gameSystem = GameObject.Find(GameSystemName);
@@ -313,6 +368,7 @@ namespace HexStrategy.App.Editor
             inputAdapter = GetOrAddComponent<UnityInputAdapter>(gameSystem);
             battleView = GetOrAddComponent<BattleView>(gameSystem);
             hudView = GetOrAddComponent<HudView>(gameSystem);
+            level1TutorialView = GetOrAddComponent<Level1TutorialView>(gameSystem);
             audioController = GetOrAddComponent<AudioController>(gameSystem);
 
             return gameSystem;
@@ -752,6 +808,191 @@ namespace HexStrategy.App.Editor
         }
 
         // =====================================================================
+        // 4B. LEVEL 1 INTERACTIVE TUTORIAL OVERLAY (Non-blocking, Level 1 only)
+        // =====================================================================
+        private static void BuildLevel1TutorialOverlay(
+            Transform canvasRoot,
+            Font font,
+            Sprite tutorialHandSprite,
+            WiredUiRefs refs)
+        {
+            // IMPORTANT: No Image on root so EventSystem never blocks battlefield clicks or HUD buttons!
+            var overlay = new GameObject("Level1TutorialOverlay", typeof(RectTransform));
+            overlay.transform.SetParent(canvasRoot, worldPositionStays: false);
+            StretchFull(overlay.GetComponent<RectTransform>());
+            refs.TutorialOverlayRoot = overlay;
+
+            // 1. World Hex Focus Ring (non-blocking)
+            var ringGo = new GameObject("TargetFocusRing", typeof(RectTransform), typeof(Image));
+            ringGo.transform.SetParent(overlay.transform, worldPositionStays: false);
+            RectTransform ringRt = ringGo.GetComponent<RectTransform>();
+            ringRt.anchorMin = new Vector2(0.5f, 0.5f);
+            ringRt.anchorMax = new Vector2(0.5f, 0.5f);
+            ringRt.pivot = new Vector2(0.5f, 0.5f);
+            ringRt.anchoredPosition = Vector2.zero;
+            ringRt.sizeDelta = new Vector2(140f, 140f);
+            Image ringImg = ringGo.GetComponent<Image>();
+            ringImg.color = ColGold;
+            ringImg.preserveAspect = true;
+            ringImg.raycastTarget = false;
+            refs.TutorialFocusRingRect = ringRt;
+            refs.TutorialFocusRingImage = ringImg;
+
+            // 2. UI Skill Button Group Focus Box (non-blocking)
+            var boxGo = new GameObject("TargetFocusBox", typeof(RectTransform), typeof(Image));
+            boxGo.transform.SetParent(overlay.transform, worldPositionStays: false);
+            RectTransform boxRt = boxGo.GetComponent<RectTransform>();
+            boxRt.anchorMin = new Vector2(0.5f, 0.5f);
+            boxRt.anchorMax = new Vector2(0.5f, 0.5f);
+            boxRt.pivot = new Vector2(0.5f, 0.5f);
+            boxRt.anchoredPosition = Vector2.zero;
+            boxRt.sizeDelta = new Vector2(360f, 110f);
+            Image boxImg = boxGo.GetComponent<Image>();
+            ApplySlicedSprite(boxImg, _activeTheme?.SelectionFrame);
+            boxImg.color = ColGold;
+            boxImg.raycastTarget = false;
+            refs.TutorialFocusBoxRect = boxRt;
+            refs.TutorialFocusBoxImage = boxImg;
+
+            // 3. Medieval Tutorial Card (auto-positioned away from units/terrain/buttons)
+            var cardGo = new GameObject("TutorialCard", typeof(RectTransform), typeof(Image), typeof(Button));
+            cardGo.transform.SetParent(overlay.transform, worldPositionStays: false);
+            RectTransform cardRt = cardGo.GetComponent<RectTransform>();
+            cardRt.anchorMin = new Vector2(0.5f, 0.5f);
+            cardRt.anchorMax = new Vector2(0.5f, 0.5f);
+            cardRt.pivot = new Vector2(0.5f, 0.5f);
+            cardRt.anchoredPosition = Vector2.zero;
+            cardRt.sizeDelta = new Vector2(568f, 244f);
+
+            Image cardBg = cardGo.GetComponent<Image>();
+            ApplySlicedSprite(cardBg, _activeTheme?.PanelCard);
+            cardBg.color = new Color(0.24f, 0.18f, 0.13f, 0.97f);
+
+            Button cardBtn = cardGo.GetComponent<Button>();
+            cardBtn.transition = Selectable.Transition.None;
+            AddVerticalLayout(cardGo, spacing: 8f, padding: new RectOffset(24, 24, 16, 16));
+
+            refs.TutorialCardRect = cardRt;
+            refs.TutorialCardButton = cardBtn;
+
+            // Outer golden antique-bronze frame overlay
+            var cardBorderGo = new GameObject("CardGoldBorder", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            cardBorderGo.transform.SetParent(cardGo.transform, worldPositionStays: false);
+            cardBorderGo.GetComponent<LayoutElement>().ignoreLayout = true;
+            StretchFull(cardBorderGo.GetComponent<RectTransform>());
+            Image cardBorderImg = cardBorderGo.GetComponent<Image>();
+            ApplySlicedSprite(cardBorderImg, _activeTheme?.SelectionFrame);
+            cardBorderImg.color = ColGold;
+            cardBorderImg.raycastTarget = false;
+
+            // Header Row: Step Badge + Skip Button
+            GameObject headerRow = CreateContainer("HeaderRow", cardGo.transform, preferredHeight: 28f);
+            HorizontalLayoutGroup headerHlg = headerRow.AddComponent<HorizontalLayoutGroup>();
+            headerHlg.spacing = 10f;
+            headerHlg.childAlignment = TextAnchor.MiddleLeft;
+            headerHlg.childControlWidth = true;
+            headerHlg.childControlHeight = true;
+            headerHlg.childForceExpandWidth = false;
+            headerHlg.childForceExpandHeight = true;
+
+            Text badgeTxt = CreateText(
+                "StepBadgeText",
+                headerRow.transform,
+                font,
+                "HƯỚNG DẪN MÀN 1  •  BƯỚC 1/6",
+                14,
+                FontStyle.Bold,
+                new Color(0.92f, 0.74f, 0.38f, 1.0f),
+                TextAnchor.MiddleLeft,
+                preferredHeight: 26f);
+            badgeTxt.raycastTarget = false;
+            badgeTxt.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            refs.TutorialStepBadgeText = badgeTxt;
+
+            Button btnSkip = CreateFixedWidthButton("BtnSkipTutorial", headerRow.transform, font, "Bỏ qua", ColBtnNeutral, 14, width: 92f);
+            refs.TutorialSkipButton = btnSkip;
+
+            // Title + Divider + Body
+            Text titleTxt = CreateText(
+                "TitleText",
+                cardGo.transform,
+                font,
+                "XẾP ĐỘI HÌNH ĐẦU TRẬN",
+                22,
+                FontStyle.Bold,
+                ColGold,
+                TextAnchor.MiddleLeft,
+                preferredHeight: 30f);
+            titleTxt.raycastTarget = false;
+            refs.TutorialTitleText = titleTxt;
+
+            CreateDividerLine("HeaderDivider", cardGo.transform, ColDividerGold, preferredHeight: 8f);
+
+            Text bodyTxt = CreateText(
+                "BodyText",
+                cardGo.transform,
+                font,
+                "Bấm vào quân cờ phe ta để sắp xếp vị trí trong 2 hàng đầu.",
+                16,
+                FontStyle.Normal,
+                ColTextPrimary,
+                TextAnchor.UpperLeft,
+                preferredHeight: 92f);
+            bodyTxt.lineSpacing = 1.22f;
+            bodyTxt.supportRichText = true;
+            bodyTxt.raycastTarget = false;
+            bodyTxt.GetComponent<LayoutElement>().flexibleHeight = 1f;
+            refs.TutorialBodyText = bodyTxt;
+
+            // Footer Row: Click-to-continue Hint + Next Button
+            GameObject footerRow = CreateContainer("FooterRow", cardGo.transform, preferredHeight: 36f);
+            HorizontalLayoutGroup footerHlg = footerRow.AddComponent<HorizontalLayoutGroup>();
+            footerHlg.spacing = 12f;
+            footerHlg.childAlignment = TextAnchor.MiddleLeft;
+            footerHlg.childControlWidth = true;
+            footerHlg.childControlHeight = true;
+            footerHlg.childForceExpandWidth = false;
+            footerHlg.childForceExpandHeight = true;
+
+            Text hintTxt = CreateText(
+                "HintText",
+                footerRow.transform,
+                font,
+                "Nhấp màn hình hoặc khung này để sang bước tiếp theo",
+                14,
+                FontStyle.Italic,
+                ColTextMuted,
+                TextAnchor.MiddleLeft,
+                preferredHeight: 34f);
+            hintTxt.raycastTarget = false;
+            hintTxt.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            refs.TutorialHintText = hintTxt;
+
+            Button btnNext = CreateFixedWidthButton("BtnNextStep", footerRow.transform, font, "Tiếp theo ▸", ColBtnPrimary, 16, width: 148f, isPrimary: true);
+            refs.TutorialNextButton = btnNext;
+            refs.TutorialNextButtonText = btnNext.GetComponentInChildren<Text>();
+
+            // 4. Procedural Medieval Pointing Hand (on top of ring/card, non-blocking)
+            var handGo = new GameObject("HandPointer", typeof(RectTransform), typeof(Image));
+            handGo.transform.SetParent(overlay.transform, worldPositionStays: false);
+            RectTransform handRt = handGo.GetComponent<RectTransform>();
+            handRt.anchorMin = new Vector2(0.5f, 0.5f);
+            handRt.anchorMax = new Vector2(0.5f, 0.5f);
+            handRt.pivot = new Vector2(0.5f, 0.5f);
+            handRt.anchoredPosition = Vector2.zero;
+            handRt.sizeDelta = new Vector2(76f, 76f);
+            Image handImg = handGo.GetComponent<Image>();
+            handImg.sprite = tutorialHandSprite;
+            handImg.color = Color.white;
+            handImg.preserveAspect = true;
+            handImg.raycastTarget = false;
+            refs.TutorialHandPointerRect = handRt;
+            refs.TutorialHandPointerImage = handImg;
+
+            overlay.SetActive(false);
+        }
+
+        // =====================================================================
         // 5. PAUSE OVERLAY PANEL
         // =====================================================================
         private static void BuildPauseOverlayPanel(Transform canvasRoot, Font font, HudView hud, WiredUiRefs refs)
@@ -1115,12 +1356,36 @@ namespace HexStrategy.App.Editor
             EditorUtility.SetDirty(hudView);
         }
 
+        private static void WireLevel1TutorialView(Level1TutorialView tutorialView, WiredUiRefs refs)
+        {
+            var so = new SerializedObject(tutorialView);
+            SetObjectProperty(so, "_overlayRoot", refs.TutorialOverlayRoot);
+            SetObjectProperty(so, "_tutorialCardRect", refs.TutorialCardRect);
+            SetObjectProperty(so, "_tutorialCardButton", refs.TutorialCardButton);
+            SetObjectProperty(so, "_stepBadgeText", refs.TutorialStepBadgeText);
+            SetObjectProperty(so, "_titleText", refs.TutorialTitleText);
+            SetObjectProperty(so, "_bodyText", refs.TutorialBodyText);
+            SetObjectProperty(so, "_hintText", refs.TutorialHintText);
+            SetObjectProperty(so, "_nextStepButton", refs.TutorialNextButton);
+            SetObjectProperty(so, "_nextStepButtonText", refs.TutorialNextButtonText);
+            SetObjectProperty(so, "_skipButton", refs.TutorialSkipButton);
+            SetObjectProperty(so, "_handPointerRect", refs.TutorialHandPointerRect);
+            SetObjectProperty(so, "_handPointerImage", refs.TutorialHandPointerImage);
+            SetObjectProperty(so, "_targetFocusRingRect", refs.TutorialFocusRingRect);
+            SetObjectProperty(so, "_targetFocusRingImage", refs.TutorialFocusRingImage);
+            SetObjectProperty(so, "_targetFocusBoxRect", refs.TutorialFocusBoxRect);
+            SetObjectProperty(so, "_targetFocusBoxImage", refs.TutorialFocusBoxImage);
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(tutorialView);
+        }
+
         private static void WireGameBootstrap(
             GameBootstrap bootstrap,
             BattleController battleController,
             UnityInputAdapter inputAdapter,
             BattleView battleView,
             HudView hudView,
+            Level1TutorialView level1TutorialView,
             AudioController audioController,
             Camera mainCamera)
         {
@@ -1129,6 +1394,7 @@ namespace HexStrategy.App.Editor
             SetObjectProperty(so, "_inputAdapter", inputAdapter);
             SetObjectProperty(so, "_battleView", battleView);
             SetObjectProperty(so, "_hudView", hudView);
+            SetObjectProperty(so, "_level1TutorialView", level1TutorialView);
             SetObjectProperty(so, "_audioController", audioController);
             SetObjectProperty(so, "_battleCamera", mainCamera);
             so.ApplyModifiedPropertiesWithoutUndo();

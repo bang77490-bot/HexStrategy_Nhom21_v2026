@@ -145,7 +145,7 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             Assert.AreEqual(TurnPhase.PlayerPhase, session2.CurrentPhase);
             Assert.AreEqual(0, session2.Metrics.EnemyKills);
             Assert.AreEqual(0, session2.Metrics.FlankCount);
-            Assert.AreEqual(140, p1Second.CurrentHp);
+            Assert.AreEqual(130, p1Second.CurrentHp);
             Assert.AreEqual(0, p1Second.ActiveBuffs.Count);
             Assert.AreEqual(0, p1Second.GetSkillById("HealSkill").UsesUsed);
             Assert.AreEqual(1, p1Second.GetSkillById("HealSkill").RemainingUses);
@@ -156,13 +156,13 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
         [Test]
         public void CommandDrivenBossPhaseShift_ViaFakeInputProvider_TriggersOnBossPhaseChangedOnce()
         {
-            // Arrange — Boss (300 HP, Def 12) at 160/300 HP (Phase 1).
-            // Axe (Atk 30) moves adjacent and attacks: 30 - 12 = 18 dmg -> 142/300 HP (<= 150 -> Phase 2!)
+            // Arrange — Boss (270 HP, Def 12) at 145/270 HP (Phase 1).
+            // Axe (Atk 30) moves adjacent and attacks: 30 - 12 = 18 dmg -> 127/270 HP (<= 135 -> Phase 2!)
             BattleSession session = TestDataBuilder.CreateEmptySession(_balance, objectiveType: ObjectiveType.BossKill);
             Unit axe = _factory.CreateUnit("P01", Faction.Player, UnitClass.Axe, new HexCoord(1, 2));
             Unit shield = _factory.CreateUnit("P02", Faction.Player, UnitClass.Shield, new HexCoord(0, 2));
             Unit boss = _factory.CreateUnit("B01", Faction.Enemy, UnitClass.Boss, new HexCoord(3, 2), AIType.Boss);
-            boss.TakeDamage(140); // 300 -> 160 HP (still Phase 1)
+            boss.TakeDamage(125); // 270 -> 145 HP (still Phase 1)
             session.RegisterUnit(axe);
             session.RegisterUnit(shield);
             session.RegisterUnit(boss);
@@ -196,8 +196,8 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
                 }
             }
 
-            // Assert — Boss took 30 - 12 = 18 dmg (160 -> 142 HP), crossed 50% (150), notified OnBossPhaseChanged once
-            Assert.AreEqual(142, boss.CurrentHp);
+            // Assert — Boss took 30 - 12 = 18 dmg (145 -> 127 HP), crossed 50% (135), notified OnBossPhaseChanged once
+            Assert.AreEqual(127, boss.CurrentHp);
             Assert.IsTrue(boss.IsEnragedPhase);
             Assert.AreEqual(1, observer.BossPhaseChangedIds.Count);
             Assert.AreEqual("B01", observer.BossPhaseChangedIds[0]);

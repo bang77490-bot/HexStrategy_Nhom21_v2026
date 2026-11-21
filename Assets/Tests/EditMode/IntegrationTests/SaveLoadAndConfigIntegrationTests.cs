@@ -63,6 +63,7 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             Assert.AreEqual(1, balance.GetSkillConfig("BladeFocusSkill").DurationRounds);
             Assert.AreEqual(3, balance.GetSkillConfig("BladeFocusSkill").CooldownTurns);
             Assert.AreEqual("RetreatShotSkill", balance.GetUnitClassConfig(UnitClass.Archer).Skills[1]);
+            Assert.AreEqual(0.96f, balance.GetSkillConfig("RetreatShotSkill").DamageMultiplier, 1e-5f);
             Assert.AreEqual(2, balance.GetSkillConfig("RetreatShotSkill").RetreatDistance);
             Assert.AreEqual(4, balance.GetSkillConfig("RetreatShotSkill").CooldownTurns);
             Assert.AreEqual(1.0f, balance.GetSkillConfig("GuardSkill").DamageReduction, 1e-5f);
@@ -70,7 +71,8 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             Assert.AreEqual(1, balance.GetSkillConfig("GuardSkill").BlockHits);
             Assert.AreEqual(0, balance.GetSkillConfig("GuardSkill").DurationRounds);
             Assert.AreEqual(5, balance.GetSkillConfig("GuardSkill").CooldownTurns);
-            Assert.AreEqual(300, balance.GetUnitClassConfig(UnitClass.Boss).MaxHp);
+            Assert.AreEqual(130, balance.GetUnitClassConfig(UnitClass.Shield).MaxHp);
+            Assert.AreEqual(270, balance.GetUnitClassConfig(UnitClass.Boss).MaxHp);
             Assert.AreEqual(36, balance.GetUnitClassConfig(UnitClass.Boss).Atk);
             Assert.AreEqual(2, balance.PlayerTacticalSkills.Count);
             Assert.AreEqual("StoneBarrageSkill", balance.PlayerTacticalSkills[0]);
@@ -206,8 +208,8 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             originalSession.Metrics.Restore(kills: 2, flanks: 3, collisions: 0);
 
             // Shield exhausts HealSkill (1/1, +25 HP) & casts GuardSkill (0-damage immunity for Shield + adjacent Sword)
-            playerShield.TakeDamage(50); // 140 -> 90 HP
-            playerShield.GetSkillById("HealSkill").Execute(originalSession, playerShield, playerShield.Position); // 90 -> 115 HP
+            playerShield.TakeDamage(50); // 130 -> 80 HP
+            playerShield.GetSkillById("HealSkill").Execute(originalSession, playerShield, playerShield.Position); // 80 -> 105 HP
             playerShield.GetSkillById("GuardSkill").Execute(originalSession, playerShield, playerShield.Position);
             playerShield.MarkActed();
 
@@ -221,8 +223,8 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             originalSession.GetPlayerTacticalSkillById("StoneBarrageSkill").Execute(originalSession, null, new HexCoord(5, 4));
             originalSession.GetPlayerTacticalSkillById("FireArrowVolleySkill").Execute(originalSession, null, new HexCoord(5, 5));
 
-            // Boss drops below 50% HP (300 -> 138 HP) -> Enraged Phase 2
-            boss.TakeDamage(162);
+            // Boss drops below 50% HP (270 -> 125 HP) -> Enraged Phase 2
+            boss.TakeDamage(145);
             boss.ApplyBuff(new StatusBuff(BuffType.Guarding, 0.35f, 1, defenseBonus: 4));
 
             DateTime saveTime = new DateTime(2026, 11, 20, 14, 30, 0, DateTimeKind.Utc);
@@ -259,7 +261,7 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             // Shield + adjacent Sword 1-hit damage block & Skill 1 exhaustion preserved across Save/Load!
             Unit restoredShield = restoredSession.GetUnitById("P01");
             ISkill restoredHeal = restoredShield.GetSkillById("HealSkill");
-            Assert.AreEqual(115, restoredShield.CurrentHp);
+            Assert.AreEqual(105, restoredShield.CurrentHp);
             Assert.AreEqual(1, restoredHeal.UsesUsed);
             Assert.IsTrue(restoredHeal.IsExhausted);
             Assert.AreEqual(5, restoredShield.GetSkillById("GuardSkill").CurrentCooldown);
@@ -294,7 +296,7 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             Assert.AreEqual(0, restoredHit1.PrimaryDamage);
             Assert.IsFalse(shieldBlockAfterHit1);
             Assert.AreEqual(12, restoredHit2.PrimaryDamage); // Enemy Sword (Atk 26) vs Shield (Def 14) = 12
-            Assert.AreEqual(115 - 12, restoredShield.CurrentHp);
+            Assert.AreEqual(105 - 12, restoredShield.CurrentHp);
 
             // Archer retreat position & RetreatShotSkill cooldown preserved
             Unit restoredArcher = restoredSession.GetUnitById("P03");
@@ -303,7 +305,7 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
 
             // Boss Phase 2 preserved
             Unit restoredBoss = restoredSession.GetUnitById("B01");
-            Assert.AreEqual(138, restoredBoss.CurrentHp);
+            Assert.AreEqual(125, restoredBoss.CurrentHp);
             Assert.IsTrue(restoredBoss.IsEnragedPhase);
             Assert.AreEqual(4, restoredBoss.GetTotalDefenseBonus());
             Assert.AreEqual(0.35f, restoredBoss.GetTotalDamageReduction(), 1e-5f);

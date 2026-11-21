@@ -173,6 +173,20 @@ namespace HexStrategy.App.View
         public bool IsHelpVisible => _isHelpVisible;
         public IReadOnlyList<UnitClass> PrepDraftClasses => _prepDraftClasses;
 
+        public RectTransform BattleHudCanvasRoot => _battleHudPanel != null ? _battleHudPanel.transform.parent as RectTransform : null;
+        public RectTransform TopBarRect => _battleHudPanel != null ? _battleHudPanel.transform.Find("TopBar") as RectTransform : null;
+        public RectTransform BottomBarRect => _battleHudPanel != null ? _battleHudPanel.transform.Find("BottomBar") as RectTransform : null;
+        public RectTransform Skill1ButtonRect => _skill1Button != null ? _skill1Button.GetComponent<RectTransform>() : null;
+        public RectTransform Skill2ButtonRect => _skill2Button != null ? _skill2Button.GetComponent<RectTransform>() : null;
+        public RectTransform TacticalSkill1ButtonRect => _tacticalSkill1Button != null ? _tacticalSkill1Button.GetComponent<RectTransform>() : null;
+        public RectTransform TacticalSkill2ButtonRect => _tacticalSkill2Button != null ? _tacticalSkill2Button.GetComponent<RectTransform>() : null;
+        public RectTransform NotificationPanelRect => _notificationPanel != null && _notificationPanel.activeInHierarchy
+            ? _notificationPanel.GetComponent<RectTransform>()
+            : null;
+        public RectTransform CombatPreviewPanelRect => _combatPreviewPanel != null && _combatPreviewPanel.activeInHierarchy
+            ? _combatPreviewPanel.GetComponent<RectTransform>()
+            : null;
+
         private void Awake()
         {
             _isHelpVisible = false;
@@ -2690,6 +2704,16 @@ namespace HexStrategy.App.View
                 case UiSpriteKind.DividerLine: return _customDividerLineSprite;
                 default: return null;
             }
+        }
+
+        internal Sprite ResolveSharedUiSprite(UiSpriteKind kind)
+        {
+            return ResolveUiSprite(kind);
+        }
+
+        internal Font ResolveSharedUiFont()
+        {
+            return ResolveUiFont();
         }
 
         private Sprite ResolveUiSprite(UiSpriteKind kind)

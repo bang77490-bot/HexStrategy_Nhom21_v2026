@@ -167,6 +167,44 @@ namespace HexStrategy.App.View
             return _spriteFactory.GetUiBorderFrameSprite();
         }
 
+        public Sprite GetTutorialHandPointerSprite()
+        {
+            EnsureSpriteFactory();
+            return _spriteFactory.GetTutorialHandPointerSprite();
+        }
+
+        public Sprite GetTutorialFocusRingSprite()
+        {
+            EnsureSpriteFactory();
+            return _spriteFactory.GetRingSprite();
+        }
+
+        public bool TryGetUnitWorldPosition(string unitId, out Vector3 worldPos)
+        {
+            if (!string.IsNullOrEmpty(unitId) &&
+                _unitVisuals.TryGetValue(unitId, out UnitVisualHandle handle) &&
+                handle.Root != null &&
+                handle.Root.gameObject.activeInHierarchy)
+            {
+                worldPos = handle.Root.position;
+                worldPos.z = 0f;
+                return true;
+            }
+
+            if (!string.IsNullOrEmpty(unitId) && _boundSession != null)
+            {
+                Unit unit = _boundSession.GetUnitById(unitId);
+                if (unit != null && unit.IsAlive)
+                {
+                    worldPos = Mapper.HexToWorld(unit.Position, 0f);
+                    return true;
+                }
+            }
+
+            worldPos = Vector3.zero;
+            return false;
+        }
+
         public void SetDownstreamObservers(params IGameObserver[] observers)
         {
             _downstreamObservers.Clear();

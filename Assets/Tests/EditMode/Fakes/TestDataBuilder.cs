@@ -57,7 +57,7 @@ namespace HexStrategy.Tests.EditMode.Fakes
                     maxUsesPerBattle: 0, aoeRadius: 1, damageReduction: 1.00f, durationRounds: 0, blockHits: 1),
                 ["RetreatShotSkill"] = new SkillConfig(
                     "RetreatShotSkill", SkillType.RetreatShot, minRange: 1, maxRange: 2, cooldownTurns: 4,
-                    maxUsesPerBattle: 0, damageMultiplier: 0.85f, retreatDistance: 2, triggersCounter: false),
+                    maxUsesPerBattle: 0, damageMultiplier: 0.96f, retreatDistance: 2, triggersCounter: false),
                 ["SiegeQuakeSkill"] = new SkillConfig(
                     "SiegeQuakeSkill", SkillType.SiegeQuake, minRange: 0, maxRange: 0, cooldownTurns: 3,
                     maxUsesPerBattle: 0, damageMultiplier: 0.95f, triggersCounter: false,
@@ -81,9 +81,9 @@ namespace HexStrategy.Tests.EditMode.Fakes
                 [UnitClass.Archer] = new UnitClassConfig(
                     UnitClass.Archer, WeaponType.Bow, 75, 25, 4, 2, 2, 2, false, new[] { "HealSkill", "RetreatShotSkill" }),
                 [UnitClass.Shield] = new UnitClassConfig(
-                    UnitClass.Shield, WeaponType.Shield, 140, 18, 14, 2, 1, 1, true, new[] { "HealSkill", "GuardSkill" }),
+                    UnitClass.Shield, WeaponType.Shield, 130, 18, 14, 2, 1, 1, true, new[] { "HealSkill", "GuardSkill" }),
                 [UnitClass.Boss] = new UnitClassConfig(
-                    UnitClass.Boss, WeaponType.BossHeavy, 300, 36, 12, 2, 1, 1, true, new[] { "HealSkill", "SiegeQuakeSkill" }, 0.50f)
+                    UnitClass.Boss, WeaponType.BossHeavy, 270, 36, 12, 2, 1, 1, true, new[] { "HealSkill", "SiegeQuakeSkill" }, 0.50f)
             };
 
             var playerTacticalSkills = new[] { "StoneBarrageSkill", "FireArrowVolleySkill" };

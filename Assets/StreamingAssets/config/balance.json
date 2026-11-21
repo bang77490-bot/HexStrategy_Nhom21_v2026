@@ -106,7 +106,7 @@
       "maxRange": 2,
       "cooldownTurns": 4,
       "maxUsesPerBattle": 0,
-      "damageMultiplier": 0.85,
+      "damageMultiplier": 0.96,
       "retreatDistance": 2,
       "triggersCounter": false
     },
@@ -190,7 +190,7 @@
     },
     "Shield": {
       "weaponType": "Shield",
-      "maxHp": 140,
+      "maxHp": 130,
       "atk": 18,
       "def": 14,
       "movePoints": 2,
@@ -201,7 +201,7 @@
     },
     "Boss": {
       "weaponType": "BossHeavy",
-      "maxHp": 300,
+      "maxHp": 270,
       "atk": 36,
       "def": 12,
       "movePoints": 2,

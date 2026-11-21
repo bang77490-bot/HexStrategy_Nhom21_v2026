@@ -44,6 +44,10 @@ namespace HexStrategy.App.Bootstrap
         public string ActiveTacticalSkillId => _activeTacticalSkillId;
         public TurnManager TurnManager => _turnManager;
         private bool IsEnemyTurnPlaying => _battleView != null && _battleView.IsPlayingEnemyTurn;
+        private bool IsBattleConcluded =>
+            _turnManager != null &&
+            (_turnManager.Session.CurrentPhase == TurnPhase.Victory ||
+             _turnManager.Session.CurrentPhase == TurnPhase.Defeat);
 
         public void Initialize(
             IInputProvider inputProvider,
@@ -226,7 +230,7 @@ namespace HexStrategy.App.Bootstrap
 
         public void RequestEndTurn()
         {
-            if (!_isInitialized || _isPaused || IsEnemyTurnPlaying)
+            if (!_isInitialized || _isPaused || IsEnemyTurnPlaying || IsBattleConcluded)
             {
                 return;
             }
@@ -242,7 +246,7 @@ namespace HexStrategy.App.Bootstrap
 
         public void RequestTacticalSkillSlot(int slotIndex)
         {
-            if (!_isInitialized || _isPaused || IsEnemyTurnPlaying)
+            if (!_isInitialized || _isPaused || IsEnemyTurnPlaying || IsBattleConcluded)
             {
                 return;
             }
@@ -295,7 +299,7 @@ namespace HexStrategy.App.Bootstrap
 
         public void RequestWaitSelectedUnit()
         {
-            if (!_isInitialized || _isPaused || IsEnemyTurnPlaying)
+            if (!_isInitialized || _isPaused || IsEnemyTurnPlaying || IsBattleConcluded)
             {
                 return;
             }
@@ -311,7 +315,7 @@ namespace HexStrategy.App.Bootstrap
 
         public void RequestSkillSlot(int slotIndex)
         {
-            if (!_isInitialized || _isPaused || IsEnemyTurnPlaying)
+            if (!_isInitialized || _isPaused || IsEnemyTurnPlaying || IsBattleConcluded)
             {
                 return;
             }
@@ -365,7 +369,7 @@ namespace HexStrategy.App.Bootstrap
 
         public void CycleNextReadyPlayerUnit()
         {
-            if (!_isInitialized || _isPaused || IsEnemyTurnPlaying)
+            if (!_isInitialized || _isPaused || IsEnemyTurnPlaying || IsBattleConcluded)
             {
                 return;
             }
