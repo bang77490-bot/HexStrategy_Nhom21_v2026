@@ -95,7 +95,8 @@ namespace HexStrategy.Core.Entities
     {
         Guarding = 0,
         AttackBoost = 1,
-        DamageImmunity = 2
+        DamageImmunity = 2,
+        MovePenalty = 3
     }
 
     public enum BattleCommandType
@@ -108,5 +109,18 @@ namespace HexStrategy.Core.Entities
         UseTacticalSkill = 5,
         RepositionDeployment = 6,
         ConfirmDeployment = 7
+    }
+
+    public enum MoveBlockReason
+    {
+        None = 0,
+        OutOfBounds = 1,
+        SameTile = 2,
+        AlreadyActed = 3,
+        ImpassableTerrain = 4,
+        OccupiedTile = 5,
+        OutOfMovePoints = 6,
+        InsufficientMovePoints = 7,
+        PathBlocked = 8
     }
 }

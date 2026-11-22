@@ -34,11 +34,11 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             session.RegisterUnit(sword);
             session.RegisterUnit(axe);
 
-            // Hand calculation:
-            // Primary (Sword Atk 26 * 1.25 = 32.5 -> 32; 32 - Axe Def 6 = 26)
-            // Counter (Axe Atk 30 * 0.80 * 0.75 = 18.0 -> 18; 18 - Sword Def 8 = 10)
-            const int expectedPrimary = 26;
-            const int expectedCounter = 10;
+            // Hand calculation (Sword 105 HP, 23 ATK, 3 MP -> +24% active ATK; Axe 115 HP, 28 ATK, 6 DEF):
+            // Primary: floor(23 * 1.25 * 1.24) - 6 = floor(35.65) - 6 = 35 - 6 = 29
+            // Counter (no MP bonus): floor(28 * 0.80 * 0.75) - 8 = floor(16.8) - 8 = 16 - 8 = 8
+            const int expectedPrimary = 29;
+            const int expectedCounter = 8;
 
             // Act
             CombatPreview preview = _ruleEngine.CalculateAttackPreview(session, sword, sword.Position, axe);
@@ -46,12 +46,14 @@ namespace HexStrategy.Tests.EditMode.UnitTests
 
             // Assert
             Assert.AreEqual(TriangleRelation.Advantage, preview.TriangleRelation);
+            Assert.AreEqual(3, preview.AttackerRemainingMp);
+            Assert.AreEqual(24, preview.MpAttackBonusPercent);
             Assert.AreEqual(expectedPrimary, preview.ExpectedDamage);
             Assert.AreEqual(expectedCounter, preview.ExpectedCounterDamage);
             Assert.AreEqual(expectedPrimary, result.PrimaryDamage);
             Assert.AreEqual(expectedCounter, result.CounterDamage);
-            Assert.AreEqual(84, axe.CurrentHp);   // 110 - 26
-            Assert.AreEqual(90, sword.CurrentHp); // 100 - 10
+            Assert.AreEqual(86, axe.CurrentHp);   // 115 - 29
+            Assert.AreEqual(97, sword.CurrentHp); // 105 - 8
         }
 
         [Test]
@@ -64,11 +66,11 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             session.RegisterUnit(axe);
             session.RegisterUnit(lance);
 
-            // Hand calculation:
-            // Primary: floor(30 * 1.25) - 9 = 37 - 9 = 28
-            // Counter: floor(27 * 0.80 * 0.75) - 6 = floor(16.2) - 6 = 10
-            const int expectedPrimary = 28;
-            const int expectedCounter = 10;
+            // Hand calculation (Axe 28 ATK, 2 MP -> +16%; Lance 110 HP, 24 ATK, 9 DEF):
+            // Primary: floor(28 * 1.25 * 1.16) - 9 = floor(40.6) - 9 = 40 - 9 = 31
+            // Counter: floor(24 * 0.80 * 0.75) - 6 = floor(14.4) - 6 = 14 - 6 = 8
+            const int expectedPrimary = 31;
+            const int expectedCounter = 8;
 
             // Act
             CombatResolution result = _ruleEngine.ResolveAttack(session, axe, lance);
@@ -76,8 +78,8 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             // Assert
             Assert.AreEqual(expectedPrimary, result.PrimaryDamage);
             Assert.AreEqual(expectedCounter, result.CounterDamage);
-            Assert.AreEqual(77, lance.CurrentHp); // 105 - 28
-            Assert.AreEqual(100, axe.CurrentHp);  // 110 - 10
+            Assert.AreEqual(79, lance.CurrentHp);  // 110 - 31
+            Assert.AreEqual(107, axe.CurrentHp);   // 115 - 8
         }
 
         [Test]
@@ -90,11 +92,11 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             session.RegisterUnit(lance);
             session.RegisterUnit(sword);
 
-            // Hand calculation:
-            // Primary: floor(27 * 1.25) - 8 = floor(33.75) - 8 = 25
-            // Counter: floor(26 * 0.80 * 0.75) - 9 = floor(15.6) - 9 = 6
-            const int expectedPrimary = 25;
-            const int expectedCounter = 6;
+            // Hand calculation (Lance 24 ATK, 3 MP -> +24%; Sword 105 HP, 23 ATK, 8 DEF):
+            // Primary: floor(24 * 1.25 * 1.24) - 8 = floor(37.2) - 8 = 37 - 8 = 29
+            // Counter: floor(23 * 0.80 * 0.75) - 9 = floor(13.8) - 9 = 13 - 9 = 4
+            const int expectedPrimary = 29;
+            const int expectedCounter = 4;
 
             // Act
             CombatResolution result = _ruleEngine.ResolveAttack(session, lance, sword);
@@ -102,8 +104,8 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             // Assert
             Assert.AreEqual(expectedPrimary, result.PrimaryDamage);
             Assert.AreEqual(expectedCounter, result.CounterDamage);
-            Assert.AreEqual(75, sword.CurrentHp); // 100 - 25
-            Assert.AreEqual(99, lance.CurrentHp); // 105 - 6
+            Assert.AreEqual(76, sword.CurrentHp);  // 105 - 29
+            Assert.AreEqual(106, lance.CurrentHp); // 110 - 4
         }
 
         [Test]
@@ -116,8 +118,8 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             session.RegisterUnit(archer);
             session.RegisterUnit(sword);
 
-            // Hand calculation: Archer Atk 25 - Sword Def 8 = 17; distance == 2 -> no melee counter (0)
-            const int expectedPrimary = 17;
+            // Hand calculation: Archer Atk 22 * 1.24 (3 MP) = 27.28 -> 27; 27 - Sword Def 8 = 19; no counter
+            const int expectedPrimary = 19;
 
             // Act
             _validator.ValidateAttack(session, archer, sword);
@@ -129,8 +131,8 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             Assert.AreEqual(0, preview.ExpectedCounterDamage);
             Assert.AreEqual(expectedPrimary, result.PrimaryDamage);
             Assert.AreEqual(0, result.CounterDamage);
-            Assert.AreEqual(83, sword.CurrentHp);
-            Assert.AreEqual(75, archer.CurrentHp);
+            Assert.AreEqual(86, sword.CurrentHp); // 105 - 19
+            Assert.AreEqual(80, archer.CurrentHp);
         }
 
         [Test]
@@ -145,8 +147,8 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             session.RegisterUnit(sword);
 
             // Hand calculation: distance == 3 (allowed on Hill: 2 + 1 = 3)
-            // Primary: floor(25 * 1.10) - 8 = floor(27.5) - 8 = 19; counter == 0
-            const int expectedPrimary = 19;
+            // Primary: floor(22 * 1.24 * 1.10) - 8 = floor(30.008) - 8 = 30 - 8 = 22; counter == 0
+            const int expectedPrimary = 22;
 
             // Act
             int effectiveRange = archer.GetEffectiveMaxRange(TerrainType.Hill);
@@ -157,8 +159,8 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             Assert.AreEqual(3, effectiveRange);
             Assert.AreEqual(expectedPrimary, result.PrimaryDamage);
             Assert.AreEqual(0, result.CounterDamage);
-            Assert.AreEqual(81, sword.CurrentHp);
-            Assert.AreEqual(75, archer.CurrentHp);
+            Assert.AreEqual(83, sword.CurrentHp); // 105 - 22
+            Assert.AreEqual(80, archer.CurrentHp);
         }
 
         [Test]
@@ -188,8 +190,8 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             session.RegisterUnit(sword);
             session.RegisterUnit(archer);
 
-            // Hand calculation: Sword Atk 26 - Archer Def 4 = 22; Archer CanMeleeCounter == false -> counter == 0
-            const int expectedPrimary = 22;
+            // Hand calculation: floor(23 * 1.24) - Archer Def 4 = 28 - 4 = 24; Archer CanMeleeCounter == false -> counter == 0
+            const int expectedPrimary = 24;
 
             // Act
             CombatResolution result = _ruleEngine.ResolveAttack(session, sword, archer);
@@ -198,8 +200,8 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             Assert.IsFalse(archer.CanMeleeCounter);
             Assert.AreEqual(expectedPrimary, result.PrimaryDamage);
             Assert.AreEqual(0, result.CounterDamage);
-            Assert.AreEqual(53, archer.CurrentHp);
-            Assert.AreEqual(100, sword.CurrentHp);
+            Assert.AreEqual(56, archer.CurrentHp); // 80 - 24
+            Assert.AreEqual(105, sword.CurrentHp);
         }
 
         [Test]
@@ -232,13 +234,13 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             session60.RegisterUnit(ally60);
             session60.RegisterUnit(target60);
 
-            // Hand calculation:
-            // Flank primary: floor(26 * 1.20) - 8 = floor(31.2) - 8 = 23
-            // Non-flank primary: 26 - 8 = 18
-            // Counter (never flanks): floor(26 * 0.75) - 8 = floor(19.5) - 8 = 11
-            const int expectedFlankDamage = 23;
-            const int expectedNormalDamage = 18;
-            const int expectedCounterDamage = 11;
+            // Hand calculation (Sword 23 ATK, 3 MP -> +24%):
+            // Flank primary: floor(23 * 1.24 * 1.20) - 8 = floor(34.224) - 8 = 34 - 8 = 26
+            // Non-flank primary: floor(23 * 1.24) - 8 = floor(28.52) - 8 = 28 - 8 = 20
+            // Counter (never flanks, no MP bonus): floor(23 * 0.75) - 8 = floor(17.25) - 8 = 17 - 8 = 9
+            const int expectedFlankDamage = 26;
+            const int expectedNormalDamage = 20;
+            const int expectedCounterDamage = 9;
 
             // Act
             CombatResolution res180 = _ruleEngine.ResolveAttack(session180, attacker180, target180);
@@ -275,19 +277,61 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             session.RegisterUnit(axeOnHill);
             session.RegisterUnit(lanceInForest);
 
-            // Hand calculation:
-            // EffAtk = 30 * 1.25 (Axe > Lance) * 1.10 (Hill) = 41.25 -> floor = 41
+            // Hand calculation (Axe 28 ATK, 2 MP -> +16%):
+            // EffAtk = 28 * 1.25 (Axe > Lance) * 1.16 (2 MP) * 1.10 (Hill) = 44.66 -> floor = 44
             // EffDef = 9 (Lance Def) + 3 (Forest DefBonus) = 12
-            // RawDmg = max(1, 41 - 12) = 29
-            // FinalDmg = max(1, floor(29 * (1 - 0.40))) = floor(17.4) = 17
-            const int expectedFinalDamage = 17;
+            // RawDmg = max(1, 44 - 12) = 32
+            // FinalDmg = max(1, floor(32 * (1 - 0.40))) = floor(19.2) = 19
+            const int expectedFinalDamage = 19;
 
             // Act
             CombatResolution result = _ruleEngine.ResolveAttack(session, axeOnHill, lanceInForest);
 
             // Assert
             Assert.AreEqual(expectedFinalDamage, result.PrimaryDamage);
-            Assert.AreEqual(88, lanceInForest.CurrentHp); // 105 - 17
+            Assert.AreEqual(91, lanceInForest.CurrentHp); // 110 - 19
+        }
+
+        [Test]
+        public void RemainingMpAttackScaling_StandingStillDealsHigherDamageThanMoving_AndCounterIgnoresMpBonus()
+        {
+            // Arrange — Sword (23 ATK, 3 MP, +8% ATK per remaining MP) vs Enemy Sword (8 DEF, neutral)
+            // Hand calculations:
+            // 3 MP (+24%): floor(23 * 1.24) - 8 = 28 - 8 = 20
+            // 2 MP (+16%): floor(23 * 1.16) - 8 = 26 - 8 = 18
+            // 1 MP (+8%):  floor(23 * 1.08) - 8 = 24 - 8 = 16
+            // 0 MP (+0%):  23 - 8 = 15
+            // Counterattack (IsCounter = true, never scales with MP): floor(23 * 0.75) - 8 = 17 - 8 = 9
+            BattleSession session = TestDataBuilder.CreateEmptySession(_balance);
+            Unit attacker = _factory.CreateUnit("P1", Faction.Player, UnitClass.Sword, new HexCoord(1, 2));
+            Unit defender = _factory.CreateUnit("E1", Faction.Enemy, UnitClass.Sword, new HexCoord(2, 2), AIType.Aggressive);
+            session.RegisterUnit(attacker);
+            session.RegisterUnit(defender);
+
+            // Act — Preview across 3, 2, 1, 0 remaining MP, then spend 3 MP and actually attack
+            CombatPreview preview3Mp = _ruleEngine.CalculateAttackPreview(session, attacker, attacker.Position, defender, attackerRemainingMpOverride: 3);
+            CombatPreview preview2Mp = _ruleEngine.CalculateAttackPreview(session, attacker, attacker.Position, defender, attackerRemainingMpOverride: 2);
+            CombatPreview preview1Mp = _ruleEngine.CalculateAttackPreview(session, attacker, attacker.Position, defender, attackerRemainingMpOverride: 1);
+            CombatPreview preview0Mp = _ruleEngine.CalculateAttackPreview(session, attacker, attacker.Position, defender, attackerRemainingMpOverride: 0);
+
+            attacker.MoveTo(attacker.Position, 3); // 0 MP remaining
+            CombatResolution exhaustedAttack = _ruleEngine.ResolveAttack(session, attacker, defender);
+
+            // Assert — Strict monotonic damage scaling with remaining MP; counter unaffected
+            Assert.AreEqual(20, preview3Mp.ExpectedDamage);
+            Assert.AreEqual(24, preview3Mp.MpAttackBonusPercent);
+            Assert.AreEqual(18, preview2Mp.ExpectedDamage);
+            Assert.AreEqual(16, preview2Mp.MpAttackBonusPercent);
+            Assert.AreEqual(16, preview1Mp.ExpectedDamage);
+            Assert.AreEqual(8, preview1Mp.MpAttackBonusPercent);
+            Assert.AreEqual(15, preview0Mp.ExpectedDamage);
+            Assert.AreEqual(0, preview0Mp.MpAttackBonusPercent);
+            Assert.Greater(preview3Mp.ExpectedDamage, preview0Mp.ExpectedDamage);
+
+            Assert.AreEqual(15, exhaustedAttack.PrimaryDamage);
+            Assert.AreEqual(9, exhaustedAttack.CounterDamage);
+            Assert.AreEqual(9, preview3Mp.ExpectedCounterDamage);
+            Assert.AreEqual(9, preview0Mp.ExpectedCounterDamage);
         }
     }
 }

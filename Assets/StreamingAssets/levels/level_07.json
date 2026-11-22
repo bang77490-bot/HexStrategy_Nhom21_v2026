@@ -49,11 +49,11 @@
   ],
   "enemies": [
     { "instanceId": "B01", "unitClass": "Boss", "aiType": "Boss", "q": 9, "r": 5, "statMultiplier": 1.05 },
-    { "instanceId": "E01", "unitClass": "Shield", "aiType": "Aggressive", "q": 7, "r": 5, "statMultiplier": 1.05 },
-    { "instanceId": "E02", "unitClass": "Sword", "aiType": "TriangleHunter", "q": 7, "r": 4, "statMultiplier": 1.05 },
-    { "instanceId": "E03", "unitClass": "Lance", "aiType": "TriangleHunter", "q": 6, "r": 6, "statMultiplier": 1.05 },
-    { "instanceId": "E04", "unitClass": "Archer", "aiType": "TriangleHunter", "q": 8, "r": 3, "statMultiplier": 1.05 },
-    { "instanceId": "E05", "unitClass": "Axe", "aiType": "TriangleHunter", "q": 7, "r": 2, "statMultiplier": 1.05 },
-    { "instanceId": "E06", "unitClass": "Shield", "aiType": "TriangleHunter", "q": 5, "r": 7, "statMultiplier": 1.05 }
+    { "instanceId": "E01", "unitClass": "Shield", "aiType": "Aggressive", "q": 7, "r": 5, "statMultiplier": 1.03 },
+    { "instanceId": "E02", "unitClass": "Sword", "aiType": "TriangleHunter", "q": 7, "r": 4, "statMultiplier": 1.03 },
+    { "instanceId": "E03", "unitClass": "Lance", "aiType": "TriangleHunter", "q": 6, "r": 6, "statMultiplier": 1.03 },
+    { "instanceId": "E04", "unitClass": "Archer", "aiType": "TriangleHunter", "q": 8, "r": 3, "statMultiplier": 1.03 },
+    { "instanceId": "E05", "unitClass": "Axe", "aiType": "TriangleHunter", "q": 7, "r": 2, "statMultiplier": 1.03 },
+    { "instanceId": "E06", "unitClass": "Shield", "aiType": "TriangleHunter", "q": 5, "r": 7, "statMultiplier": 1.03 }
   ]
 }

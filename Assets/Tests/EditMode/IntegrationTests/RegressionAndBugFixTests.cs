@@ -122,8 +122,8 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             session.RegisterUnit(attacker);
             session.RegisterUnit(defenderSword);
 
-            // Hand calculation: Lance (Atk 27 * 1.25 = 33.75 -> 33) - Sword Def 8 = 25 primary; counter = 0 (disabled by config)
-            const int expectedPrimaryDamage = 25;
+            // Hand calculation: Lance (Atk 24 * 1.25 * 1.24 = 37.2 -> 37) - Sword Def 8 = 29 primary; counter = 0 (disabled by config)
+            const int expectedPrimaryDamage = 29;
 
             // Act
             CombatPreview preview = customRuleEngine.CalculateAttackPreview(session, attacker, attacker.Position, defenderSword);
@@ -136,8 +136,8 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             Assert.AreEqual(expectedPrimaryDamage, result.PrimaryDamage);
             Assert.AreEqual(0, result.CounterDamage);
             Assert.IsFalse(result.CounterTriggered);
-            Assert.AreEqual(105, attacker.CurrentHp);
-            Assert.AreEqual(75, defenderSword.CurrentHp);
+            Assert.AreEqual(110, attacker.CurrentHp);
+            Assert.AreEqual(76, defenderSword.CurrentHp); // 105 - 29
         }
 
         [Test]
@@ -168,15 +168,20 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             Assert.IsFalse(stoneCanHitDist7);
             Assert.IsTrue(fireCanHitDist7);
             Assert.AreEqual(expectedFireDamage, fireResult.SkillDamage);
-            Assert.AreEqual(87, enemyAtDist7.CurrentHp);
+            Assert.AreEqual(92, enemyAtDist7.CurrentHp); // 105 - 13
             Assert.AreEqual(4, fireVolley.CurrentCooldown);
         }
 
         [Test]
         public void BUG04_SaveLoadRoundTrip_PreservesPartialRemainingMovePointsAndHasMovedFlag()
         {
-            // Arrange — Player Sword starts at (1,2) with 2 MP, moves 1 Plain tile to (2,2) -> RemainingMP = 1, HasMoved = true, HasActed = false
-            LevelDefinition level = TestDataBuilder.CreateCustomLevel();
+            // Arrange — Player Sword starts at (1,2) with 3 MP, moves 1 Plain tile to (2,2) -> RemainingMP = 2/3, HasMoved = true, HasActed = false.
+            // Place Forest at (3,2) [costs 2 MP] and Plain at (4,2) [costs 1 MP -> total 3 MP from (2,2)].
+            var specials = new[]
+            {
+                new SpecialTileDefinition(new HexCoord(3, 2), TerrainType.Forest)
+            };
+            LevelDefinition level = TestDataBuilder.CreateCustomLevel(specialTiles: specials);
             var session = new BattleSession(level, _balance, _factory.CreatePlayerTacticalSkills());
             Unit sword = _factory.CreateUnit("P01", Faction.Player, UnitClass.Sword, new HexCoord(1, 2));
             Unit enemy = _factory.CreateUnit("E01", Faction.Enemy, UnitClass.Axe, new HexCoord(6, 2), AIType.Aggressive);
@@ -194,12 +199,20 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             BattleSnapshot loaded = storage.LoadBattle();
             BattleSession restored = BattleSession.FromSnapshot(level, _balance, loaded, _factory);
             Unit restoredSword = restored.GetUnitById("P01");
+            TurnManager restoredTurnManager = TestDataBuilder.CreateTurnManager(restored, _balance, _ruleEngine);
 
-            // Assert — Partial movement state preserved 100% (cannot double-move after reload!)
+            // Assert — Partial movement state preserved 100%: 2/3 MP left, can enter Forest (2 MP) -> 0/3 MP, cannot exceed 2 MP!
             Assert.AreEqual(new HexCoord(2, 2), restoredSword.Position);
-            Assert.AreEqual(1, restoredSword.RemainingMovePoints);
+            Assert.AreEqual(3, restoredSword.MovePoints);
+            Assert.AreEqual(2, restoredSword.RemainingMovePoints);
             Assert.IsTrue(restoredSword.HasMoved);
             Assert.IsFalse(restoredSword.HasActed);
+            Assert.Throws<HexStrategy.Core.Exceptions.InvalidMoveException>(() =>
+                restoredTurnManager.ExecutePlayerMove("P01", new HexCoord(4, 2))); // Forest(2)+Plain(1)=3 > 2 MP remaining
+
+            restoredTurnManager.ExecutePlayerMove("P01", new HexCoord(3, 2)); // Spends remaining 2 MP on Forest
+            Assert.AreEqual(0, restoredSword.RemainingMovePoints);
+            Assert.IsFalse(restoredSword.CanMoveMore);
         }
 
         [Test]

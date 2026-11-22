@@ -1,11 +1,12 @@
 using System.Collections.Generic;
 using HexStrategy.Core.Entities;
 using HexStrategy.Core.Exceptions;
+using HexStrategy.Core.Interfaces;
 using HexStrategy.Data;
 
 namespace HexStrategy.Tests.EditMode.Fakes
 {
-    public sealed class FakeSaveStorage : ISaveSlotStorage
+    public sealed class FakeSaveStorage : ISaveSlotStorage, ICampaignProfileStorage
     {
         public const int DefaultMaxSlots = 5;
 
@@ -13,12 +14,15 @@ namespace HexStrategy.Tests.EditMode.Fakes
         private readonly string[] _slotNames = new string[DefaultMaxSlots];
         private readonly bool[] _slotCorrupted = new bool[DefaultMaxSlots];
         private readonly List<HighScoreEntry> _storedHighScores = new List<HighScoreEntry>();
+        private CampaignProfile _storedCampaignProfile = new CampaignProfile();
 
         public bool ThrowCorruptedOnLoadBattle { get; set; }
         public bool ThrowCorruptedOnLoadHighScores { get; set; }
+        public bool ThrowCorruptedOnLoadProfile { get; set; }
         public int SaveBattleCallCount { get; private set; }
         public int DeleteSlotCallCount { get; private set; }
         public int SaveHighScoresCallCount { get; private set; }
+        public int SaveCampaignProfileCallCount { get; private set; }
 
         public int MaxSaveSlots => DefaultMaxSlots;
 
@@ -104,7 +108,8 @@ namespace HexStrategy.Tests.EditMode.Fakes
                 snap.CurrentRound,
                 snap.SavedAtUtc,
                 players,
-                enemies);
+                enemies,
+                snap.PlayerName);
         }
 
         public void SaveBattle(BattleSnapshot snapshot)
@@ -191,6 +196,27 @@ namespace HexStrategy.Tests.EditMode.Fakes
             }
 
             return new List<HighScoreEntry>(_storedHighScores);
+        }
+
+        public void SaveCampaignProfile(CampaignProfile profile)
+        {
+            if (profile == null)
+            {
+                throw new SaveCorruptedException("FakeSaveStorage rejected null CampaignProfile.");
+            }
+
+            _storedCampaignProfile = new CampaignProfile(profile.PlayerName, profile.UnlockedLevelIndex);
+            SaveCampaignProfileCallCount++;
+        }
+
+        public CampaignProfile LoadCampaignProfile()
+        {
+            if (ThrowCorruptedOnLoadProfile)
+            {
+                throw new SaveCorruptedException("Simulated corrupted campaign profile.");
+            }
+
+            return new CampaignProfile(_storedCampaignProfile.PlayerName, _storedCampaignProfile.UnlockedLevelIndex);
         }
 
         private static void ValidateSlot(int slotIndex)

@@ -128,7 +128,7 @@ namespace HexStrategy.App.View
 
         public static List<TutorialStepSpec> BuildStepsForSession(BattleSession session)
         {
-            var steps = new List<TutorialStepSpec>(6);
+            var steps = new List<TutorialStepSpec>(7);
             if (session == null || session.LevelIndex != 1)
             {
                 return steps;
@@ -146,12 +146,24 @@ namespace HexStrategy.App.View
                     "Khi đã sẵn sàng đội hình, nhấn <b>BẮT ĐẦU TRẬN [Enter]</b> để khai chiến.",
                 cardHeight: 236f));
 
+            // Step 2: MP Movement & Attack Scaling Mechanic (MP càng cao đánh càng đau)
+            steps.Add(new TutorialStepSpec(
+                stepId: "mp_attack_mechanic",
+                targetKind: TutorialTargetKind.PlayerUnit,
+                terrainType: TerrainType.Plain,
+                targetHex: null,
+                title: "ĐIỂM DI CHUYỂN (MP) & SỨC TẤN CÔNG",
+                bodyRichText:
+                    "Mỗi lượt, <b>Kiếm / Thương / Cung có 3 MP</b> và <b>Rìu / Khiên có 2 MP</b> để di chuyển qua địa hình (Đồng bằng <b>1 MP</b>, Rừng/Đồi <b>2 MP</b>).\n" +
+                    "<b>Quan trọng:</b> Đơn vị còn càng nhiều MP khi đánh thì sát thương càng cao (<b>+8% ATK mỗi MP còn lại</b>) — đứng yên không tốn MP đánh mạnh hơn hẳn vừa chạy nhiều ô rồi mới đánh!",
+                cardHeight: 268f));
+
             HexCoord playerAnchor = ComputePlayerUnitAnchor(session);
             HexCoord mapCenterAnchor = HexCoord.FromOddR(
                 Mathf.Max(0, session.Grid.Width / 2 - 1),
                 Mathf.Max(0, session.Grid.Height / 2));
 
-            // Step 2: Hill Terrain (Đồi — đặc biệt nhấn mạnh Cung thủ tăng tầm bắn)
+            // Step 3: Hill Terrain (Đồi — đặc biệt nhấn mạnh Cung thủ tăng tầm bắn)
             HexCoord? hillCoord = PickRepresentativeTerrainCoord(session.Grid, TerrainType.Hill, playerAnchor);
             if (hillCoord.HasValue)
             {
@@ -162,12 +174,12 @@ namespace HexStrategy.App.View
                     targetHex: hillCoord.Value,
                     title: "ĐỊA HÌNH ĐỒI (HILL)",
                     bodyRichText:
-                        "Đứng trên Đồi giúp tăng <b>+2 DEF</b> và <b>+10% ATK</b> (tốn 2 MP để leo lên).\n" +
+                        "Đứng trên Đồi giúp tăng <b>+2 DEF</b> và <b>+10% ATK</b> (tốn <b>2 MP</b> để leo lên).\n" +
                         "Đặc biệt, <b>Cung thủ (Archer)</b> khi đứng trên Đồi được <b>+1 tầm bắn (2–3 ô)</b> và không bị cận chiến phản công.",
-                    cardHeight: 248f));
+                    cardHeight: 242f));
             }
 
-            // Step 3: Forest Terrain (Rừng — che chắn / giảm sát thương)
+            // Step 4: Forest Terrain (Rừng — che chắn / giảm sát thương)
             HexCoord? forestCoord = PickRepresentativeTerrainCoord(session.Grid, TerrainType.Forest, mapCenterAnchor);
             if (forestCoord.HasValue)
             {
@@ -183,7 +195,7 @@ namespace HexStrategy.App.View
                     cardHeight: 236f));
             }
 
-            // Step 4: Obstacle Terrain (Đá — chướng ngại không thể đi qua)
+            // Step 5: Obstacle Terrain (Đá — chướng ngại không thể đi qua)
             HexCoord? obstacleCoord = PickRepresentativeTerrainCoord(session.Grid, TerrainType.Obstacle, mapCenterAnchor);
             if (obstacleCoord.HasValue)
             {
@@ -199,7 +211,7 @@ namespace HexStrategy.App.View
                     cardHeight: 236f));
             }
 
-            // Step 5: Unit Skills (Skill 1 hồi máu tối đa 1 lần/trận & Skill 2 theo lớp quân)
+            // Step 6: Unit Skills (Skill 1 hồi máu tối đa 1 lần/trận & Skill 2 theo lớp quân)
             steps.Add(new TutorialStepSpec(
                 stepId: "unit_skills",
                 targetKind: TutorialTargetKind.UnitSkillButtons,
@@ -208,11 +220,11 @@ namespace HexStrategy.App.View
                 title: "KỸ NĂNG CỦA QUÂN LÍNH [1] & [2]",
                 bodyRichText:
                     "Chọn quân phe ta rồi bấm ô kỹ năng (hoặc phím <b>1 / 2</b>):\n" +
-                    "• <b>Skill 1 [1] Hồi máu (+25 HP):</b> dùng tối đa <b>1 lần/trận</b> cho bản thân hoặc đồng minh kề cận.\n" +
-                    "• <b>Skill 2 [2] theo lớp:</b> Kiếm (+35% ATK đánh ngay), Rìu (Chém quay 6 ô), Thương (Đâm xuyên 2 ô), Khiên (Khiên đỡ 1 đòn), Cung (Bắn & nhảy lùi 2 ô).",
-                cardHeight: 282f));
+                    "• <b>Skill 1 [1] Hồi máu (+25 HP):</b> tối đa <b>1 lần/trận</b> cho bản thân hoặc đồng minh kề.\n" +
+                    "• <b>Skill 2 [2]:</b> Kiếm (+35% ATK đánh ngay), <b>Rìu (Chém quay 6 ô, hồi +2 HP/địch trúng đòn)</b>, <b>Thương (Đâm xuyên 2 ô, trừ 1 MP địch lượt sau)</b>, Khiên (Đỡ 1 đòn 6 ô kề), Cung (Bắn & nhảy lùi 2 ô).",
+                cardHeight: 304f));
 
-            // Step 6: Player Tactical Skills (Skill chiến thuật của người chơi [3] & [4])
+            // Step 7: Player Tactical Skills (Skill chiến thuật của người chơi [3] & [4])
             steps.Add(new TutorialStepSpec(
                 stepId: "player_tactical_skills",
                 targetKind: TutorialTargetKind.PlayerTacticalSkillButtons,
@@ -352,7 +364,7 @@ namespace HexStrategy.App.View
             if (phase == TurnPhase.PlayerPhase &&
                 _currentStepIndex >= 0 &&
                 _currentStepIndex < _steps.Count &&
-                _steps[_currentStepIndex].TargetKind == TutorialTargetKind.PlayerUnit)
+                string.Equals(_steps[_currentStepIndex].StepId, "deployment", StringComparison.Ordinal))
             {
                 AdvanceStep(playFeedbackSound: false);
             }

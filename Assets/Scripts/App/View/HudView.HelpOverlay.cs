@@ -34,17 +34,12 @@ namespace HexStrategy.App.View
             {
                 new HelpSectionSpec(
                     "Card_CombatTerrain",
-                    "I. CHIẾN ĐẤU, KHẮC CHẾ & ĐỊA HÌNH",
+                    "I. CHIẾN ĐẤU, KHẮC CHẾ, MP & ĐỊA HÌNH",
                     "<color=#F6C756><b>• Tam giác Vũ khí:</b></color> Kiếm (Sword) > Rìu (Axe) > Thương (Lance) > Kiếm\n" +
                     "  Khắc chế: <b>+25%</b> sát thương  |  Bị khắc: <b>-20%</b> sát thương.\n" +
-                    "<color=#F6C756><b>• Đánh sườn / Kẹp đôi (Flanking):</b></color> Khi đánh cận chiến chủ động có đồng minh đứng cạnh mục tiêu ở góc sườn 120° hoặc đối diện 180° được <b>+20% ATK</b>.\n" +
-                    "<color=#F6C756><b>• Cung thủ (Archer):</b></color> Tầm bắn <b>2 ô</b> (<b>2–3 ô</b> trên Đồi), bắn tầm xa <b>không bị cận chiến phản công</b>; không phản công cận chiến.\n" +
-                    "<color=#F6C756><b>• Địa hình chiến thuật:</b></color>\n" +
-                    "  - <b>Đồng bằng (Plain):</b> 1 MP, +0 DEF.\n" +
-                    "  - <b>Rừng (Forest):</b> 2 MP, <b>+3 DEF</b> — lý tưởng để phòng thủ giữ tuyến.\n" +
-                    "  - <b>Đồi (Hill):</b> 2 MP, <b>+2 DEF</b>, <b>+10% ATK</b>, <b>+1 tầm bắn</b> cho Cung thủ.\n" +
-                    "  - <b>Chướng ngại (Obstacle):</b> Chặn di chuyển & đâm xuyên; Cung thủ bắn qua được.\n" +
-                    "  - <b>Chốt Phòng thủ (DefensePoint):</b> Ô cờ vàng cần bảo vệ trong màn Thủ thành.",
+                    "<color=#F6C756><b>• MP tỉ lệ thuận sức tấn công:</b></color> Mỗi điểm <b>MP còn lại</b> khi ra đòn chủ động cộng <b>+8% sức tấn công</b> (đứng yên 3 MP: <b>+24%</b>, 2 MP: <b>+16%</b>; vừa chạy hết 0 MP: <b>+0%</b>). Đứng vững chọn thế rồi đánh đau hơn hẳn!\n" +
+                    "<color=#F6C756><b>• Đánh sườn (Flanking) & Cung thủ:</b></color> Cận chiến chủ động có đồng minh kề địch ở góc 120°/180° được <b>+20% ATK</b>. Cung thủ tầm <b>2 ô</b> (<b>2–3 ô</b> trên Đồi) bắn xa <b>không bị cận chiến phản công</b>.\n" +
+                    "<color=#F6C756><b>• Địa hình:</b></color> <b>Đồng bằng</b> (1 MP, +0 DEF)  |  <b>Rừng</b> (2 MP, +3 DEF)  |  <b>Đồi</b> (2 MP, +2 DEF, +10% ATK, +1 tầm Cung)  |  <b>Chướng ngại</b> (chặn đi/đâm xuyên)  |  <b>Chốt Phòng thủ</b> (cờ vàng).",
                     new Color(0.95f, 0.80f, 0.44f, 1.0f),
                     new Color(0.22f, 0.17f, 0.12f, 0.98f)),
                 new HelpSectionSpec(
@@ -54,24 +49,19 @@ namespace HexStrategy.App.View
                     "  Hồi <b>+25 HP</b> cho bản thân hoặc đồng minh kề cận (tầm 0–1), <b>tối đa 1 lần/trận</b>.\n" +
                     "<color=#9AD4EB><b>• Skill 2 [2] — Kỹ năng riêng từng lớp:</b></color>\n" +
                     "  - <b>Kiếm (Sword, CD 3):</b> Tăng <b>+35% ATK</b> cho đòn kế tiếp và <b>đánh ngay trong lượt</b> (không mất lượt hành động).\n" +
-                    "  - <b>Rìu (Axe, CD 4):</b> Chém quay gây sát thương lên toàn bộ địch trong <b>1 ô xung quanh (6 ô kề)</b>, không bị phản công.\n" +
-                    "  - <b>Thương (Lance, CD 4):</b> Đâm xuyên thẳng <b>2 ô liên tiếp</b> theo hướng chọn, không phản công (dừng ngay khi gặp Obstacle).\n" +
-                    "  - <b>Khiên (Shield, CD 5):</b> Cấp cho bản thân và mỗi đồng minh trong <b>1 ô lục giác xung quanh (6 ô kề)</b> khả năng <b>đỡ 1 lần sát thương (0 ST)</b>, hết hiệu lực sau khi đỡ 1 đòn.\n" +
-                    "  - <b>Cung (Archer, CD 4):</b> Bắn mục tiêu (không phản công) rồi <b>nhảy lùi tối đa 2 ô</b> ngược hướng bắn (dừng khi gặp Obstacle, biên hoặc đơn vị khác).",
+                    "  - <b>Rìu (Axe, CD 4):</b> Chém quay <b>6 ô xung quanh</b> (không phản công), đồng thời <b>hồi +2 HP cho mỗi địch trúng chiêu</b> (không vượt MaxHP).\n" +
+                    "  - <b>Thương (Lance, CD 4):</b> Đâm xuyên thẳng <b>2 ô liên tiếp</b> (không phản công, dừng khi gặp Obstacle) và làm địch trúng chiêu <b>giảm -1 MP ở lượt kế tiếp</b>.\n" +
+                    "  - <b>Khiên (Shield, CD 5):</b> Cấp cho bản thân và đồng minh <b>6 ô kề</b> khiên <b>đỡ 1 đòn (0 ST)</b>.\n" +
+                    "  - <b>Cung (Archer, CD 4):</b> Bắn mục tiêu (không phản công) rồi <b>nhảy lùi tối đa 2 ô</b> ngược hướng bắn.",
                     new Color(0.60f, 0.83f, 0.92f, 1.0f),
                     new Color(0.16f, 0.18f, 0.21f, 0.98f)),
                 new HelpSectionSpec(
                     "Card_RulesObjectives",
-                    "III. XẾP QUÂN, DI CHUYỂN & MỤC TIÊU",
+                    "III. XẾP QUÂN, DI CHUYỂN & TIẾN TRÌNH CHIẾN DỊCH",
                     "<color=#8AD89A><b>• Xếp đội hình đầu trận:</b></color> Nhấp quân phe ta rồi chọn ô sáng xanh ngọc để di chuyển hoặc hoán đổi vị trí trong <b>2 hàng đầu</b>, sau đó nhấn <b>BẮT ĐẦU TRẬN [Enter]</b>.\n" +
-                    "<color=#8AD89A><b>• Di chuyển & Đường vòng:</b></color> Mỗi đơn vị có <b>2 MP/lượt</b>; hệ thống tự tính <b>đường vòng</b> qua ô trống khi bị Obstacle, địch hoặc đồng minh chắn lối.\n" +
-                    "<color=#8AD89A><b>• 2 Kỹ năng Chiến thuật của Người chơi:</b></color>\n" +
-                    "  - <b>[3] Pháo Bắn Đá (CD 5, tầm 6):</b> Oanh tạc sát thương mạnh diện rộng 1 vòng.\n" +
-                    "  - <b>[4] Mưa Tên Lửa (CD 4, tầm 7):</b> Mưa tên tầm xa diện rộng 1 vòng lên cụm địch.\n" +
-                    "<color=#8AD89A><b>• Mục tiêu Chiến dịch 7 Màn:</b></color>\n" +
-                    "  - <b>Tiêu diệt:</b> Hạ hết quân địch trong giới hạn lượt.\n" +
-                    "  - <b>Thủ thành:</b> Giữ chốt cờ vàng đủ số lượt (hoặc diệt hết địch sớm).\n" +
-                    "  - <b>Hạ Thủ lĩnh (Màn 7):</b> Hạ Boss (chuyển Pha 2 mạnh hơn khi HP ≤ 50%).",
+                    "<color=#8AD89A><b>• Điểm Di chuyển (MP) & Đường vòng:</b></color> <b>Kiếm / Thương / Cung: 3 MP</b> — <b>Rìu / Khiên / Boss: 2 MP</b> mỗi lượt. Đi nhiều bước khi còn MP; càng giữ lại nhiều MP thì đòn tấn công càng mạnh.\n" +
+                    "<color=#8AD89A><b>• 2 Kỹ năng Chiến thuật:</b></color> <b>[3] Pháo Bắn Đá</b> (CD 5, tầm 6, 1 vòng)  |  <b>[4] Mưa Tên Lửa</b> (CD 4, tầm 7, 1 vòng).\n" +
+                    "<color=#8AD89A><b>• Tiến trình 7 Màn (Mở khóa tuần tự):</b></color> Khởi đầu mở <b>Màn 1</b>; chiến thắng Màn N sẽ mở khóa Màn N+1 (Tiêu diệt / Thủ thành / Hạ Boss Màn 7). Có thể chỉnh BGM/SFX hoặc nhập mã mở khóa trong <b>Cài đặt</b> tại Menu chính.",
                     new Color(0.54f, 0.85f, 0.60f, 1.0f),
                     new Color(0.14f, 0.20f, 0.14f, 0.98f)),
                 new HelpSectionSpec(

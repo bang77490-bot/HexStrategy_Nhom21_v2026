@@ -132,6 +132,7 @@ namespace HexStrategy.Core.Entities
         public bool HasActed => _hasActed;
         public AIType? AIType => _aiType;
         public bool IsAlive => _currentHp > 0;
+        public bool CanMoveMore => IsAlive && !_hasActed && _remainingMovePoints > 0;
         public virtual bool CanMeleeCounter => _canMeleeCounter;
         public virtual bool IsEnragedPhase => false;
         public IReadOnlyList<ISkill> Skills => _skills;
@@ -171,20 +172,27 @@ namespace HexStrategy.Core.Entities
                 throw new InvalidMoveException($"Defeated unit '{_id}' cannot move.");
             }
 
-            if (_hasMoved)
-            {
-                throw new InvalidMoveException($"Unit '{_id}' has already moved this turn.");
-            }
-
             if (_hasActed)
             {
                 throw new InvalidMoveException($"Unit '{_id}' has already acted this turn and cannot move.");
             }
 
-            if (moveCost < 0 || moveCost > _remainingMovePoints)
+            if (moveCost < 0 || (destination != _position && moveCost == 0))
             {
                 throw new InvalidMoveException(
-                    $"Unit '{_id}' cannot spend {moveCost} move points (remaining: {_remainingMovePoints}).");
+                    $"Unit '{_id}' received invalid moveCost {moveCost} for destination {destination}.");
+            }
+
+            if (_remainingMovePoints <= 0)
+            {
+                throw new InvalidMoveException(
+                    $"Unit '{_id}' has 0 MovePoints remaining this turn (0/{GetEffectiveMovePoints()} MP).");
+            }
+
+            if (moveCost > _remainingMovePoints)
+            {
+                throw new InvalidMoveException(
+                    $"Insufficient MovePoints: unit '{_id}' cannot spend {moveCost} MP (remaining: {_remainingMovePoints}/{GetEffectiveMovePoints()} MP).");
             }
 
             _position = destination;
@@ -346,9 +354,37 @@ namespace HexStrategy.Core.Entities
             }
         }
 
+        public int GetActiveMovePointsPenalty()
+        {
+            int total = 0;
+            for (int i = 0; i < _activeBuffs.Count; i++)
+            {
+                if (_activeBuffs[i].IsActiveThisTurn && _activeBuffs[i].MovePointsPenalty > 0)
+                {
+                    total += _activeBuffs[i].MovePointsPenalty;
+                }
+            }
+
+            return total;
+        }
+
+        public int GetPendingMovePointsPenalty()
+        {
+            int total = 0;
+            for (int i = 0; i < _activeBuffs.Count; i++)
+            {
+                if (!_activeBuffs[i].IsExpired && _activeBuffs[i].IsPendingNextTurn && _activeBuffs[i].MovePointsPenalty > 0)
+                {
+                    total += _activeBuffs[i].MovePointsPenalty;
+                }
+            }
+
+            return total;
+        }
+
         public int GetEffectiveMovePoints()
         {
-            return _movePoints;
+            return Math.Max(0, _movePoints - GetActiveMovePointsPenalty());
         }
 
         public void TickTurnStart()

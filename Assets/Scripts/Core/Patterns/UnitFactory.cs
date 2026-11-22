@@ -89,7 +89,9 @@ namespace HexStrategy.Core.Patterns
                     buffSnap.DefenseBonus,
                     buffSnap.AttackBonusMultiplier,
                     buffSnap.ConsumeOnAttack,
-                    buffSnap.RemainingBlocks));
+                    buffSnap.RemainingBlocks,
+                    buffSnap.MovePointsPenalty,
+                    buffSnap.PendingNextTurn));
             }
 
             if (snapshot.UnitClass == UnitClass.Boss)
@@ -243,7 +245,8 @@ namespace HexStrategy.Core.Patterns
                         cfg.MaxRange,
                         cfg.DamageMultiplier,
                         _ruleEngine,
-                        cfg.MaxUsesPerBattle);
+                        cfg.MaxUsesPerBattle,
+                        cfg.HealPerTargetHit);
                 case SkillType.PiercingThrust:
                     return new PiercingThrustSkill(
                         cfg.SkillId,
@@ -253,7 +256,9 @@ namespace HexStrategy.Core.Patterns
                         cfg.DamageMultiplier,
                         cfg.LineLength,
                         _ruleEngine,
-                        cfg.MaxUsesPerBattle);
+                        cfg.MaxUsesPerBattle,
+                        cfg.MovePointsPenalty,
+                        cfg.DurationRounds > 0 ? cfg.DurationRounds : 1);
                 case SkillType.AttackBuff:
                     return new AttackBuffSkill(
                         cfg.SkillId,

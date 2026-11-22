@@ -42,6 +42,7 @@ namespace HexStrategy.App.Bootstrap
         private IBalanceRepository _balanceRepository;
         private ILevelRepository _levelRepository;
         private ISaveSlotStorage _saveStorage;
+        private ICampaignProfileStorage _profileStorage;
 
         // Core services (pure C# constructed via DI)
         private BalanceConfig _balanceConfig;
@@ -60,7 +61,7 @@ namespace HexStrategy.App.Bootstrap
         private TurnManager _activeTurnManager;
         private LevelDefinition _activeLevel;
         private List<SquadSlotSelection> _activeInitialSquad;
-        private int _unlockedLevelIndex = 1;
+        private CampaignProfile _campaignProfile = new CampaignProfile();
         private int _campaignTotalScore;
         private ScoreBreakdown _lastScoreBreakdown;
         private BattleOutcome _lastOutcome;
@@ -73,7 +74,8 @@ namespace HexStrategy.App.Bootstrap
 
         public bool IsBootstrapped => _isBootstrapped;
         public string StartupErrorMessage => _startupErrorMessage;
-        public int UnlockedLevelIndex => _unlockedLevelIndex;
+        public int UnlockedLevelIndex => _campaignProfile.UnlockedLevelIndex;
+        public string CurrentPlayerName => _campaignProfile.PlayerName;
         public int CampaignTotalScore => _campaignTotalScore;
         public IReadOnlyList<LevelDefinition> CampaignLevels => _campaignLevels;
 
@@ -118,7 +120,9 @@ namespace HexStrategy.App.Bootstrap
             {
                 _balanceRepository = new JsonBalanceLoader(streamingAssetsRoot);
                 _levelRepository = new JsonLevelLoader(streamingAssetsRoot);
-                _saveStorage = new JsonSaveStorage(persistentDataRoot);
+                var jsonSaveStorage = new JsonSaveStorage(persistentDataRoot);
+                _saveStorage = jsonSaveStorage;
+                _profileStorage = jsonSaveStorage;
 
                 _balanceConfig = _balanceRepository.LoadBalanceConfig();
                 _campaignLevels = _levelRepository.LoadAllLevels();
@@ -139,8 +143,12 @@ namespace HexStrategy.App.Bootstrap
                     [AIType.Boss] = new BossAI(_ruleEngine, _pathfinder)
                 };
 
+                _campaignProfile = LoadOrCreateCampaignProfile();
+
                 _isBootstrapped = true;
                 _startupErrorMessage = null;
+                _hudView?.BindBalanceConfig(_balanceConfig);
+                _hudView?.SetPlayerName(_campaignProfile.PlayerName);
             }
             catch (InvalidLevelDataException ex)
             {
@@ -215,9 +223,19 @@ namespace HexStrategy.App.Bootstrap
             try
             {
                 LevelDefinition level = _levelRepository.LoadLevel(levelId);
+                if (!_campaignProfile.IsLevelUnlocked(level.LevelIndex))
+                {
+                    _audioController?.PlayErrorCue();
+                    _hudView?.ShowNotification(
+                        $"Màn {level.LevelIndex} đang bị khóa! Hãy chiến thắng Màn {level.LevelIndex - 1} trước (hoặc nhập mã mở khóa trong Cài đặt).",
+                        isError: true);
+                    return;
+                }
+
                 _activeLevel = level;
                 _activeInitialSquad = NormalizeSquadSelectionsForLevel(level, initialSquadOverride);
-                _hudView?.ShowSquadPrep(level, _unlockedLevelIndex, _activeInitialSquad);
+                _hudView?.SetPlayerName(_campaignProfile.PlayerName);
+                _hudView?.ShowSquadPrep(level, _campaignProfile.UnlockedLevelIndex, _activeInitialSquad);
                 _audioController?.PlayMenuBgm();
             }
             catch (InvalidLevelDataException ex)
@@ -270,6 +288,12 @@ namespace HexStrategy.App.Bootstrap
             }
 
             LevelDefinition level = _levelRepository.LoadLevel(levelId);
+            if (!_campaignProfile.IsLevelUnlocked(level.LevelIndex))
+            {
+                throw new InvalidMoveException(
+                    $"Level {level.LevelIndex} is locked. Clear level {level.LevelIndex - 1} first.");
+            }
+
             _squadSetupValidator.ValidateSquad(level, squad);
 
             IReadOnlyList<ISkill> tacticalSkills = _unitFactory.CreatePlayerTacticalSkills();
@@ -537,7 +561,21 @@ namespace HexStrategy.App.Bootstrap
                 LevelDefinition level = _levelRepository.LoadLevel(snapshot.LevelId);
                 BattleSession restoredSession = BattleSession.FromSnapshot(level, _balanceConfig, snapshot, _unitFactory);
 
-                _unlockedLevelIndex = Math.Max(_unlockedLevelIndex, snapshot.UnlockedLevelIndex);
+                int prevUnlocked = _campaignProfile.UnlockedLevelIndex;
+                _campaignProfile.EnsureUnlockedAtLeast(snapshot.UnlockedLevelIndex);
+                bool profileChanged = _campaignProfile.UnlockedLevelIndex != prevUnlocked;
+                if (CampaignProfile.TryValidatePlayerName(snapshot.PlayerName, out string loadedName, out _) &&
+                    !string.Equals(_campaignProfile.PlayerName, loadedName, StringComparison.Ordinal))
+                {
+                    _campaignProfile.SetPlayerName(loadedName);
+                    profileChanged = true;
+                }
+
+                if (profileChanged)
+                {
+                    PersistCampaignProfileSafe();
+                }
+
                 _campaignTotalScore = snapshot.CampaignTotalScore;
                 _activeLevel = level;
                 _activeInitialSquad = snapshot.InitialSquadDeployment.Count > 0
@@ -547,6 +585,7 @@ namespace HexStrategy.App.Bootstrap
                 _pendingSaveSnapshot = null;
                 _pendingDefaultSaveName = null;
                 _hudView?.HideSaveLoadModal();
+                _hudView?.SetPlayerName(_campaignProfile.PlayerName);
 
                 ActivateSession(restoredSession, level);
                 string displayName = !string.IsNullOrWhiteSpace(slotInfo.SaveName)
@@ -704,12 +743,12 @@ namespace HexStrategy.App.Bootstrap
             if (outcome == BattleOutcome.Victory)
             {
                 _campaignTotalScore += breakdown.TotalScore;
-                if (hasNextLevel)
+                if (_campaignProfile.UnlockNextLevelAfterVictory(levelIndex))
                 {
-                    _unlockedLevelIndex = Math.Max(_unlockedLevelIndex, levelIndex + 1);
+                    PersistCampaignProfileSafe();
                 }
 
-                SubmitHighScore(DefaultPlayerName);
+                SubmitHighScore(_campaignProfile.PlayerName);
             }
 
             CancelPendingBattleResultDelay();
@@ -759,7 +798,9 @@ namespace HexStrategy.App.Bootstrap
 
             if (_hudView != null)
             {
+                _hudView.BindBalanceConfig(_balanceConfig);
                 _hudView.BindVisualSource(_battleView);
+                _hudView.SetPlayerName(_campaignProfile.PlayerName);
                 _hudView.ShowBattleHud(session, level.Title);
             }
 
@@ -825,11 +866,13 @@ namespace HexStrategy.App.Bootstrap
                 _battleView,
                 _hudView,
                 _audioController,
-                () => _unlockedLevelIndex,
+                () => _campaignProfile.UnlockedLevelIndex,
                 () => _campaignTotalScore,
                 () => OpenLoadSlotMenu(),
                 _inputAdapter,
-                () => OpenSaveSlotMenu());
+                () => OpenSaveSlotMenu(),
+                _moveValidator,
+                () => _campaignProfile.PlayerName);
 
             _activeTurnManager.StartBattle();
 
@@ -964,6 +1007,11 @@ namespace HexStrategy.App.Bootstrap
             _hudView.OnLoadSlotSelected += HandleLoadSlotSelected;
             _hudView.OnDeleteSaveSlotRequested += HandleDeleteSaveSlotRequested;
             _hudView.OnSaveLoadModalCancelled += HandleSaveLoadModalCancelled;
+            _hudView.OnOpenSettingsClicked += HandleOpenSettingsClicked;
+            _hudView.OnCloseSettingsClicked += HandleCloseSettingsClicked;
+            _hudView.OnUnlockCodeSubmitted += HandleUnlockCodeSubmitted;
+            _hudView.OnPlayerNameConfirmed += HandlePlayerNameConfirmed;
+            _hudView.OnPlayerNameCancelled += HandlePlayerNameCancelled;
 
             if (_audioController != null)
             {
@@ -1021,6 +1069,11 @@ namespace HexStrategy.App.Bootstrap
             _hudView.OnLoadSlotSelected -= HandleLoadSlotSelected;
             _hudView.OnDeleteSaveSlotRequested -= HandleDeleteSaveSlotRequested;
             _hudView.OnSaveLoadModalCancelled -= HandleSaveLoadModalCancelled;
+            _hudView.OnOpenSettingsClicked -= HandleOpenSettingsClicked;
+            _hudView.OnCloseSettingsClicked -= HandleCloseSettingsClicked;
+            _hudView.OnUnlockCodeSubmitted -= HandleUnlockCodeSubmitted;
+            _hudView.OnPlayerNameConfirmed -= HandlePlayerNameConfirmed;
+            _hudView.OnPlayerNameCancelled -= HandlePlayerNameCancelled;
         }
 
         private void HandleAudioStateChanged(bool isBgmMuted, bool isSfxMuted)
@@ -1033,14 +1086,163 @@ namespace HexStrategy.App.Bootstrap
             _audioController?.PlayUiClick();
         }
 
+        public void OpenSettingsMenu()
+        {
+            if (!_isBootstrapped)
+            {
+                return;
+            }
+
+            float bgmVolume = _audioController != null ? _audioController.BgmVolume : 0.55f;
+            float sfxVolume = _audioController != null ? _audioController.SfxVolume : 0.80f;
+            _hudView?.ShowSettingsModal(bgmVolume, sfxVolume, _campaignProfile.UnlockedLevelIndex);
+        }
+
+        public void CloseSettingsMenu()
+        {
+            _hudView?.HideSettingsModal();
+        }
+
+        public bool TryRedeemUnlockCode(string code, out string message)
+        {
+            if (!_isBootstrapped)
+            {
+                message = "Hệ thống chưa khởi tạo xong.";
+                return false;
+            }
+
+            bool wasAlreadyUnlockedAll = _campaignProfile.AreAllLevelsUnlocked;
+            if (_campaignProfile.TryUnlockAllLevelsWithCode(code))
+            {
+                PersistCampaignProfileSafe();
+                _audioController?.PlayUiClick();
+                message = !wasAlreadyUnlockedAll
+                    ? "Mã hợp lệ! Đã mở khóa toàn bộ 7/7 màn chơi."
+                    : "Mã hợp lệ! Toàn bộ 7/7 màn chơi đã được mở khóa sẵn.";
+                _hudView?.ShowUnlockCodeResult(true, message, _campaignProfile.UnlockedLevelIndex);
+                _hudView?.ShowNotification(message);
+                return true;
+            }
+
+            _audioController?.PlayErrorCue();
+            message = "Mã mở khóa không đúng. Vui lòng kiểm tra lại!";
+            _hudView?.ShowUnlockCodeResult(false, message, _campaignProfile.UnlockedLevelIndex);
+            return false;
+        }
+
+        public bool ConfirmNewCampaignPlayerName(string rawPlayerName)
+        {
+            if (!_isBootstrapped)
+            {
+                return false;
+            }
+
+            if (!CampaignProfile.TryValidatePlayerName(rawPlayerName, out string normalized, out string error))
+            {
+                _audioController?.PlayErrorCue();
+                _hudView?.ShowPlayerNameError(error);
+                return false;
+            }
+
+            _campaignProfile.SetPlayerName(normalized);
+            _campaignTotalScore = 0;
+            PersistCampaignProfileSafe();
+            _hudView?.SetPlayerName(_campaignProfile.PlayerName);
+            _hudView?.HidePlayerNameModal();
+            _audioController?.PlayUiClick();
+
+            LevelDefinition firstLevel = FindLevelByIndex(1);
+            if (firstLevel != null)
+            {
+                OpenSquadPrep(firstLevel.LevelId);
+                _hudView?.ShowNotification($"Chào mừng Chỉ huy {_campaignProfile.PlayerName}! Hãy chuẩn bị đội hình cho Màn 1.");
+            }
+
+            return true;
+        }
+
+        public void CancelPlayerNameModal()
+        {
+            _hudView?.HidePlayerNameModal();
+        }
+
+        private CampaignProfile LoadOrCreateCampaignProfile()
+        {
+            if (_profileStorage == null)
+            {
+                return new CampaignProfile();
+            }
+
+            try
+            {
+                return _profileStorage.LoadCampaignProfile() ?? new CampaignProfile();
+            }
+            catch (SaveCorruptedException ex)
+            {
+                LogTechnicalError($"[GameBootstrap] Campaign profile corrupted, resetting to default: {ex.Message}");
+                return new CampaignProfile();
+            }
+        }
+
+        private void PersistCampaignProfileSafe()
+        {
+            if (_profileStorage == null || _campaignProfile == null)
+            {
+                return;
+            }
+
+            try
+            {
+                _profileStorage.SaveCampaignProfile(_campaignProfile);
+            }
+            catch (SaveCorruptedException ex)
+            {
+                LogTechnicalError($"[GameBootstrap] Failed to persist campaign profile: {ex.Message}");
+            }
+        }
+
         private void HandleNewCampaignClicked()
         {
             _audioController?.PlayUiClick();
+            if (_hudView != null)
+            {
+                _hudView.ShowPlayerNameModal(_campaignProfile.PlayerName);
+                return;
+            }
+
             LevelDefinition firstLevel = FindLevelByIndex(1);
             if (firstLevel != null)
             {
                 OpenSquadPrep(firstLevel.LevelId);
             }
+        }
+
+        private void HandleOpenSettingsClicked()
+        {
+            _audioController?.PlayUiClick();
+            OpenSettingsMenu();
+        }
+
+        private void HandleCloseSettingsClicked()
+        {
+            _audioController?.PlayUiClick();
+            CloseSettingsMenu();
+        }
+
+        private void HandleUnlockCodeSubmitted(string code)
+        {
+            TryRedeemUnlockCode(code, out _);
+        }
+
+        private void HandlePlayerNameConfirmed(string normalizedName)
+        {
+            ConfirmNewCampaignPlayerName(normalizedName);
+        }
+
+        private void HandlePlayerNameCancelled()
+        {
+            _audioController?.PlayUiClick();
+            CancelPlayerNameModal();
         }
 
         private void HandleContinueClicked()
@@ -1226,8 +1428,35 @@ namespace HexStrategy.App.Bootstrap
             }
         }
 
-        private void HandleBgmVolumeChanged(float volume) => _audioController?.SetBgmVolume(volume);
-        private void HandleSfxVolumeChanged(float volume) => _audioController?.SetSfxVolume(volume);
+        private void HandleBgmVolumeChanged(float volume)
+        {
+            if (_audioController == null)
+            {
+                return;
+            }
+
+            if (volume > 0.001f && _audioController.IsBgmMuted)
+            {
+                _audioController.SetBgmMuted(false);
+            }
+
+            _audioController.SetBgmVolume(volume);
+        }
+
+        private void HandleSfxVolumeChanged(float volume)
+        {
+            if (_audioController == null)
+            {
+                return;
+            }
+
+            if (volume > 0.001f && _audioController.IsSfxMuted)
+            {
+                _audioController.SetSfxMuted(false);
+            }
+
+            _audioController.SetSfxVolume(volume);
+        }
 
         private void HandleToggleBgmMuteClicked()
         {

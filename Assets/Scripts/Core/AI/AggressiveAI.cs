@@ -73,10 +73,14 @@ namespace HexStrategy.Core.AI
             switch (skillPreview.SkillType)
             {
                 case SkillType.Whirlwind:
-                    return skillPreview.EstimatedDamage * 1.45f + (skillPreview.AffectedTargetsCount >= 2 ? 25.0f : 0.0f);
+                    return skillPreview.EstimatedDamage * 1.45f
+                        + skillPreview.EstimatedHeal * 1.2f
+                        + (skillPreview.AffectedTargetsCount >= 2 ? 25.0f : 0.0f);
 
                 case SkillType.PiercingThrust:
-                    return skillPreview.EstimatedDamage * 1.45f + (skillPreview.AffectedTargetsCount >= 2 ? 30.0f : 0.0f);
+                    return skillPreview.EstimatedDamage * 1.45f
+                        + (skillPreview.AppliedMovePointsPenalty > 0 ? skillPreview.AffectedTargetsCount * 6.0f : 0.0f)
+                        + (skillPreview.AffectedTargetsCount >= 2 ? 30.0f : 0.0f);
 
                 case SkillType.SiegeQuake:
                     return skillPreview.EstimatedDamage * 1.45f + 20.0f;

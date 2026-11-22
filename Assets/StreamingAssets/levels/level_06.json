@@ -47,14 +47,14 @@
     { "q": 3, "r": 8, "terrain": "Forest" }
   ],
   "enemies": [
-    { "instanceId": "E01", "unitClass": "Sword", "aiType": "TriangleHunter", "q": 7, "r": 1, "statMultiplier": 1.08 },
-    { "instanceId": "E02", "unitClass": "Axe", "aiType": "Aggressive", "q": 6, "r": 2, "statMultiplier": 1.08 },
-    { "instanceId": "E03", "unitClass": "Archer", "aiType": "TriangleHunter", "q": 7, "r": 2, "statMultiplier": 1.08 },
-    { "instanceId": "E04", "unitClass": "Shield", "aiType": "Aggressive", "q": 4, "r": 4, "statMultiplier": 1.08 },
-    { "instanceId": "E05", "unitClass": "Lance", "aiType": "TriangleHunter", "q": 4, "r": 5, "statMultiplier": 1.08 },
-    { "instanceId": "E06", "unitClass": "Sword", "aiType": "TriangleHunter", "q": 5, "r": 4, "statMultiplier": 1.08 },
-    { "instanceId": "E07", "unitClass": "Axe", "aiType": "Aggressive", "q": 4, "r": 7, "statMultiplier": 1.08 },
-    { "instanceId": "E08", "unitClass": "Lance", "aiType": "TriangleHunter", "q": 2, "r": 8, "statMultiplier": 1.08 },
-    { "instanceId": "E09", "unitClass": "Archer", "aiType": "TriangleHunter", "q": 5, "r": 7, "statMultiplier": 1.08 }
+    { "instanceId": "E01", "unitClass": "Sword", "aiType": "TriangleHunter", "q": 7, "r": 1, "statMultiplier": 1.05 },
+    { "instanceId": "E02", "unitClass": "Axe", "aiType": "Aggressive", "q": 6, "r": 2, "statMultiplier": 1.05 },
+    { "instanceId": "E03", "unitClass": "Archer", "aiType": "TriangleHunter", "q": 7, "r": 2, "statMultiplier": 1.05 },
+    { "instanceId": "E04", "unitClass": "Shield", "aiType": "Aggressive", "q": 4, "r": 4, "statMultiplier": 1.05 },
+    { "instanceId": "E05", "unitClass": "Lance", "aiType": "TriangleHunter", "q": 5, "r": 5, "statMultiplier": 1.05 },
+    { "instanceId": "E06", "unitClass": "Sword", "aiType": "TriangleHunter", "q": 5, "r": 4, "statMultiplier": 1.05 },
+    { "instanceId": "E07", "unitClass": "Axe", "aiType": "Aggressive", "q": 4, "r": 7, "statMultiplier": 1.05 },
+    { "instanceId": "E08", "unitClass": "Lance", "aiType": "TriangleHunter", "q": 2, "r": 8, "statMultiplier": 1.05 },
+    { "instanceId": "E09", "unitClass": "Archer", "aiType": "TriangleHunter", "q": 5, "r": 7, "statMultiplier": 1.05 }
   ]
 }

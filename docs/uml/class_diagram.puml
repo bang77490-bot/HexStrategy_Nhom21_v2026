@@ -26,6 +26,11 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       + LoadHighScores() : IReadOnlyList<HighScoreEntry>
     }
 
+    interface ICampaignProfileStorage {
+      + SaveCampaignProfile(profile : CampaignProfile) : void
+      + LoadCampaignProfile() : CampaignProfile
+    }
+
     interface IGameObserver {
       + OnUnitMoved(unitId : string, path : IReadOnlyList<HexCoord>) : void
       + OnUnitDamaged(attackerId : string, targetId : string, damage : int, isCounter : bool, isFlanking : bool) : void
@@ -81,6 +86,33 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       - _isLethal : bool
     }
 
+    struct MovePreview <<ValueObject>> {
+      - _destination : HexCoord
+      - _terrainType : TerrainType
+      - _tileMoveCost : int
+      - _pathMoveCost : int
+      - _remainingMovePointsBefore : int
+      - _maxMovePoints : int
+      - _remainingMovePointsAfter : int
+      - _stepCount : int
+      - _blockReason : MoveBlockReason
+      - _path : IReadOnlyList<HexCoord>
+      + CanMove : bool
+      + MissingMovePoints : int
+    }
+
+    enum MoveBlockReason {
+      None
+      OutOfBounds
+      SameTile
+      AlreadyActed
+      ImpassableTerrain
+      OccupiedTile
+      OutOfMovePoints
+      InsufficientMovePoints
+      PathBlocked
+    }
+
     struct SkillPreview <<ValueObject>> {
       - _skillType : SkillType
       - _estimatedDamage : int
@@ -125,6 +157,18 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       - _survivingUnits : int
       - _achievedAtUtc : DateTime
       + CompareTo(other : HighScoreEntry) : int
+    }
+
+    class CampaignProfile {
+      - _playerName : string
+      - _unlockedLevelIndex : int
+      + PlayerName : string
+      + UnlockedLevelIndex : int
+      + {static} TryValidatePlayerName(raw : string, out normalized : string, out error : string) : bool
+      + IsLevelUnlocked(levelIndex : int) : bool
+      + SetPlayerName(rawName : string) : void
+      + UnlockNextLevelAfterVictory(clearedLevelIndex : int) : bool
+      + TryUnlockAllLevelsWithCode(enteredCode : string) : bool
     }
 
     enum UnitClass {
@@ -335,6 +379,7 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       - _skills : List<ISkill>
       - _activeBuffs : List<StatusBuff>
       + IsAlive : bool
+      + CanMoveMore : bool
       + CanMeleeCounter : bool
       + IsEnragedPhase : bool
       + Skills : IReadOnlyList<ISkill>
@@ -478,6 +523,11 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       + Evaluate(request : DamageRequest) : DamageCalculation
     }
 
+    class RemainingMpAttackDecorator {
+      - _bonusPerRemainingMp : float
+      + Evaluate(request : DamageRequest) : DamageCalculation
+    }
+
     interface IUnitFactory {
       + CreateUnit(id : string, faction : Faction, unitClass : UnitClass, pos : HexCoord, aiType : AIType?, statScale : float) : Unit
       + RestoreUnit(snapshot : UnitSnapshot) : Unit
@@ -534,6 +584,7 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
 
     class MoveValidator {
       - _pathfinder : IPathfinder
+      + EvaluateMove(session : BattleSession, unit : Unit, destination : HexCoord) : MovePreview
       + ValidateMove(...) : void
       + ValidateAttack(...) : void
       + ValidateSkill(...) : void
@@ -610,11 +661,35 @@ package "HexStrategy.Data (Persistence & Config JSON)" #FEF5E7 {
     + ParseAndValidate(json : string, sourceName : string) : LevelDefinition
   }
 
+  interface ISaveSlotStorage {
+    + MaxSaveSlots : int
+    + GetSaveSlots() : IReadOnlyList<SaveSlotInfo>
+    + FindFirstEmptySlot() : int
+    + AreAllSlotsFull() : bool
+    + SaveBattleToSlot(slot : int, snapshot : BattleSnapshot, saveName : string) : SaveSlotInfo
+    + LoadBattleFromSlot(slot : int) : BattleSnapshot
+    + DeleteSaveSlot(slot : int) : void
+    + DeleteAndSaveBattleToSlot(slot : int, snapshot : BattleSnapshot, saveName : string) : SaveSlotInfo
+  }
+
+  class SaveSlotInfo {
+    + SlotIndex : int
+    + Status : SaveSlotStatus
+    + SaveName : string
+    + LevelId : string
+    + CurrentRound : int
+  }
+
   class JsonSaveStorage {
     - _persistentDataRoot : string
+    + MaxSaveSlots : int = 5
     + SaveBattle(snapshot : BattleSnapshot) : void
     + LoadBattle() : BattleSnapshot
     + HasSavedBattle() : bool
+    + SaveBattleToSlot(...) : SaveSlotInfo
+    + LoadBattleFromSlot(slot : int) : BattleSnapshot
+    + DeleteSaveSlot(slot : int) : void
+    + DeleteAndSaveBattleToSlot(...) : SaveSlotInfo
     + SaveHighScores(entries : IReadOnlyList<HighScoreEntry>) : void
     + LoadHighScores() : IReadOnlyList<HighScoreEntry>
   }
@@ -636,6 +711,7 @@ package "HexStrategy.App (Unity Thin Adapters)" #F5EEF8 {
     - _turnManager : TurnManager
     - _ruleEngine : RuleEngine
     - _pathfinder : IPathfinder
+    - _moveValidator : MoveValidator
     - _saveStorage : ISaveStorage
     - _isPaused : bool
     + ProcessInputTick() : void
@@ -713,6 +789,7 @@ AIStrategyBase <|-- BossAI
 
 DamageCalculatorDecorator <|-- AttackBuffDecorator
 DamageCalculatorDecorator <|-- TriangleModifierDecorator
+DamageCalculatorDecorator <|-- RemainingMpAttackDecorator
 DamageCalculatorDecorator <|-- TerrainModifierDecorator
 DamageCalculatorDecorator <|-- FlankingModifierDecorator
 DamageCalculatorDecorator <|-- GuardShieldDecorator
@@ -734,7 +811,9 @@ IUnitFactory <|.. UnitFactory
 
 IBalanceRepository <|.. JsonBalanceLoader
 ILevelRepository <|.. JsonLevelLoader
-ISaveStorage <|.. JsonSaveStorage
+ISaveStorage <|-- ISaveSlotStorage
+ISaveSlotStorage <|.. JsonSaveStorage
+ICampaignProfileStorage <|.. JsonSaveStorage
 
 IInputProvider <|.. UnityInputAdapter
 IGameObserver <|.. GameBootstrap
@@ -795,6 +874,7 @@ RuleEngine ..> CombatPreview : <<creates>>
 ISkill ..> SkillPreview : <<creates>>
 IAIStrategy ..> AIAction : <<creates>>
 ScoreCalculator ..> ScoreBreakdown : <<creates>>
+MoveValidator ..> MovePreview : <<creates>>
 MoveValidator ..> InvalidMoveException : <<throws>>
 JsonLevelLoader ..> InvalidLevelDataException : <<throws>>
 JsonSaveStorage ..> SaveCorruptedException : <<throws>>

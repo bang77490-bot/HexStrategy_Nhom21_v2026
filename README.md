@@ -9,19 +9,25 @@
 
 ## 1. Giới thiệu & Luật chơi Cốt lõi
 
-**IronHex: Tactical Siege** là trò chơi chiến thuật theo lượt trên lưới lục giác **Pointy-Top (Axial/Cube)**, tập trung vào tư duy vị trí, khắc chế binh chủng, tận dụng địa hình và phối hợp kỹ năng — không có yếu tố may rủi hay tiền tệ mua quân:
+**IronHex: Tactical Siege** là trò chơi chiến thuật theo lượt trên lưới lục giác **Pointy-Top (Axial/Cube)** mang phong cách chiến tranh trung cổ, tập trung vào tư duy vị trí, quản lý điểm di chuyển (`MP`), khắc chế binh chủng, tận dụng địa hình và phối hợp kỹ năng:
 
 - **Tam giác Vũ khí Trung cổ:** `Sword > Axe > Lance > Sword` (+25% khi khắc chế, −20% khi bị khắc chế).
-- **5 Binh chủng Người chơi + 1 Thủ lĩnh Boss (0 Berserker):**
-  - **Kiếm (`Sword`):** Tiên phong cân bằng; Kỹ năng 2 *Tụ Lực Kiếm (`BladeFocusSkill`)* tăng +35% ATK đánh ngay trong cùng lượt.
-  - **Rìu (`Axe`):** Sát thương vật lý cao nhất; Kỹ năng 2 *Chém Quay (`WhirlwindSkill`)* gây sát thương AoE 6 ô kề không bị phản công.
-  - **Thương (`Lance`):** Công thủ toàn diện; Kỹ năng 2 *Đâm Xuyên (`PiercingThrustSkill`)* đâm thẳng tia 2 ô (bị chặn bởi `Obstacle`).
-  - **Cung (`Archer`):** Tầm xa 2 ô (+1 tầm trên `Hill`), **không bị đơn vị cận chiến phản công**; Kỹ năng 2 *Bắn Nhảy Lùi (`RetreatShotSkill`)* vừa bắn vừa nhảy lùi tối đa 2 ô.
-  - **Khiên (`Shield`):** Máu và giáp cao giữ tuyến trước; Kỹ năng 2 *Khiên Chắn Đồng Đội (`GuardSkill`)* tạo khiên chặn 1 đòn (0 sát thương) cho bản thân và đồng minh 6 ô kề.
-  - **Thủ lĩnh (`Boss` — Màn 7):** `270` HP gốc (`284` HP ở Màn 7 với `statMultiplier 1.05`), tự động chuyển sang **Pha 2 (Cuồng nộ / Cố thủ)** một chiều khi `HP <= 50%` (`<= 135 HP` gốc / `<= 142 HP` ở Màn 7), sở hữu *Địa Chấn Thiết Giáp (`SiegeQuakeSkill`)*.
-  - Mọi binh chủng đều có Kỹ năng 1 *Hồi Máu (`HealSkill`)* (+25 HP, giới hạn 1 lần/trận). Ngoài ra người chơi có **2 Kỹ năng Chiến thuật Chỉ huy** dùng trên toàn chiến trường: *Pháo Bắn Đá (`StoneBarrageSkill`, tầm 1–6)* và *Mưa Tên Lửa (`FireArrowVolleySkill`, tầm 1–7)*.
-- **Đội hình trước trận (Không tiền tệ):** Chọn quân theo giới hạn slot cố định (`4–6` slot tùy màn) và tự do xếp vị trí trong **2 hàng đầu** (`SquadPrep` → `ConfirmDeployment`).
-- **Chiến dịch 7 màn chơi JSON (`level_01.json` .. `level_07.json`):** Kết hợp 3 loại mục tiêu: **Tiêu diệt (`Elimination` — Màn 1–4)**, **Thủ thành (`Defense` — Màn 5–6)**, và **Công thành / Boss (`BossKill` — Màn 7)**.
+- **Hệ thống Điểm Di chuyển (`MP`), Sức tấn công theo MP & Chi phí Địa hình (đọc từ `balance.json`):**
+  - **Cơ động cao (`3 MP`):** `Sword`, `Lance`, `Archer` — có thể đi 3 ô `Plain`, hoặc kết hợp `1 Plain (1 MP) + 1 Forest/Hill (2 MP)` trong cùng lượt.
+  - **Hạng nặng (`2 MP`):** `Axe`, `Shield`, `Boss` — bước vào `Forest`/`Hill` (`2 MP`) tiêu tốn trọn vẹn MP trong lượt.
+  - **MP tỉ lệ thuận sức tấn công (`remainingMpAttackBonusPerPoint = 0.08`):** Đơn vị còn càng nhiều `MP` khi tấn công chủ động thì sức tấn công càng cao (`+8% ATK / MP còn lại`: đứng yên 3 MP được **+24%**, 2 MP được **+16%**, vừa chạy hết 0 MP là **+0%**; không áp dụng cho phản công). Bonus sát thương từ MP hiển thị trực tiếp trên `CombatPreviewPanel` và HUD.
+  - **Chi phí ô địa hình:** `Plain = 1 MP (+0 DEF)`, `Forest = 2 MP (+3 DEF)`, `Hill = 2 MP (+2 DEF, +10% ATK, +1 tầm bắn Cung thủ)`, `Obstacle = 999` (chặn di chuyển & đâm xuyên).
+  - **Di chuyển nhiều bước theo MP còn lại:** Chừng nào đơn vị còn sống, chưa kết thúc hành động (`!HasActed`) và còn `RemainingMovePoints > 0`, người chơi có thể di chuyển nhiều bước liên tiếp trong lượt; HUD hiển thị trực quan thanh `MP hiện tại / MP tối đa (+X% ATK)`, bản đồ hiện nhãn chi phí `1MP / 2MP / 3MP` trên ô khả thi, preview đường đi `-X MP` khi trỏ chuột và báo lý do rõ ràng nếu thiếu MP hoặc bị chặn lối.
+- **5 Binh chủng Người chơi + 1 Thủ lĩnh Boss:**
+  - **Kiếm (`Sword` — `105 HP`, `23 ATK`, `8 DEF`, `3 MP`):** Tiên phong cơ động; Kỹ năng 2 *Tụ Lực Kiếm (`AttackBuffSkill` / `BladeFocusSkill`, CD 3)* tăng +35% ATK và đánh ngay trong cùng lượt (`EndsCasterTurn = false`).
+  - **Rìu (`Axe` — `115 HP`, `28 ATK`, `6 DEF`, `2 MP`):** Sát thương cận chiến cao nhất quân thường; Kỹ năng 2 *Chém Quay (`WhirlwindSkill`, CD 4)* gây sát thương AoE 6 ô kề (`0.85×`) không bị phản công và **hồi +2 HP cho mỗi mục tiêu địch trúng chiêu** (kẹp `<= MaxHP`).
+  - **Thương (`Lance` — `110 HP`, `24 ATK`, `9 DEF`, `3 MP`):** Công thủ toàn diện; Kỹ năng 2 *Đâm Xuyên (`PiercingThrustSkill`, CD 4)* đâm thẳng tia 2 ô (`0.90×`, dừng trước `Obstacle`, không phản công) và làm **đơn vị địch trúng chiêu bị giảm 1 MP ở lượt kế tiếp** (lưu bền vững qua lượt và Save/Load).
+  - **Cung (`Archer` — `80 HP`, `22 ATK`, `4 DEF`, `3 MP`):** Tầm xa `2..2` ô (`2..3` ô trên `Hill`), **không bị đơn vị cận chiến phản công**; Kỹ năng 2 *Bắn Nhảy Lùi (`RetreatShotSkill`, CD 4)* bắn (`0.96×`) rồi nhảy lùi tối đa 2 ô.
+  - **Khiên (`Shield` — `135 HP`, `17 ATK`, `14 DEF`, `2 MP`):** Giữ tuyến trước; Kỹ năng 2 *Khiên Chắn Đồng Đội (`GuardSkill`, CD 5)* tạo khiên đỡ 1 lần sát thương (`0 ST`) cho bản thân và đồng minh 1 ô xung quanh (6 ô kề).
+  - **Thủ lĩnh (`Boss` — Màn 7, `280 HP` gốc / `294 HP` với `statMultiplier 1.05`, `33 ATK` gốc / `35 ATK`, `12 DEF` gốc / `13 DEF`, `2 MP`):** Tự động chuyển sang **Pha 2 (Cuồng nộ / Cố thủ)** khóa một chiều khi `CurrentHp * 2 <= MaxHp` (`<= 140 HP` gốc / `<= 147 HP` ở Màn 7), sở hữu *Địa Chấn Thiết Giáp (`SiegeQuakeSkill`, CD 3)*.
+  - Mọi binh chủng đều có Kỹ năng 1 *Hồi Máu (`HealSkill`)* (`+25 HP`, tầm `0..1`, **tối đa 1 lần/trận**). Người chơi còn có **2 Kỹ năng Chiến thuật Chỉ huy**: *Pháo Bắn Đá (`StoneBarrageSkill`, tầm `1..6`, CD `5`, base `26`)* và *Mưa Tên Lửa (`FireArrowVolleySkill`, tầm `1..7`, CD `4`, base `21`)*.
+- **Đội hình trước trận theo slot cố định & Định danh Chỉ huy:** Khi chọn **"Chiến dịch mới"** ở Menu chính, hộp thoại `"Tên của ngài là:"` yêu cầu nhập tên chỉ huy (`1–20` ký tự sau khi cắt khoảng trắng hai đầu), lưu bền vững trong hồ sơ chiến dịch và hiển thị trên HUD, bảng kết quả, ô lưu và Bảng Xếp hạng Top 10. Trước mỗi màn, người chơi chọn `1..maxSquadSlots` (`4–6` slot) từ 5 binh chủng và tự do xếp/hoán đổi vị trí trong **2 hàng đầu** ở pha `SquadPrep` → `ConfirmDeployment`.
+- **Chiến dịch 7 màn chơi Mở khóa Tuần tự (`level_01.json` .. `level_07.json`) & Cài đặt Menu chính:** Ban đầu mở khóa **Màn 1**; chiến thắng Màn N sẽ mở khóa Màn N+1 (lưu bền vững trong `campaign_profile.json`), kết hợp **Tiêu diệt (`Elimination` — Màn 1–4)**, **Thủ thành (`Defense` — Màn 5–6)**, và **Công thành / Boss (`BossKill` — Màn 7)**. Mục **Cài đặt (`SettingsPanel`)** tại Menu chính cho phép điều chỉnh thanh trượt âm lượng `BGM`, `SFX` (lưu bền vững) và nhập mã mở khóa toàn bộ 7 màn **`202418848`**. Màn 1 tích hợp hướng dẫn tương tác **7 bước** (`Level1TutorialView`) kèm hệ thống **5 ô lưu độc lập đặt tên tự do (`save_slot_1.json` .. `save_slot_5.json`)**.
 
 ---
 
@@ -32,31 +38,32 @@ Dự án tách biệt nghiêm ngặt thành 3 tầng thông qua `.asmdef`, **kh�
 ```text
 Assets/Scripts/
 ├── Core/  (HexStrategy.Core.asmdef — noEngineReferences: true, 0 UnityEngine, 0 System.IO)
-│   ├── Entities/    # Unit, ArcherUnit, BossUnit, HexCoord, HexGrid, HexTile, BattleSession,
-│   │                # SkillBase, TacticalAoESkillBase, 9 kỹ năng, StatusBuff, BalanceConfig, LevelDefinition...
+│   ├── Entities/    # Unit, SwordUnit, AxeUnit, LanceUnit, ArcherUnit, ShieldUnit, BossUnit,
+│   │                # CampaignProfile, HexCoord, HexGrid, HexTile, BattleSession, BattleSnapshot, MovePreview,
+│   │                # CombatPreview, SkillPreview, SkillBase, TacticalAoESkillBase, 9 kỹ năng, StatusBuff...
 │   ├── Rules/       # TurnManager, RuleEngine, Pathfinder (Dijkstra + A* + MinHeap), MoveValidator,
 │   │                # VictoryEvaluator, ScoreCalculator, SquadSetupValidator, HighScoreService
 │   ├── AI/          # AIStrategyBase (Template Method), AggressiveAI, TriangleHunterAI, BossAI
-│   ├── Patterns/    # UnitFactory, BaseDamageCalculator, DamageCalculatorDecorator + 6 Concrete Decorators
-│   ├── Interfaces/  # IInputProvider, ISaveStorage, IGameObserver, IPathfinder,
+│   ├── Patterns/    # UnitFactory, BaseDamageCalculator, DamageCalculatorDecorator + 7 Concrete Decorators
+│   ├── Interfaces/  # IInputProvider, ISaveStorage, ICampaignProfileStorage, IGameObserver, IPathfinder,
 │   │                # IAIStrategy, ISkill, IDamageCalculator, IUnitFactory, IBalanceRepository, ILevelRepository
 │   └── Exceptions/  # GameException -> InvalidMoveException, InvalidLevelDataException, SaveCorruptedException
 ├── Data/  (HexStrategy.Data.asmdef -> chỉ tham chiếu HexStrategy.Core)
-│   └── JsonBalanceLoader, JsonLevelLoader, JsonSaveStorage (ghi nguyên tử .tmp), JsonValidationHelper
+│   └── JsonBalanceLoader, JsonLevelLoader, JsonSaveStorage (5 ô lưu nguyên tử .tmp + campaign_profile.json), SaveSlotModels (ISaveSlotStorage), JsonValidationHelper
 └── App/   (HexStrategy.App.asmdef -> tham chiếu Core, Data, Unity.InputSystem)
     ├── Bootstrap/   # GameBootstrap (Composition Root), BattleController, UserFacingErrorFormatter
     ├── Input/       # UnityInputAdapter (: IInputProvider), HexCoordinateMapper
-    ├── View/        # BattleView*, HudView*, Level1TutorialView*, ProceduralHexSpriteFactory*, ProceduralUiSpriteFactory (* tách partial theo trách nhiệm)
-    ├── Audio/       # AudioController (: IGameObserver), AudioMixState, AudioCueResolver, ProceduralAudioClipFactory
+    ├── View/        # BattleView*, HudView* (gồm SettingsPanel & PlayerNameModalPanel), Level1TutorialView*, ProceduralHexSpriteFactory*, ProceduralUiSpriteFactory
+    ├── Audio/       # AudioController (: IGameObserver), AudioMixState (chứa AudioCueResolver), ProceduralAudioClipFactory
     └── Editor/      # IronHexSceneUiBuilder (Editor-only, không đóng gói vào bản .exe)
 ```
 
 **5 Mẫu Design Pattern GoF thực chạy trong vòng lặp game (đủ 3 nhóm):**
 1. **Factory** (*Creational*): `IUnitFactory` / `UnitFactory` tạo đơn vị & kỹ năng từ `balance.json` và khôi phục từ `UnitSnapshot`.
-2. **Decorator** (*Structural*): `IDamageCalculator` + `BaseDamageCalculator` + 6 Decorator (`AttackBuff`, `Triangle`, `Terrain`, `Flanking`, `GuardShield`, `CounterAttack`).
+2. **Decorator** (*Structural*): `IDamageCalculator` + `BaseDamageCalculator` + **7 Decorator** (`AttackBuff`, `Triangle`, `RemainingMpAttack`, `Terrain`, `Flanking`, `GuardShield`, `CounterAttack`).
 3. **Strategy** (*Behavioral*): `IAIStrategy` (`AggressiveAI`, `TriangleHunterAI`, `BossAI`) và đa hình kỹ năng `ISkill`.
 4. **Template Method** (*Behavioral*): `AIStrategyBase.DecideAction(...)` và `TacticalAoESkillBase`.
-5. **Observer** (*Behavioral*): `IGameObserver` + `TurnManager` phát sự kiện tới `BattleView`, `HudView`, `AudioController`, `GameBootstrap`.
+5. **Observer** (*Behavioral*): `IGameObserver` + `TurnManager` phát sự kiện tới `BattleView` (ghi & phát hoạt ảnh lượt Địch từng quân một), `HudView`, `AudioController`, `GameBootstrap`.
 
 ---
 
@@ -69,14 +76,16 @@ Assets/Scripts/
    - Cân bằng đơn vị / địa hình / kỹ năng: `HexStrategy_Nhom21_v2026_Data/StreamingAssets/config/balance.json`
    - 7 màn chơi chiến dịch: `HexStrategy_Nhom21_v2026_Data/StreamingAssets/levels/level_01.json` .. `level_07.json`
 4. **Tệp lưu bền vững (tự động tạo khi chơi trên Windows):**
-   - Trạng thái Save trận đấu: `%USERPROFILE%\AppData\LocalLow\<CompanyName>\HexStrategy_Nhom21_v2026\saves\save_slot_1.json`
+   - Hồ sơ chiến dịch (tên chỉ huy & tiến trình mở khóa màn): `%USERPROFILE%\AppData\LocalLow\<CompanyName>\HexStrategy_Nhom21_v2026\campaign_profile.json`
+   - 5 ô lưu trạng thái trận đấu: `%USERPROFILE%\AppData\LocalLow\<CompanyName>\HexStrategy_Nhom21_v2026\saves\save_slot_1.json` .. `save_slot_5.json`
    - Bảng điểm cao Top 10: `%USERPROFILE%\AppData\LocalLow\<CompanyName>\HexStrategy_Nhom21_v2026\highscores.json`
 
 ### Cách 2: Mở & Build từ mã nguồn bằng Unity Editor
 1. Cài đặt **Unity Hub** và **Unity Editor `6000.6.10f1`** (module *Windows Build Support*).
 2. Mở thư mục dự án `HexStrategy_Nhom21_v2026` trong Unity Hub.
-3. Mở scene chính `Assets/Scenes/SampleScene.unity` và nhấn **Play**.
-4. *(Tùy chọn)* Build Windows `.exe`: `File → Build Profiles → Windows → Build`.
+3. Mở scene chính `Assets/Scenes/SampleScene.unity`.
+4. *(Khi cần dựng/đồng bộ lại UI mới nhất)* Vào menu **`Tools → IronHex → Build Complete UI & Wire Scene`**, nhấn **`Ctrl + S`** lưu scene rồi nhấn **Play**.
+5. *(Tùy chọn)* Build Windows `.exe`: `File → Build Profiles → Windows → Build`.
 
 ---
 
@@ -84,30 +93,30 @@ Assets/Scripts/
 
 | Thao tác / Phím | Chức năng | Ghi chú |
 | :--- | :--- | :--- |
-| **Chuột trái (`LMB`)** | Chọn quân / Xếp vị trí đầu trận (2 hàng đầu) / Di chuyển tới ô xanh / Tấn công ô đỏ / Thi triển kỹ năng lên ô tím | Di chuột (*Hover*) vào địch trong tầm sẽ hiện **Combat Preview** (dự báo sát thương, Tam giác, `Flanking`, phản công). |
+| **Chuột trái (`LMB`)** | Chọn quân / Xếp vị trí đầu trận (2 hàng đầu) / Di chuyển nhiều bước theo MP (ô xanh) / Tấn công ô đỏ (hoặc cam Flank) / Thi triển kỹ năng lên ô tím | Trỏ chuột (*Hover*) vào địch trong tầm hiện **Combat Preview**; trỏ vào ô đất hiện **chi phí MP đường đi / địa hình** (`-X MP → Còn Y/Z MP`) hoặc báo lý do **thiếu MP / bị chặn**. |
 | **Chuột phải (`RMB`)** | Hủy chế độ kỹ năng hoặc bỏ chọn đơn vị hiện tại | Không tiêu tốn lượt. |
-| **`1` / `2`** | Bật / tắt Kỹ năng 1 (*Hồi Máu*) hoặc Kỹ năng 2 đặc trưng của đơn vị đang chọn | Hỗ trợ cả phím số trên và Numpad. |
+| **`1` / `2`** | Bật / tắt Kỹ năng 1 (*Hồi Máu*, 1 lần/trận) hoặc Kỹ năng 2 đặc trưng của đơn vị đang chọn | Hỗ trợ cả phím số trên và Numpad. |
 | **`3` / `4`** | Bật / tắt Kỹ năng Chiến thuật Chỉ huy 1 (*Pháo Bắn Đá*) / 2 (*Mưa Tên Lửa*) | Thi triển trong `PlayerPhase` trên ô địch thuộc tầm. |
 | **`Space` hoặc `E`** | Chờ (`Wait`) — kết thúc hành động cho đơn vị đang chọn | Đặt `HasActed = true`. |
 | **`Tab`** | Chuyển nhanh sang đơn vị đồng minh kế tiếp chưa hành động (`!HasActed`) | Hỗ trợ điều khiển nhanh trên bản đồ lớn. |
 | **`Enter`** | Xác nhận đội hình đầu trận (*Bắt đầu trận*) hoặc Kết thúc lượt người chơi (*End Turn*) | Hỗ trợ cả `Return` và `Numpad Enter`. |
 | **`WASD` / Phím mũi tên** | Di chuyển camera quan sát chiến trường | Kẹp tự động trong biên bản đồ. |
 | **Cuộn chuột (`Scroll`)** | Phóng to / thu nhỏ camera (`Zoom`) | Hữu ích ở màn 5–7 (`13×10` → `15×11`). |
-| **`Esc`** | Hủy chọn kỹ năng; nếu không chọn kỹ năng thì mở / đóng **Pause Menu** | Khóa tương tác bàn cờ và giảm nhẹ BGM khi Pause. |
-| **`F5` / `F9`** | Lưu nhanh (`Save → save_slot_1.json`) / Nạp nhanh (`Load ← save_slot_1.json`) | Chỉ cho phép lưu trong `PlayerPhase`. |
-| **`H`** | Bật / tắt bảng tra cứu nhanh Luật chơi, Tam giác Vũ khí, Địa hình & Phím tắt | Không ảnh hưởng trạng thái trận. |
+| **`Esc`** | Đóng modal Lưu/Nạp, hủy chọn kỹ năng; nếu không thì mở / đóng **Pause Menu** | Khóa tương tác bàn cờ và giảm nhẹ BGM khi Pause. |
+| **`F5` / `F9`** | Mở bảng **Lưu 5 ô lưu** (đặt tên tệp, hoặc xóa vĩnh viễn 1 ô cũ khi đầy) / Mở bảng **Nạp 5 ô lưu** | Chỉ cho phép lưu trong `PlayerPhase`; 5 ô lưu độc lập (`save_slot_1..5.json`). |
+| **`H`** | Bật / tắt bảng tra cứu nhanh Luật chơi, Tam giác Vũ khí, Địa hình, MP & Phím tắt | Không ảnh hưởng trạng thái trận. |
 
 ---
 
-## 5. Hướng dẫn Chạy Bộ Kiểm thử Tự động (72 NUnit EditMode Test Cases)
+## 5. Hướng dẫn Chạy Bộ Kiểm thử Tự động (87 NUnit EditMode Test Cases)
 
-Toàn bộ **72 test cases** (**54 Unit Test cases** + **18 Integration & Regression Test cases**) đặt tại `Assets/Tests/EditMode/` (viết theo chuẩn AAA, dùng 4 Fakes xác định trong `Assets/Tests/EditMode/Fakes/`).
+Toàn bộ **87 test cases** (**60 Unit Test cases** + **27 Integration & Regression Test cases**) đặt tại `Assets/Tests/EditMode/` (viết theo chuẩn AAA, dùng 5 Fakes/Builders xác định trong `Assets/Tests/EditMode/Fakes/`).
 
 ### Chạy trong Unity Editor (Khuyến nghị)
 1. Mở dự án trong Unity Editor `6000.6.10f1`.
 2. Vào menu **`Window → General → Test Runner`**.
 3. Chọn tab **`EditMode`**, nhấn **`Run All`** (chạy *headless*, không cần bấm Play Scene).
-4. Kỳ vọng: **72 / 72 PASS (100% xanh)** trong vài giây.
+4. Kỳ vọng: **87 / 87 PASS (100% xanh)** trong vài giây.
 
 ### Chạy bằng dòng lệnh (Unity CLI Batchmode — Windows PowerShell)
 *(Đóng Unity Editor trước khi chạy lệnh CLI)*:
@@ -122,6 +131,7 @@ Toàn bộ **72 test cases** (**54 Unit Test cases** + **18 Integration & Regres
 ### Kiểm tra biên dịch thuần C# bằng .NET SDK
 ```powershell
 dotnet build HexStrategy.Tests.EditMode.csproj -nologo -v minimal
+dotnet build HexStrategy.App.Editor.csproj -nologo -v minimal
 ```
 
 ---
@@ -132,5 +142,5 @@ dotnet build HexStrategy.Tests.EditMode.csproj -nologo -v minimal
 - [docs/01_KhaoSat_GDD.md](docs/01_KhaoSat_GDD.md) — Đặc tả trò chơi (GDD), Luật `R01–R12`, 7 màn chơi và Bảng Cân bằng khớp 100% JSON.
 - [docs/02_PhanTich.md](docs/02_PhanTich.md) — Phân tích Use Case, Từ điển Thực thể và Giả mã Thuật toán (Dijkstra, A*, Utility AI).
 - [docs/03_ThietKe_OOP.md](docs/03_ThietKe_OOP.md) — Kiến trúc 3 tầng, DIP/DI, 6 quan hệ UML, 5 mẫu GoF & phân tích Đánh đổi (W).
-- [docs/04_KiemThu_Playtest_BugLog.md](docs/04_KiemThu_Playtest_BugLog.md) — Ma trận Truy vết 72 test cases, Bảng Playtest (10 kịch bản), Bug Log (5 lỗi + Regression Tests) & Kịch bản Kiểm định sống (`G_Epistemic`).
+- [docs/04_KiemThu_Playtest_BugLog.md](docs/04_KiemThu_Playtest_BugLog.md) — Ma trận Truy vết 87 test cases, Bảng Playtest (10 kịch bản), Bug Log (5 lỗi + Regression Tests) & Kịch bản Kiểm định sống (`G_Epistemic`).
 - `docs/uml/` — 4 sơ đồ PlantUML đồng bộ 1-1 với mã nguồn: `usecase.puml`, `class_diagram.puml`, `sequence_turn_action.puml`, `state_machine.puml`.

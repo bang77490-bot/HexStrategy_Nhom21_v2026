@@ -14,6 +14,7 @@ namespace HexStrategy.Core.Entities
         private readonly int _retreatDistance;
         private readonly int _durationRounds;
         private readonly int _grantedBlockHits;
+        private readonly int _appliedMovePointsPenalty;
 
         public SkillPreview(
             SkillType skillType,
@@ -25,7 +26,8 @@ namespace HexStrategy.Core.Entities
             float grantedAttackBonusMultiplier = 0f,
             int retreatDistance = 0,
             int durationRounds = 0,
-            int grantedBlockHits = 0)
+            int grantedBlockHits = 0,
+            int appliedMovePointsPenalty = 0)
         {
             if (estimatedDamage < 0)
             {
@@ -52,7 +54,8 @@ namespace HexStrategy.Core.Entities
                 grantedAttackBonusMultiplier < 0f ||
                 retreatDistance < 0 ||
                 durationRounds < 0 ||
-                grantedBlockHits < 0)
+                grantedBlockHits < 0 ||
+                appliedMovePointsPenalty < 0)
             {
                 throw new InvalidMoveException("Granted skill preview values cannot be negative.");
             }
@@ -67,6 +70,7 @@ namespace HexStrategy.Core.Entities
             _retreatDistance = retreatDistance;
             _durationRounds = durationRounds;
             _grantedBlockHits = grantedBlockHits;
+            _appliedMovePointsPenalty = appliedMovePointsPenalty;
         }
 
         public SkillType SkillType => _skillType;
@@ -79,6 +83,7 @@ namespace HexStrategy.Core.Entities
         public int RetreatDistance => _retreatDistance;
         public int DurationRounds => _durationRounds;
         public int GrantedBlockHits => _grantedBlockHits;
+        public int AppliedMovePointsPenalty => _appliedMovePointsPenalty;
         public bool GrantsDamageImmunity => _grantedBlockHits > 0 || _grantedDamageReduction >= 1f;
     }
 }

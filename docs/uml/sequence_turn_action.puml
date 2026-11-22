@@ -16,29 +16,29 @@ participant "HexGrid & Unit\n<<Core: Entities>>" as Domain
 participant "VictoryEvaluator\n<<Core>>" as Vic
 participant "IGameObserver\n(BattleView -> HudView / Audio / Bootstrap)\n<<App>>" as Obs
 
-== Pha 1: Di chuyển Đơn vị (Move) ==
+== Pha 1: Di chuyển Đơn vị (Move — tiêu hao MP theo địa hình, hỗ trợ nhiều bước khi còn MP) ==
 Player -> Input : Click ô đích dest (q, r)
 Input -> Ctrl : PollNextCommand() -> BattleCommand.CreateMove(unitId, dest)
 Ctrl -> Turn : ExecutePlayerMove(unitId, dest)
 activate Turn
 
-Turn -> Val : ValidateMove(session, unit, dest)
+Turn -> Val : ValidateMove(session, unit, dest)\n(gọi EvaluateMove -> MovePreview)
 activate Val
-alt Hợp lệ (PlayerPhase, !HasMoved, dest ∈ ReachableTiles & có đường tránh vật cản)
+alt Hợp lệ (PlayerPhase, !HasActed, RemainingMP > 0, dest ∈ ReachableTiles & pathCost <= RemainingMP)
   Val --> Turn : OK
   deactivate Val
   Turn -> Domain : grid.MoveUnit(unit, dest)\nunit.MoveTo(dest, moveCost)
   activate Domain
-  Domain --> Turn : Đã cập nhật _position, _remainingMovePoints & _occupant
+  Domain --> Turn : Đã cập nhật _position, _remainingMovePoints -= moveCost, _hasMoved = true
   deactivate Domain
   Turn -> Obs : OnUnitMoved(unitId, path)
   activate Obs
-  Obs --> Player : Di chuyển Sprite theo path + phát SFX Move
+  Obs --> Player : Di chuyển Sprite theo path + cập nhật thanh MP & ô khả thi còn lại + phát SFX Move
   deactivate Obs
-else Bất hợp lệ (Obstacle / occupied / hết MovePoints / sai pha)
+else Bất hợp lệ (Obstacle / occupied / thiếu hoặc hết MP / bị chặn lối / sai pha)
   Val --> Turn : <<throw>> InvalidMoveException
   Turn --> Ctrl : Lan truyền InvalidMoveException
-  Ctrl -> Obs : Phát ErrorCue + hiện thông báo lỗi (giữ nguyên trạng thái trận)
+  Ctrl -> Obs : Phát ErrorCue + nháy đỏ ô đích + hiện lý do thiếu MP/bị chặn (giữ nguyên trạng thái trận)
 end
 deactivate Turn
 

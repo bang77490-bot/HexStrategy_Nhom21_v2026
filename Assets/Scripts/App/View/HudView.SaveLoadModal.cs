@@ -368,11 +368,12 @@ namespace HexStrategy.App.View
                 if (metaText != null)
                 {
                     string levelLabel = slot.LevelNumber > 0 ? $"Màn {slot.LevelNumber}" : slot.LevelId;
+                    string commanderLabel = string.IsNullOrWhiteSpace(slot.PlayerName) ? "Commander" : slot.PlayerName;
                     string timeLabel = slot.SavedAtUtc.HasValue
                         ? slot.SavedAtUtc.Value.ToLocalTime().ToString("HH:mm dd/MM")
                         : "--:--";
                     metaText.text =
-                        $"{levelLabel}  •  Lượt {slot.CurrentRound}  •  Quân ta: {slot.AlivePlayerUnits} | Địch: {slot.AliveEnemyUnits}  •  Lưu lúc {timeLabel}";
+                        $"Chỉ huy: {commanderLabel}  •  {levelLabel}  •  Lượt {slot.CurrentRound}  •  Ta: {slot.AlivePlayerUnits} | Địch: {slot.AliveEnemyUnits}  •  {timeLabel}";
                     metaText.color = new Color(0.84f, 0.78f, 0.68f, 1.0f);
                 }
 

@@ -60,13 +60,15 @@ namespace HexStrategy.App.View
                 _resultSummaryText.supportRichText = true;
                 _resultSummaryText.color = isVictory ? ColVictorySummaryText : ColDefeatSummaryText;
 
+                string commanderLine = $"Chỉ huy: <b>{_currentPlayerName}</b>\n";
                 if (isVictory)
                 {
-                    _resultSummaryText.text = FormatVictorySummary(breakdown);
+                    _resultSummaryText.text = commanderLine + FormatVictorySummary(breakdown);
                 }
                 else
                 {
                     _resultSummaryText.text =
+                        commanderLine +
                         "<color=#D96A66><b>Tổng điểm màn: 0</b></color>\n\n" +
                         "Phòng tuyến đã thất thủ trước quân địch.\n" +
                         "Hãy điều chỉnh đội hình hoặc vị trí chiến thuật rồi thử lại!";

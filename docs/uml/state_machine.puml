@@ -20,14 +20,15 @@ state "Vòng đời Trận đấu (Battle Lifecycle)" as BattleSM {
 
     state PlayerPhase {
       [*] --> WaitingSelection
-      WaitingSelection --> UnitSelected : SelectUnit [unit.IsAlive && !unit.HasActed]\n/ HighlightReachableTiles()
+      WaitingSelection --> UnitSelected : SelectUnit [unit.IsAlive && !unit.HasActed]\n/ HighlightReachableTilesAndMpCosts()
       WaitingSelection --> TargetingTacticalSkill : PressKey3Or4 [tacticalSkill.IsReady]\n/ HighlightValidTacticalTargets()
       TargetingTacticalSkill --> WaitingSelection : Cancel (RMB / Esc) | TacticalSkillCast\n/ ClearHighlights()
       UnitSelected --> TargetingSkill : PressKey1Or2 [skill.IsReady && !skill.IsExhausted]\n/ HighlightSkillTargets()
       TargetingSkill --> UnitSelected : Cancel (RMB / Esc)\n/ ClearSkillHighlight()
+      UnitSelected --> UnitSelected : Move [CanMoveMore && ValidPath]\n/ MoveTo(dest, cost); RefreshRemainingMp()
       UnitSelected --> UnitSelected : CastAttackBuff [skill.EndsCasterTurn == false]\n/ ApplyBuff(AttackBoost); KeepReady()
       UnitSelected --> WaitingSelection : ActionCompleted / Cancel\n/ ClearHighlights()
-      WaitingSelection : Cho phép Move / Attack / UnitSkill / TacticalSkill / Wait / Save (F5)
+      WaitingSelection : Cho phép Move (nhiều bước theo MP) / Attack / UnitSkill / TacticalSkill / Wait / Save (5 ô lưu F5)
     }
 
     state EnemyPhase : Thực thi tuần tự IAIStrategy theo instanceId\nCHẶN lệnh PlayerCommand & CHẶN SaveGame
@@ -88,19 +89,20 @@ state "Vòng đời Trận đấu (Battle Lifecycle)" as BattleSM {
 state "Vòng đời Đơn vị & Pha Boss (Unit & Boss Phase)" as UnitSM {
   state "Trạng thái Lượt Đơn vị (Unit Turn State)" as UnitTurn {
     [*] --> Ready
-    Ready : HasMoved = false, HasActed = false\nRemainingMovePoints = MovePoints (2)
-    Moved : HasMoved = true, HasActed = false\nCó thể Attack / UseSkill / Wait
+    Ready : HasMoved = false, HasActed = false\nRemainingMovePoints = MovePoints (3 MP: Sword/Lance/Archer; 2 MP: Axe/Shield/Boss)
+    Moved : HasMoved = true, HasActed = false\nNếu RemainingMP > 0 vẫn tiếp tục Move; luôn có thể Attack / UseSkill / Wait
     Acted : HasActed = true (Làm mờ Sprite)\nCHẶN mọi lệnh di chuyển & tấn công
     Defeated <<Terminal>> : CurrentHp == 0, IsAlive = false\nGỡ khỏi HexTile (_occupant = null)
 
     Ready --> Moved : Move [ValidPath && Cost <= RemainingMP]\n/ MoveTo(dest, cost)
+    Moved --> Moved : Move [RemainingMP > 0 && ValidPath && Cost <= RemainingMP]\n/ MoveTo(dest, cost)
+    Moved --> Moved : Move [FORBIDDEN: RemainingMP == 0 || Cost > RemainingMP]\n/ Throw InvalidMoveException (báo thiếu/hết MP)
     Ready --> Ready : CastAttackBuff [EndsCasterTurn == false]\n/ ApplyBuff(AttackBoost, ConsumeOnAttack=true)
     Moved --> Moved : CastAttackBuff [EndsCasterTurn == false]\n/ ApplyBuff(AttackBoost, ConsumeOnAttack=true)
     Ready --> Acted : Attack / UseSkill[EndsCasterTurn] / Wait [ValidTarget]\n/ ApplyAction(); MarkActed()
     Moved --> Acted : Attack / UseSkill[EndsCasterTurn] / Wait [ValidTarget]\n/ ApplyAction(); MarkActed()
-    Moved --> Moved : Move [FORBIDDEN: HasMoved == true]\n/ Throw InvalidMoveException
     Acted --> Acted : Move / Attack / Skill [FORBIDDEN: HasActed == true]\n/ Throw InvalidMoveException
-    Acted --> Ready : OwnerPhaseStarted [IsAlive]\n/ TickTurnStart() (Reset MP=2, -1 Cooldown, -1 Buff)
+    Acted --> Ready : OwnerPhaseStarted [IsAlive]\n/ TickTurnStart() (Reset MP tối đa, -1 Cooldown, -1 Buff)
 
     Ready --> Defeated : TakeDamage [CurrentHp == 0]\n/ RemoveFromGrid(); Notify(OnUnitDefeated)
     Moved --> Defeated : TakeDamage [CurrentHp == 0]\n/ RemoveFromGrid(); Notify(OnUnitDefeated)
@@ -110,8 +112,8 @@ state "Vòng đời Đơn vị & Pha Boss (Unit & Boss Phase)" as UnitSM {
 
   state "Chuyển pha BossUnit / BossAI (Màn 7)" as BossPhase {
     [*] --> Phase1_Breaker
-    Phase1_Breaker : _isEnragedPhase = false (HP > 150 / 300)\nƯu tiên đánh trực diện & SiegeQuakeSkill\nkhi có quân người chơi đứng kề
-    Phase2_EnragedFortress : _isEnragedPhase = true (HP <= 150 / 300)\nƯu tiên HealSkill (HP <= 45%, 1 lần/trận),\nSiegeQuakeSkill (+4 DEF, -35% dmg, +140 điểm),\nchiếm Forest/Hill & kết liễu Archer (!CanMeleeCounter +35)
+    Phase1_Breaker : _isEnragedPhase = false (HP > 135/270 gốc; Màn 7: > 142/284)\nƯu tiên đánh trực diện & SiegeQuakeSkill\nkhi có quân người chơi đứng kề
+    Phase2_EnragedFortress : _isEnragedPhase = true (HP <= 135/270 gốc; Màn 7: <= 142/284)\nƯu tiên HealSkill (HP <= 45%, 1 lần/trận),\nSiegeQuakeSkill (+4 DEF, -35% dmg, +140 điểm),\nchiếm Forest/Hill & kết liễu Archer (!CanMeleeCounter +35)
 
     Phase1_Breaker --> Phase2_EnragedFortress : TakeDamage [CurrentHp > 0 && CurrentHp * 2 <= MaxHp]\n/ _isEnragedPhase = true; Notify(OnBossPhaseChanged)
     Phase2_EnragedFortress --> Phase2_EnragedFortress : Heal [One-Way Lock]\n/ Giữ nguyên _isEnragedPhase = true

@@ -13,6 +13,8 @@ namespace HexStrategy.Core.Patterns
         private readonly TriangleRelation _triangleRelation;
         private readonly bool _isFlanking;
         private readonly bool _hasHillAttackBonus;
+        private readonly int _attackerRemainingMp;
+        private readonly int _mpAttackBonusPercent;
 
         public DamageCalculation(
             int baseAtk,
@@ -22,7 +24,9 @@ namespace HexStrategy.Core.Patterns
             double guardReduction,
             TriangleRelation triangleRelation,
             bool isFlanking,
-            bool hasHillAttackBonus)
+            bool hasHillAttackBonus,
+            int attackerRemainingMp = 0,
+            int mpAttackBonusPercent = 0)
         {
             _baseAtk = baseAtk;
             _baseDef = baseDef;
@@ -32,6 +36,8 @@ namespace HexStrategy.Core.Patterns
             _triangleRelation = triangleRelation;
             _isFlanking = isFlanking;
             _hasHillAttackBonus = hasHillAttackBonus;
+            _attackerRemainingMp = attackerRemainingMp > 0 ? attackerRemainingMp : 0;
+            _mpAttackBonusPercent = mpAttackBonusPercent > 0 ? mpAttackBonusPercent : 0;
         }
 
         public int BaseAtk => _baseAtk;
@@ -42,6 +48,8 @@ namespace HexStrategy.Core.Patterns
         public TriangleRelation TriangleRelation => _triangleRelation;
         public bool IsFlanking => _isFlanking;
         public bool HasHillAttackBonus => _hasHillAttackBonus;
+        public int AttackerRemainingMp => _attackerRemainingMp;
+        public int MpAttackBonusPercent => _mpAttackBonusPercent;
 
         public DamageCalculation WithAttackMultiplier(double factor)
         {
@@ -53,7 +61,24 @@ namespace HexStrategy.Core.Patterns
                 _guardReduction,
                 _triangleRelation,
                 _isFlanking,
-                _hasHillAttackBonus);
+                _hasHillAttackBonus,
+                _attackerRemainingMp,
+                _mpAttackBonusPercent);
+        }
+
+        public DamageCalculation WithRemainingMpBonus(int remainingMp, double factor, int bonusPercent)
+        {
+            return new DamageCalculation(
+                _baseAtk,
+                _baseDef,
+                _attackMultiplier * factor,
+                _defenseBonus,
+                _guardReduction,
+                _triangleRelation,
+                _isFlanking,
+                _hasHillAttackBonus,
+                remainingMp,
+                bonusPercent);
         }
 
         public DamageCalculation WithTriangleRelation(TriangleRelation relation, double factor)
@@ -66,7 +91,9 @@ namespace HexStrategy.Core.Patterns
                 _guardReduction,
                 relation,
                 _isFlanking,
-                _hasHillAttackBonus);
+                _hasHillAttackBonus,
+                _attackerRemainingMp,
+                _mpAttackBonusPercent);
         }
 
         public DamageCalculation WithTerrainModifiers(int defenseBonus, double attackFactor, bool hasHillBonus)
@@ -79,7 +106,9 @@ namespace HexStrategy.Core.Patterns
                 _guardReduction,
                 _triangleRelation,
                 _isFlanking,
-                _hasHillAttackBonus || hasHillBonus);
+                _hasHillAttackBonus || hasHillBonus,
+                _attackerRemainingMp,
+                _mpAttackBonusPercent);
         }
 
         public DamageCalculation WithFlanking(double factor)
@@ -92,7 +121,9 @@ namespace HexStrategy.Core.Patterns
                 _guardReduction,
                 _triangleRelation,
                 true,
-                _hasHillAttackBonus);
+                _hasHillAttackBonus,
+                _attackerRemainingMp,
+                _mpAttackBonusPercent);
         }
 
         public DamageCalculation WithDefenseBonus(int bonus)
@@ -105,7 +136,9 @@ namespace HexStrategy.Core.Patterns
                 _guardReduction,
                 _triangleRelation,
                 _isFlanking,
-                _hasHillAttackBonus);
+                _hasHillAttackBonus,
+                _attackerRemainingMp,
+                _mpAttackBonusPercent);
         }
 
         public DamageCalculation WithGuardReduction(double reduction)
@@ -119,7 +152,9 @@ namespace HexStrategy.Core.Patterns
                 clamped,
                 _triangleRelation,
                 _isFlanking,
-                _hasHillAttackBonus);
+                _hasHillAttackBonus,
+                _attackerRemainingMp,
+                _mpAttackBonusPercent);
         }
 
         /// <summary>

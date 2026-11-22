@@ -6,13 +6,16 @@ using HexStrategy.Core.Rules;
 namespace HexStrategy.Core.Entities
 {
     /// <summary>
-    /// LanceUnit Skill 2 (Đòn đâm xa): Thrusts in a straight line of length 2 along one of the 6 hex directions,
-    /// damaging all opposing units standing on those tiles. Blocked immediately if an Obstacle tile intercepts the line.
+    /// LanceUnit Skill 2 (Đòn đâm xuyên): Thrusts in a straight line of length 2 along one of the 6 hex directions,
+    /// damaging all opposing units standing on those tiles and inflicting a next-turn MovePoints penalty (-1 MP).
+    /// Blocked immediately if an Obstacle tile intercepts the line.
     /// </summary>
     public sealed class PiercingThrustSkill : SkillBase
     {
         private readonly float _damageMultiplier;
         private readonly int _lineLength;
+        private readonly int _movePointsPenalty;
+        private readonly int _penaltyDurationRounds;
         private readonly RuleEngine _ruleEngine;
 
         public PiercingThrustSkill(
@@ -23,7 +26,9 @@ namespace HexStrategy.Core.Entities
             float damageMultiplier,
             int lineLength,
             RuleEngine ruleEngine,
-            int maxUsesPerBattle = 0)
+            int maxUsesPerBattle = 0,
+            int movePointsPenalty = 0,
+            int penaltyDurationRounds = 1)
             : base(skillId, SkillType.PiercingThrust, maxCooldown, minRange, maxRange, maxUsesPerBattle)
         {
             if (damageMultiplier <= 0f)
@@ -38,12 +43,28 @@ namespace HexStrategy.Core.Entities
                     $"PiercingThrustSkill '{skillId}' lineLength must be >= 2, got {lineLength}.");
             }
 
+            if (movePointsPenalty < 0)
+            {
+                throw new InvalidLevelDataException(
+                    $"PiercingThrustSkill '{skillId}' movePointsPenalty cannot be negative, got {movePointsPenalty}.");
+            }
+
+            if (movePointsPenalty > 0 && penaltyDurationRounds < 1)
+            {
+                throw new InvalidLevelDataException(
+                    $"PiercingThrustSkill '{skillId}' penaltyDurationRounds must be >= 1 when movePointsPenalty > 0, got {penaltyDurationRounds}.");
+            }
+
             _damageMultiplier = damageMultiplier;
             _lineLength = lineLength;
+            _movePointsPenalty = movePointsPenalty;
+            _penaltyDurationRounds = penaltyDurationRounds > 0 ? penaltyDurationRounds : 1;
             _ruleEngine = ruleEngine ?? throw new ArgumentNullException(nameof(ruleEngine));
         }
 
         public int LineLength => _lineLength;
+        public int MovePointsPenalty => _movePointsPenalty;
+        public int PenaltyDurationRounds => _penaltyDurationRounds;
 
         public override bool CanExecuteFromPosition(
             BattleSession session,
@@ -102,7 +123,9 @@ namespace HexStrategy.Core.Entities
             return new SkillPreview(
                 SkillType.PiercingThrust,
                 estimatedDamage: totalDamage,
-                affectedTargetsCount: enemiesOnRay.Count);
+                affectedTargetsCount: enemiesOnRay.Count,
+                durationRounds: _movePointsPenalty > 0 ? _penaltyDurationRounds : 0,
+                appliedMovePointsPenalty: _movePointsPenalty);
         }
 
         public override SkillExecutionResult Execute(
@@ -136,6 +159,15 @@ namespace HexStrategy.Core.Entities
                 if (defeated && target.Faction == Faction.Enemy)
                 {
                     session.Metrics.RecordKill();
+                }
+                else if (!defeated && _movePointsPenalty > 0)
+                {
+                    target.ApplyBuff(new StatusBuff(
+                        BuffType.MovePenalty,
+                        damageReduction: 0f,
+                        remainingRounds: _penaltyDurationRounds,
+                        movePointsPenalty: _movePointsPenalty,
+                        pendingNextTurn: true));
                 }
 
                 totalDamage += dmg;

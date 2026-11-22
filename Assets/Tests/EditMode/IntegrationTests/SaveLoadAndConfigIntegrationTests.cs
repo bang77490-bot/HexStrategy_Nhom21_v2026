@@ -48,19 +48,26 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             BalanceConfig balance = balanceLoader.LoadBalanceConfig();
             IReadOnlyList<LevelDefinition> levels = levelLoader.LoadAllLevels();
 
-            // Assert — Verify rebalanced config: 6 classes (0 Berserker), base 2 MP, 2 skills each starting with 1-use HealSkill,
-            // Sword same-turn BladeFocus (+35%), Archer RetreatShot (2 hexes), Shield 0-damage Guard (CD 5), 2 tactical skills
+            // Assert — Verify rebalanced config: 6 classes, class-differentiated MP (Sword/Lance/Archer=3, Axe/Shield/Boss=2),
+            // 2 skills each starting with 1-use HealSkill, Sword same-turn BladeFocus (+35%), Archer RetreatShot (2 hexes),
+            // Shield 1-hit block Guard (CD 5), 2 tactical skills
             Assert.AreEqual("1.0", balance.SchemaVersion);
             Assert.AreEqual(6, balance.Units.Count);
             foreach (KeyValuePair<UnitClass, UnitClassConfig> entry in balance.Units)
             {
-                Assert.AreEqual(2, entry.Value.MovePoints, $"Base MovePoints for {entry.Key} must be 2.");
+                int expectedMp = (entry.Key == UnitClass.Sword || entry.Key == UnitClass.Lance || entry.Key == UnitClass.Archer)
+                    ? 3
+                    : 2;
+                Assert.AreEqual(expectedMp, entry.Value.MovePoints, $"Base MovePoints for {entry.Key} must be {expectedMp}.");
                 Assert.AreEqual(2, entry.Value.Skills.Count, $"{entry.Key} must have Skill 1 + Skill 2.");
                 Assert.AreEqual("HealSkill", entry.Value.Skills[0], $"{entry.Key} Skill 1 must be HealSkill.");
             }
 
+            Assert.AreEqual(0.08f, balance.Combat.RemainingMpAttackBonusPerPoint, 1e-5f);
             Assert.AreEqual(1, balance.GetSkillConfig("HealSkill").MaxUsesPerBattle);
             Assert.AreEqual(25, balance.GetSkillConfig("HealSkill").HealAmount);
+            Assert.AreEqual(2, balance.GetSkillConfig("WhirlwindSkill").HealPerTargetHit);
+            Assert.AreEqual(1, balance.GetSkillConfig("PiercingThrustSkill").MovePointsPenalty);
             Assert.AreEqual(0.35f, balance.GetSkillConfig("BladeFocusSkill").AttackBonusMultiplier, 1e-5f);
             Assert.AreEqual(1, balance.GetSkillConfig("BladeFocusSkill").DurationRounds);
             Assert.AreEqual(3, balance.GetSkillConfig("BladeFocusSkill").CooldownTurns);
@@ -73,9 +80,9 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             Assert.AreEqual(1, balance.GetSkillConfig("GuardSkill").BlockHits);
             Assert.AreEqual(0, balance.GetSkillConfig("GuardSkill").DurationRounds);
             Assert.AreEqual(5, balance.GetSkillConfig("GuardSkill").CooldownTurns);
-            Assert.AreEqual(130, balance.GetUnitClassConfig(UnitClass.Shield).MaxHp);
-            Assert.AreEqual(270, balance.GetUnitClassConfig(UnitClass.Boss).MaxHp);
-            Assert.AreEqual(36, balance.GetUnitClassConfig(UnitClass.Boss).Atk);
+            Assert.AreEqual(135, balance.GetUnitClassConfig(UnitClass.Shield).MaxHp);
+            Assert.AreEqual(280, balance.GetUnitClassConfig(UnitClass.Boss).MaxHp);
+            Assert.AreEqual(33, balance.GetUnitClassConfig(UnitClass.Boss).Atk);
             Assert.AreEqual(2, balance.PlayerTacticalSkills.Count);
             Assert.AreEqual("StoneBarrageSkill", balance.PlayerTacticalSkills[0]);
             Assert.AreEqual("FireArrowVolleySkill", balance.PlayerTacticalSkills[1]);
@@ -210,8 +217,8 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             originalSession.Metrics.Restore(kills: 2, flanks: 3);
 
             // Shield exhausts HealSkill (1/1, +25 HP) & casts GuardSkill (0-damage immunity for Shield + adjacent Sword)
-            playerShield.TakeDamage(50); // 130 -> 80 HP
-            playerShield.GetSkillById("HealSkill").Execute(originalSession, playerShield, playerShield.Position); // 80 -> 105 HP
+            playerShield.TakeDamage(50); // 135 -> 85 HP
+            playerShield.GetSkillById("HealSkill").Execute(originalSession, playerShield, playerShield.Position); // 85 -> 110 HP
             playerShield.GetSkillById("GuardSkill").Execute(originalSession, playerShield, playerShield.Position);
             playerShield.MarkActed();
 
@@ -225,8 +232,8 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             originalSession.GetPlayerTacticalSkillById("StoneBarrageSkill").Execute(originalSession, null, new HexCoord(5, 4));
             originalSession.GetPlayerTacticalSkillById("FireArrowVolleySkill").Execute(originalSession, null, new HexCoord(5, 5));
 
-            // Boss drops below 50% HP (270 -> 125 HP) -> Enraged Phase 2
-            boss.TakeDamage(145);
+            // Boss drops below 50% HP (280 -> 130 HP) -> Enraged Phase 2
+            boss.TakeDamage(150);
             boss.ApplyBuff(new StatusBuff(BuffType.Guarding, 0.35f, 1, defenseBonus: 4));
 
             DateTime saveTime = new DateTime(2026, 11, 20, 14, 30, 0, DateTimeKind.Utc);
@@ -263,7 +270,7 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             // Shield + adjacent Sword 1-hit damage block & Skill 1 exhaustion preserved across Save/Load!
             Unit restoredShield = restoredSession.GetUnitById("P01");
             ISkill restoredHeal = restoredShield.GetSkillById("HealSkill");
-            Assert.AreEqual(105, restoredShield.CurrentHp);
+            Assert.AreEqual(110, restoredShield.CurrentHp);
             Assert.AreEqual(1, restoredHeal.UsesUsed);
             Assert.IsTrue(restoredHeal.IsExhausted);
             Assert.AreEqual(5, restoredShield.GetSkillById("GuardSkill").CurrentCooldown);
@@ -297,8 +304,8 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             CombatResolution restoredHit2 = ruleEngine.ResolveAttack(restoredSession, restoredEnemy, restoredShield);
             Assert.AreEqual(0, restoredHit1.PrimaryDamage);
             Assert.IsFalse(shieldBlockAfterHit1);
-            Assert.AreEqual(12, restoredHit2.PrimaryDamage); // Enemy Sword (Atk 26) vs Shield (Def 14) = 12
-            Assert.AreEqual(105 - 12, restoredShield.CurrentHp);
+            Assert.AreEqual(14, restoredHit2.PrimaryDamage); // Enemy Sword (Atk 23 * 1.24 = 28) vs Shield (Def 14) = 14
+            Assert.AreEqual(110 - 14, restoredShield.CurrentHp);
 
             // Archer retreat position & RetreatShotSkill cooldown preserved
             Unit restoredArcher = restoredSession.GetUnitById("P03");
@@ -307,7 +314,7 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
 
             // Boss Phase 2 preserved
             Unit restoredBoss = restoredSession.GetUnitById("B01");
-            Assert.AreEqual(125, restoredBoss.CurrentHp);
+            Assert.AreEqual(130, restoredBoss.CurrentHp);
             Assert.IsTrue(restoredBoss.IsEnragedPhase);
             Assert.AreEqual(4, restoredBoss.GetTotalDefenseBonus());
             Assert.AreEqual(0.35f, restoredBoss.GetTotalDamageReduction(), 1e-5f);
@@ -396,6 +403,24 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
               }]
             }";
 
+            string invalidMpSave = @"{
+              ""schemaVersion"": ""1.0"",
+              ""savedAt"": ""2026-11-20T10:00:00Z"",
+              ""levelId"": ""level_01"",
+              ""unlockedLevelIndex"": 1,
+              ""campaignTotalScore"": 0,
+              ""currentRound"": 1,
+              ""currentPhase"": ""PlayerPhase"",
+              ""battleMetrics"": { ""enemyKills"": 0, ""flankCount"": 0 },
+              ""units"": [{
+                ""instanceId"": ""P01"", ""faction"": ""Player"", ""unitClass"": ""Sword"", ""aiType"": null,
+                ""position"": { ""q"": 1, ""r"": 2 },
+                ""maxHp"": 100, ""currentHp"": 90, ""atk"": 26, ""def"": 8,
+                ""movePoints"": 3, ""remainingMovePoints"": 5, ""hasMoved"": false, ""hasActed"": false,
+                ""isEnragedPhase"": false, ""skillStates"": [], ""activeBuffs"": []
+              }]
+            }";
+
             string savesDir = Path.Combine(_tempPersistentDir, "saves");
             Directory.CreateDirectory(savesDir);
             File.WriteAllText(Path.Combine(savesDir, "save_slot_1.json"), malformedJson);
@@ -408,6 +433,7 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             Assert.Throws<SaveCorruptedException>(() => storage.LoadHighScores());
             Assert.Throws<SaveCorruptedException>(() => storage.ParseAndValidateBattleSnapshot(wrongSchemaSave));
             Assert.Throws<SaveCorruptedException>(() => storage.ParseAndValidateBattleSnapshot(invalidHpSave));
+            Assert.Throws<SaveCorruptedException>(() => storage.ParseAndValidateBattleSnapshot(invalidMpSave));
             Assert.Throws<SaveCorruptedException>(() => storage.ParseAndValidateBattleSnapshot(negativeBlocksSave));
             Assert.Throws<SaveCorruptedException>(() => BattleSession.FromSnapshot(level1, balance, tamperedUsesSnapshot, factory));
             Assert.Throws<InvalidLevelDataException>(() => levelLoader.ParseAndValidate(levelWithEnemyOnObstacle));
@@ -547,11 +573,11 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
 
             Assert.AreEqual("level_01", reloaded1.LevelId);
             Assert.AreEqual(4, reloaded1.CurrentRound);
-            Assert.AreEqual(78, reloaded1.Units[0].CurrentHp); // Sword 100 - 22 = 78
+            Assert.AreEqual(83, reloaded1.Units[0].CurrentHp); // Sword 105 - 22 = 83
 
             Assert.AreEqual("level_07", reloaded2.LevelId);
             Assert.AreEqual(2, reloaded2.CurrentRound);
-            Assert.AreEqual(60, reloaded2.Units[0].CurrentHp); // Sword 100 - 40 = 60
+            Assert.AreEqual(65, reloaded2.Units[0].CurrentHp); // Sword 105 - 40 = 65
         }
 
         [Test]
@@ -599,7 +625,7 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             Assert.AreEqual("level_05", slotsAfter[2].LevelId);
             Assert.AreEqual(5, slotsAfter[2].LevelNumber);
             Assert.AreEqual(9, slotsAfter[2].CurrentRound);
-            Assert.AreEqual(67, loadedSlot3.Units[0].CurrentHp); // Sword 100 - 33 = 67
+            Assert.AreEqual(72, loadedSlot3.Units[0].CurrentHp); // Sword 105 - 33 = 72
 
             Assert.AreEqual("Bản lưu cũ số 4", slotsAfter[3].SaveName);
             Assert.AreEqual(4, slotsAfter[3].CurrentRound);
@@ -734,7 +760,8 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
                 bool isOpenAfterCancel = hud.IsSaveLoadModalOpen;
                 IReadOnlyList<SaveSlotInfo> slotsAfterCancel = bootstrap.GetSaveSlots();
 
-                // Act 3: Attempt 6th save again on Level 2 -> delete Slot 2 permanently & save new file there
+                // Act 3: Unlock levels & attempt 6th save again on Level 2 -> delete Slot 2 permanently & save new file there
+                Assert.IsTrue(bootstrap.TryRedeemUnlockCode(CampaignProfile.UnlockAllLevelsCode, out _));
                 LevelDefinition level2 = bootstrap.CampaignLevels[1];
                 var squad2 = new List<SquadSlotSelection>
                 {
@@ -778,6 +805,332 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
                 Assert.IsTrue(loadValidSlot2);
                 Assert.AreEqual("level_02", restoredLevelId);
                 Assert.IsFalse(hud.IsSaveLoadModalOpen);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void FiveSaveSlots_PreserveExactRemainingMovePointsAcrossAllSlotsAndReplayResetsMp()
+        {
+            // Arrange — Save 5 independent battles with distinct partial MP values across all 5 slots:
+            // Slot 1: Sword 3/3 MP, Shield 2/2 MP
+            // Slot 2: Sword 2/3 MP, Shield 1/2 MP
+            // Slot 3: Sword 1/3 MP, Shield 0/2 MP
+            // Slot 4: Sword 0/3 MP, Shield 2/2 MP
+            // Slot 5: Sword 2/3 MP, Shield 0/2 MP
+            var balanceLoader = new JsonBalanceLoader(_streamingAssetsRoot);
+            var levelLoader = new JsonLevelLoader(_streamingAssetsRoot);
+            BalanceConfig balance = balanceLoader.LoadBalanceConfig();
+            LevelDefinition level1 = levelLoader.LoadLevel("level_01");
+            var ruleEngine = new RuleEngine(balance);
+            var factory = new UnitFactory(balance, ruleEngine);
+            var storage = new JsonSaveStorage(_tempPersistentDir);
+
+            (int swordSpend, int shieldSpend)[] slotMpScenarios =
+            {
+                (0, 0),
+                (1, 1),
+                (2, 2),
+                (3, 0),
+                (1, 2)
+            };
+
+            for (int i = 0; i < slotMpScenarios.Length; i++)
+            {
+                int slotIndex = i + 1;
+                var session = new BattleSession(level1, balance, factory.CreatePlayerTacticalSkills());
+                Unit sword = factory.CreateUnit("P01", Faction.Player, UnitClass.Sword, new HexCoord(0, 1));
+                Unit shield = factory.CreateUnit("P02", Faction.Player, UnitClass.Shield, new HexCoord(0, 3));
+                Unit enemy = factory.CreateUnit("E01", Faction.Enemy, UnitClass.Axe, new HexCoord(6, 2), AIType.Aggressive);
+                session.RegisterUnit(sword);
+                session.RegisterUnit(shield);
+                session.RegisterUnit(enemy);
+                session.CaptureCurrentDeployment();
+
+                if (slotMpScenarios[i].swordSpend > 0)
+                {
+                    HexCoord dest = new HexCoord(slotMpScenarios[i].swordSpend, 1);
+                    session.Grid.MoveUnit(sword, dest);
+                    sword.MoveTo(dest, slotMpScenarios[i].swordSpend);
+                }
+
+                if (slotMpScenarios[i].shieldSpend > 0)
+                {
+                    HexCoord dest = new HexCoord(slotMpScenarios[i].shieldSpend, 3);
+                    session.Grid.MoveUnit(shield, dest);
+                    shield.MoveTo(dest, slotMpScenarios[i].shieldSpend);
+                }
+
+                BattleSnapshot snap = session.CreateSnapshot(unlockedLevelIndex: 1, campaignTotalScore: 0);
+                storage.SaveBattleToSlot(slotIndex, snap, $"MP Slot {slotIndex}");
+            }
+
+            // Act & Assert — Reload all 5 slots from a fresh JsonSaveStorage and verify exact MP fidelity
+            var reloadedStorage = new JsonSaveStorage(_tempPersistentDir);
+            for (int i = 0; i < slotMpScenarios.Length; i++)
+            {
+                int slotIndex = i + 1;
+                BattleSnapshot loadedSnap = reloadedStorage.LoadBattleFromSlot(slotIndex);
+                BattleSession restored = BattleSession.FromSnapshot(level1, balance, loadedSnap, factory);
+
+                Unit restoredSword = restored.GetUnitById("P01");
+                Unit restoredShield = restored.GetUnitById("P02");
+
+                int expectedSwordRemaining = 3 - slotMpScenarios[i].swordSpend;
+                int expectedShieldRemaining = 2 - slotMpScenarios[i].shieldSpend;
+
+                Assert.AreEqual(3, restoredSword.MovePoints, $"Slot {slotIndex} Sword max MP");
+                Assert.AreEqual(expectedSwordRemaining, restoredSword.RemainingMovePoints, $"Slot {slotIndex} Sword remaining MP");
+                Assert.AreEqual(expectedSwordRemaining > 0, restoredSword.CanMoveMore, $"Slot {slotIndex} Sword CanMoveMore");
+
+                Assert.AreEqual(2, restoredShield.MovePoints, $"Slot {slotIndex} Shield max MP");
+                Assert.AreEqual(expectedShieldRemaining, restoredShield.RemainingMovePoints, $"Slot {slotIndex} Shield remaining MP");
+                Assert.AreEqual(expectedShieldRemaining > 0, restoredShield.CanMoveMore, $"Slot {slotIndex} Shield CanMoveMore");
+            }
+
+            // Act & Assert — Replay/Reset creates fresh units with full MP restored (0 carry-over)
+            var replaySession = new BattleSession(level1, balance, factory.CreatePlayerTacticalSkills());
+            Unit freshSword = factory.CreateUnit("P01", Faction.Player, UnitClass.Sword, new HexCoord(0, 1));
+            Unit freshShield = factory.CreateUnit("P02", Faction.Player, UnitClass.Shield, new HexCoord(0, 3));
+            replaySession.RegisterUnit(freshSword);
+            replaySession.RegisterUnit(freshShield);
+
+            Assert.AreEqual(3, freshSword.RemainingMovePoints);
+            Assert.AreEqual(2, freshShield.RemainingMovePoints);
+            Assert.IsFalse(freshSword.HasMoved);
+            Assert.IsFalse(freshShield.HasMoved);
+        }
+
+        [Test]
+        public void SaveLoadRoundTrip_PreservesLanceMovePenaltyDebuffAcrossTurnsAndPlayerName()
+        {
+            // Arrange — Player Lance casts PiercingThrustSkill on Enemy Sword (3 MP) -> pending -1 MP for next turn.
+            // Save while pending, reload, verify pending survives; tick enemy turn -> active -1 MP (2 MP); save & reload again -> still 2 MP!
+            var balanceLoader = new JsonBalanceLoader(_streamingAssetsRoot);
+            var levelLoader = new JsonLevelLoader(_streamingAssetsRoot);
+            BalanceConfig balance = balanceLoader.LoadBalanceConfig();
+            LevelDefinition level1 = levelLoader.LoadLevel("level_01");
+            var ruleEngine = new RuleEngine(balance);
+            var factory = new UnitFactory(balance, ruleEngine);
+            var storage = new JsonSaveStorage(_tempPersistentDir);
+
+            var session = new BattleSession(level1, balance, factory.CreatePlayerTacticalSkills());
+            Unit lance = factory.CreateUnit("P01", Faction.Player, UnitClass.Lance, new HexCoord(1, 2));
+            Unit enemySword = factory.CreateUnit("E01", Faction.Enemy, UnitClass.Sword, new HexCoord(2, 2), AIType.Aggressive);
+            session.RegisterUnit(lance);
+            session.RegisterUnit(enemySword);
+            session.CaptureCurrentDeployment();
+
+            lance.GetSkillById("PiercingThrustSkill").Execute(session, lance, enemySword.Position);
+
+            // Act 1 — Save & reload while -1 MP debuff is PENDING next turn
+            BattleSnapshot snapPending = session.CreateSnapshot(1, 0, playerName: "Lý Thường Kiệt");
+            storage.SaveBattleToSlot(1, snapPending, "Lance Pending Debuff");
+            SaveSlotInfo slotInfo = new JsonSaveStorage(_tempPersistentDir).GetSaveSlotInfo(1);
+            BattleSnapshot loadedPending = new JsonSaveStorage(_tempPersistentDir).LoadBattleFromSlot(1);
+            BattleSession restoredPending = BattleSession.FromSnapshot(level1, balance, loadedPending, factory);
+            Unit restoredEnemyPending = restoredPending.GetUnitById("E01");
+
+            // Act 2 — Enemy turn starts -> pending flips to active (-1 MP -> 2/2 effective MP); save & reload while ACTIVE
+            restoredEnemyPending.TickTurnStart();
+            int effectiveMpWhileActive = restoredEnemyPending.GetEffectiveMovePoints();
+            int remainingMpWhileActive = restoredEnemyPending.RemainingMovePoints;
+
+            BattleSnapshot snapActive = restoredPending.CreateSnapshot(1, 0, playerName: "Lý Thường Kiệt");
+            storage.SaveBattleToSlot(2, snapActive, "Lance Active Debuff");
+            BattleSnapshot loadedActive = new JsonSaveStorage(_tempPersistentDir).LoadBattleFromSlot(2);
+            BattleSession restoredActive = BattleSession.FromSnapshot(level1, balance, loadedActive, factory);
+            Unit restoredEnemyActive = restoredActive.GetUnitById("E01");
+
+            // Act 3 — Next turn after that -> debuff expires -> full 3 MP restored
+            restoredEnemyActive.TickTurnStart();
+
+            // Assert
+            Assert.AreEqual("Lý Thường Kiệt", loadedPending.PlayerName);
+            Assert.AreEqual("Lý Thường Kiệt", slotInfo.PlayerName);
+            Assert.AreEqual(1, restoredEnemyPending.GetActiveMovePointsPenalty()); // already ticked above
+            Assert.AreEqual(2, effectiveMpWhileActive);
+            Assert.AreEqual(2, remainingMpWhileActive);
+            Assert.AreEqual(3, restoredEnemyActive.GetEffectiveMovePoints());
+            Assert.AreEqual(3, restoredEnemyActive.RemainingMovePoints);
+            Assert.AreEqual(0, restoredEnemyActive.GetActiveMovePointsPenalty());
+        }
+
+        [Test]
+        public void CampaignProgression_SequentialLevelUnlockPersistsAcrossRestartsAndRejectsLockedLevels()
+        {
+            // Arrange — Fresh GameBootstrap backed by clean persistentDir starts at UnlockedLevelIndex == 1
+            var go1 = new GameObject("SeqUnlockTest1");
+            var go2 = new GameObject("SeqUnlockTest2");
+            try
+            {
+                BattleController bc1 = go1.AddComponent<BattleController>();
+                HudView hud1 = go1.AddComponent<HudView>();
+                GameBootstrap bootstrap1 = go1.AddComponent<GameBootstrap>();
+                var input1 = go1.AddComponent<HexStrategy.App.Input.UnityInputAdapter>();
+                SetPrivateField(bootstrap1, "_battleController", bc1);
+                SetPrivateField(bootstrap1, "_inputAdapter", input1);
+                SetPrivateField(bootstrap1, "_hudView", hud1);
+                SetPrivateField(bootstrap1, "_battleResultDelaySeconds", 0f);
+                bootstrap1.BootstrapDependencies(_streamingAssetsRoot, _tempPersistentDir);
+
+                LevelDefinition level1 = bootstrap1.CampaignLevels[0];
+                LevelDefinition level2 = bootstrap1.CampaignLevels[1];
+                var squad1 = new[] { new SquadSlotSelection(UnitClass.Sword, level1.PlayerSpawnTiles[0]) };
+                var squad2 = new[] { new SquadSlotSelection(UnitClass.Sword, level2.PlayerSpawnTiles[0]) };
+
+                // Act 1 — Attempt to start locked Level 2 before clearing Level 1 -> MUST throw InvalidMoveException!
+                int unlockedInitially = bootstrap1.UnlockedLevelIndex;
+                Assert.Throws<InvalidMoveException>(() => bootstrap1.BuildBattleController(level2.LevelId, squad2));
+
+                // Act 2 — Clear Level 1 (Victory) -> unlocks Level 2 and persists to campaign_profile.json
+                bootstrap1.BuildBattleController(level1.LevelId, squad1);
+                bc1.TurnManager.ConfirmDeployment();
+                bootstrap1.OnBattleEnded(BattleOutcome.Victory, new ScoreBreakdown(500, 100, 150, 200, 0));
+                int unlockedAfterVictory = bootstrap1.UnlockedLevelIndex;
+
+                // Act 3 — Restart into a fresh GameBootstrap instance reading same persistentDir
+                BattleController bc2 = go2.AddComponent<BattleController>();
+                HudView hud2 = go2.AddComponent<HudView>();
+                GameBootstrap bootstrap2 = go2.AddComponent<GameBootstrap>();
+                var input2 = go2.AddComponent<HexStrategy.App.Input.UnityInputAdapter>();
+                SetPrivateField(bootstrap2, "_battleController", bc2);
+                SetPrivateField(bootstrap2, "_inputAdapter", input2);
+                SetPrivateField(bootstrap2, "_hudView", hud2);
+                bootstrap2.BootstrapDependencies(_streamingAssetsRoot, _tempPersistentDir);
+
+                // Assert — Level 2 is now unlocked across restart, Level 3 remains locked!
+                Assert.AreEqual(1, unlockedInitially);
+                Assert.AreEqual(2, unlockedAfterVictory);
+                Assert.AreEqual(2, bootstrap2.UnlockedLevelIndex);
+                Assert.DoesNotThrow(() => bootstrap2.BuildBattleController(level2.LevelId, squad2));
+                LevelDefinition level3 = bootstrap2.CampaignLevels[2];
+                var squad3 = new[] { new SquadSlotSelection(UnitClass.Sword, level3.PlayerSpawnTiles[0]) };
+                Assert.Throws<InvalidMoveException>(() => bootstrap2.BuildBattleController(level3.LevelId, squad3));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go1);
+                UnityEngine.Object.DestroyImmediate(go2);
+            }
+        }
+
+        [Test]
+        public void SettingsUnlockCode_Code202418848UnlocksAll7LevelsPersistently_AndWrongCodeIsRejected()
+        {
+            // Arrange
+            var go1 = new GameObject("UnlockCodeTest1");
+            var go2 = new GameObject("UnlockCodeTest2");
+            try
+            {
+                BattleController bc1 = go1.AddComponent<BattleController>();
+                HudView hud1 = go1.AddComponent<HudView>();
+                GameBootstrap bootstrap1 = go1.AddComponent<GameBootstrap>();
+                var input1 = go1.AddComponent<HexStrategy.App.Input.UnityInputAdapter>();
+                SetPrivateField(bootstrap1, "_battleController", bc1);
+                SetPrivateField(bootstrap1, "_inputAdapter", input1);
+                SetPrivateField(bootstrap1, "_hudView", hud1);
+                bootstrap1.BootstrapDependencies(_streamingAssetsRoot, _tempPersistentDir);
+
+                // Act 1 — Wrong codes rejected cleanly, progression stays at 1
+                bool emptyResult = bootstrap1.TryRedeemUnlockCode("   ", out _);
+                bool wrongResult = bootstrap1.TryRedeemUnlockCode("202418849", out string wrongMsg);
+                int unlockedAfterWrong = bootstrap1.UnlockedLevelIndex;
+
+                // Act 2 — Valid code "202418848" (even with surrounding whitespace) unlocks all 7 levels persistently
+                bool validResult = bootstrap1.TryRedeemUnlockCode("  202418848  ", out string okMsg);
+                int unlockedAfterValid = bootstrap1.UnlockedLevelIndex;
+
+                // Act 3 — Fresh GameBootstrap instance reads persisted campaign_profile.json -> all 7 levels unlocked
+                BattleController bc2 = go2.AddComponent<BattleController>();
+                HudView hud2 = go2.AddComponent<HudView>();
+                GameBootstrap bootstrap2 = go2.AddComponent<GameBootstrap>();
+                var input2 = go2.AddComponent<HexStrategy.App.Input.UnityInputAdapter>();
+                SetPrivateField(bootstrap2, "_battleController", bc2);
+                SetPrivateField(bootstrap2, "_inputAdapter", input2);
+                SetPrivateField(bootstrap2, "_hudView", hud2);
+                bootstrap2.BootstrapDependencies(_streamingAssetsRoot, _tempPersistentDir);
+
+                LevelDefinition level7 = bootstrap2.CampaignLevels[6];
+                var squad7 = new[] { new SquadSlotSelection(UnitClass.Sword, level7.PlayerSpawnTiles[0]) };
+
+                // Assert
+                Assert.IsFalse(emptyResult);
+                Assert.IsFalse(wrongResult);
+                Assert.IsFalse(string.IsNullOrWhiteSpace(wrongMsg));
+                Assert.AreEqual(1, unlockedAfterWrong);
+
+                Assert.IsTrue(validResult);
+                Assert.IsTrue(okMsg.Contains("7/7", StringComparison.Ordinal));
+                Assert.AreEqual(7, unlockedAfterValid);
+                Assert.AreEqual(7, bootstrap2.UnlockedLevelIndex);
+                Assert.DoesNotThrow(() => bootstrap2.BuildBattleController(level7.LevelId, squad7));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go1);
+                UnityEngine.Object.DestroyImmediate(go2);
+            }
+        }
+
+        [Test]
+        public void PlayerNameValidation_Enforces1To20CharsWithTrim_AndPersistsToProfileAndHighScores()
+        {
+            // Arrange — Boundary test values: empty, spaces-only, 1 char, trimmed valid, exact 20 chars, 21 chars
+            string exactly20 = "12345678901234567890";
+            string tooLong21 = "123456789012345678901";
+
+            // Act & Assert — Pure Core CampaignProfile validation
+            Assert.IsFalse(CampaignProfile.TryValidatePlayerName(null, out _, out _));
+            Assert.IsFalse(CampaignProfile.TryValidatePlayerName("", out _, out _));
+            Assert.IsFalse(CampaignProfile.TryValidatePlayerName("     ", out _, out _));
+            Assert.IsFalse(CampaignProfile.TryValidatePlayerName(tooLong21, out _, out _));
+
+            Assert.IsTrue(CampaignProfile.TryValidatePlayerName("A", out string norm1, out _));
+            Assert.AreEqual("A", norm1);
+            Assert.IsTrue(CampaignProfile.TryValidatePlayerName("  " + exactly20 + "  ", out string norm20, out _));
+            Assert.AreEqual(exactly20, norm20);
+            Assert.IsTrue(CampaignProfile.TryValidatePlayerName("  Trần Hưng Đạo  ", out string normVi, out _));
+            Assert.AreEqual("Trần Hưng Đạo", normVi);
+
+            // Integration through GameBootstrap -> persisted CampaignProfile + HighScore submission
+            var go = new GameObject("PlayerNameTest");
+            try
+            {
+                BattleController bc = go.AddComponent<BattleController>();
+                HudView hud = go.AddComponent<HudView>();
+                GameBootstrap bootstrap = go.AddComponent<GameBootstrap>();
+                var input = go.AddComponent<HexStrategy.App.Input.UnityInputAdapter>();
+                SetPrivateField(bootstrap, "_battleController", bc);
+                SetPrivateField(bootstrap, "_inputAdapter", input);
+                SetPrivateField(bootstrap, "_hudView", hud);
+                SetPrivateField(bootstrap, "_battleResultDelaySeconds", 0f);
+                bootstrap.BootstrapDependencies(_streamingAssetsRoot, _tempPersistentDir);
+
+                Assert.IsFalse(bootstrap.ConfirmNewCampaignPlayerName("   "));
+                Assert.IsFalse(bootstrap.ConfirmNewCampaignPlayerName(tooLong21));
+                Assert.IsTrue(bootstrap.ConfirmNewCampaignPlayerName("  Trần Hưng Đạo  "));
+                Assert.AreEqual("Trần Hưng Đạo", bootstrap.CurrentPlayerName);
+                Assert.AreEqual("Trần Hưng Đạo", hud.CurrentPlayerName);
+
+                // Verify HighScore entry records the confirmed player name on Victory
+                LevelDefinition level1 = bootstrap.CampaignLevels[0];
+                bootstrap.BuildBattleController(level1.LevelId, new[] { new SquadSlotSelection(UnitClass.Sword, level1.PlayerSpawnTiles[0]) });
+                bc.TurnManager.ConfirmDeployment();
+                bootstrap.OnBattleEnded(BattleOutcome.Victory, new ScoreBreakdown(500, 100, 150, 300, 30));
+
+                var reloadedStorage = new JsonSaveStorage(_tempPersistentDir);
+                CampaignProfile persistedProfile = reloadedStorage.LoadCampaignProfile();
+                IReadOnlyList<HighScoreEntry> scores = reloadedStorage.LoadHighScores();
+
+                Assert.AreEqual("Trần Hưng Đạo", persistedProfile.PlayerName);
+                Assert.AreEqual(2, persistedProfile.UnlockedLevelIndex);
+                Assert.AreEqual(1, scores.Count);
+                Assert.AreEqual("Trần Hưng Đạo", scores[0].PlayerName);
+                Assert.AreEqual(1080, scores[0].Score);
             }
             finally
             {

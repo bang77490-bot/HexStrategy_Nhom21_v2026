@@ -227,7 +227,11 @@ namespace HexStrategy.Core.Entities
             _currentRound++;
         }
 
-        public BattleSnapshot CreateSnapshot(int unlockedLevelIndex, int campaignTotalScore, DateTime? savedAtUtc = null)
+        public BattleSnapshot CreateSnapshot(
+            int unlockedLevelIndex,
+            int campaignTotalScore,
+            DateTime? savedAtUtc = null,
+            string playerName = CampaignProfile.DefaultPlayerName)
         {
             if (_currentPhase != TurnPhase.PlayerPhase)
             {
@@ -266,7 +270,9 @@ namespace HexStrategy.Core.Entities
                             buff.DefenseBonus,
                             buff.AttackBonusMultiplier,
                             buff.ConsumeOnAttack,
-                            buff.RemainingBlocks));
+                            buff.RemainingBlocks,
+                            buff.MovePointsPenalty,
+                            buff.IsPendingNextTurn));
                     }
                 }
 
@@ -321,7 +327,8 @@ namespace HexStrategy.Core.Entities
                 _metrics.ToSnapshot(),
                 unitSnapshots,
                 tacticalSkillStates,
-                deploymentSnapshot);
+                deploymentSnapshot,
+                playerName);
         }
 
         public static BattleSession FromSnapshot(

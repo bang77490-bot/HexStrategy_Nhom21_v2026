@@ -21,7 +21,8 @@ namespace HexStrategy.Tests.EditMode.Fakes
                 triangleDisadvantageMultiplier: 0.80f,
                 flankingMultiplier: 1.20f,
                 counterAttackMultiplier: 0.75f,
-                minFinalDamage: 1);
+                minFinalDamage: 1,
+                remainingMpAttackBonusPerPoint: 0.08f);
 
             var scoring = new ScoringBalance(
                 killBonus: 50,
@@ -44,10 +45,11 @@ namespace HexStrategy.Tests.EditMode.Fakes
                     maxUsesPerBattle: 1, healAmount: 25),
                 ["WhirlwindSkill"] = new SkillConfig(
                     "WhirlwindSkill", SkillType.Whirlwind, minRange: 0, maxRange: 0, cooldownTurns: 4,
-                    maxUsesPerBattle: 0, damageMultiplier: 0.85f, triggersCounter: false),
+                    maxUsesPerBattle: 0, damageMultiplier: 0.85f, triggersCounter: false, healPerTargetHit: 2),
                 ["PiercingThrustSkill"] = new SkillConfig(
                     "PiercingThrustSkill", SkillType.PiercingThrust, minRange: 1, maxRange: 2, cooldownTurns: 4,
-                    maxUsesPerBattle: 0, damageMultiplier: 0.90f, lineLength: 2, triggersCounter: false),
+                    maxUsesPerBattle: 0, damageMultiplier: 0.90f, lineLength: 2, triggersCounter: false,
+                    durationRounds: 1, movePointsPenalty: 1),
                 ["BladeFocusSkill"] = new SkillConfig(
                     "BladeFocusSkill", SkillType.AttackBuff, minRange: 0, maxRange: 0, cooldownTurns: 3,
                     maxUsesPerBattle: 0, attackBonusMultiplier: 0.35f, durationRounds: 1),
@@ -72,17 +74,17 @@ namespace HexStrategy.Tests.EditMode.Fakes
             var units = new Dictionary<UnitClass, UnitClassConfig>
             {
                 [UnitClass.Sword] = new UnitClassConfig(
-                    UnitClass.Sword, WeaponType.Sword, 100, 26, 8, 2, 1, 1, true, new[] { "HealSkill", "BladeFocusSkill" }),
+                    UnitClass.Sword, WeaponType.Sword, 105, 23, 8, 3, 1, 1, true, new[] { "HealSkill", "BladeFocusSkill" }),
                 [UnitClass.Axe] = new UnitClassConfig(
-                    UnitClass.Axe, WeaponType.Axe, 110, 30, 6, 2, 1, 1, true, new[] { "HealSkill", "WhirlwindSkill" }),
+                    UnitClass.Axe, WeaponType.Axe, 115, 28, 6, 2, 1, 1, true, new[] { "HealSkill", "WhirlwindSkill" }),
                 [UnitClass.Lance] = new UnitClassConfig(
-                    UnitClass.Lance, WeaponType.Lance, 105, 27, 9, 2, 1, 1, true, new[] { "HealSkill", "PiercingThrustSkill" }),
+                    UnitClass.Lance, WeaponType.Lance, 110, 24, 9, 3, 1, 1, true, new[] { "HealSkill", "PiercingThrustSkill" }),
                 [UnitClass.Archer] = new UnitClassConfig(
-                    UnitClass.Archer, WeaponType.Bow, 75, 25, 4, 2, 2, 2, false, new[] { "HealSkill", "RetreatShotSkill" }),
+                    UnitClass.Archer, WeaponType.Bow, 80, 22, 4, 3, 2, 2, false, new[] { "HealSkill", "RetreatShotSkill" }),
                 [UnitClass.Shield] = new UnitClassConfig(
-                    UnitClass.Shield, WeaponType.Shield, 130, 18, 14, 2, 1, 1, true, new[] { "HealSkill", "GuardSkill" }),
+                    UnitClass.Shield, WeaponType.Shield, 135, 17, 14, 2, 1, 1, true, new[] { "HealSkill", "GuardSkill" }),
                 [UnitClass.Boss] = new UnitClassConfig(
-                    UnitClass.Boss, WeaponType.BossHeavy, 270, 36, 12, 2, 1, 1, true, new[] { "HealSkill", "SiegeQuakeSkill" }, 0.50f)
+                    UnitClass.Boss, WeaponType.BossHeavy, 280, 33, 12, 2, 1, 1, true, new[] { "HealSkill", "SiegeQuakeSkill" }, 0.50f)
             };
 
             var playerTacticalSkills = new[] { "StoneBarrageSkill", "FireArrowVolleySkill" };

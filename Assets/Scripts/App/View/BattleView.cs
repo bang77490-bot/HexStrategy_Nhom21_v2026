@@ -16,7 +16,9 @@ namespace HexStrategy.App.View
         Flanking = 4,
         Deployment = 5,
         EnemyActor = 6,
-        EnemyTarget = 7
+        EnemyTarget = 7,
+        MovePath = 8,
+        MoveBlocked = 9
     }
 
     /// <summary>
@@ -101,6 +103,10 @@ namespace HexStrategy.App.View
 
         private readonly Dictionary<HexCoord, SpriteRenderer> _highlightRenderers = new Dictionary<HexCoord, SpriteRenderer>();
         private readonly Dictionary<HexCoord, SpriteRenderer> _vfxTileFlashRenderers = new Dictionary<HexCoord, SpriteRenderer>();
+        private readonly Dictionary<HexCoord, TextMesh> _tileCostLabels = new Dictionary<HexCoord, TextMesh>();
+        private readonly Dictionary<HexCoord, TileHighlightKind> _baseTileHighlights = new Dictionary<HexCoord, TileHighlightKind>();
+        private readonly Dictionary<HexCoord, int> _reachableMoveCosts = new Dictionary<HexCoord, int>();
+        private readonly List<HexCoord> _activeHoverPreviewCoords = new List<HexCoord>();
         private readonly Dictionary<HexCoord, TileFlashState> _activeTileFlashes = new Dictionary<HexCoord, TileFlashState>();
         private readonly List<HexCoord> _expiredTileFlashes = new List<HexCoord>();
         private readonly Dictionary<string, UnitVisualHandle> _unitVisuals = new Dictionary<string, UnitVisualHandle>();
@@ -313,6 +319,10 @@ namespace HexStrategy.App.View
             _playbackUnitStates.Clear();
             _highlightRenderers.Clear();
             _vfxTileFlashRenderers.Clear();
+            _tileCostLabels.Clear();
+            _baseTileHighlights.Clear();
+            _reachableMoveCosts.Clear();
+            _activeHoverPreviewCoords.Clear();
             _unitVisuals.Clear();
             _boundSession = null;
             _lastSkillFrame = -1;
@@ -337,12 +347,21 @@ namespace HexStrategy.App.View
 
         public void ClearHighlights()
         {
+            _baseTileHighlights.Clear();
+            _reachableMoveCosts.Clear();
+            _activeHoverPreviewCoords.Clear();
+
             foreach (KeyValuePair<HexCoord, SpriteRenderer> pair in _highlightRenderers)
             {
                 if (pair.Value != null)
                 {
                     pair.Value.enabled = false;
                 }
+            }
+
+            foreach (KeyValuePair<HexCoord, TextMesh> pair in _tileCostLabels)
+            {
+                SetTileCostLabelVisible(pair.Value, visible: false, text: string.Empty, color: Color.white);
             }
         }
 
@@ -353,8 +372,162 @@ namespace HexStrategy.App.View
                 return;
             }
 
+            _baseTileHighlights[coord] = kind;
             renderer.color = GetHighlightColor(kind);
             renderer.enabled = true;
+        }
+
+        public void SetMoveReachableTiles(IReadOnlyDictionary<HexCoord, int> reachableCosts)
+        {
+            _reachableMoveCosts.Clear();
+            if (reachableCosts == null)
+            {
+                return;
+            }
+
+            foreach (KeyValuePair<HexCoord, int> pair in reachableCosts)
+            {
+                _reachableMoveCosts[pair.Key] = pair.Value;
+                SetTileHighlight(pair.Key, TileHighlightKind.Move);
+                if (_tileCostLabels.TryGetValue(pair.Key, out TextMesh label))
+                {
+                    SetTileCostLabelVisible(
+                        label,
+                        visible: true,
+                        text: $"{pair.Value}MP",
+                        color: GetMoveCostLabelColor(pair.Value));
+                }
+            }
+        }
+
+        public void ShowHoverMovePath(IReadOnlyList<HexCoord> path, int totalMoveCost)
+        {
+            ClearHoverPathPreview();
+            if (path == null || path.Count < 2)
+            {
+                return;
+            }
+
+            for (int i = 1; i < path.Count; i++)
+            {
+                HexCoord coord = path[i];
+                _activeHoverPreviewCoords.Add(coord);
+                if (_highlightRenderers.TryGetValue(coord, out SpriteRenderer sr) && sr != null)
+                {
+                    sr.color = GetHighlightColor(TileHighlightKind.MovePath);
+                    sr.enabled = true;
+                }
+            }
+
+            HexCoord destination = path[path.Count - 1];
+            if (_tileCostLabels.TryGetValue(destination, out TextMesh destLabel))
+            {
+                SetTileCostLabelVisible(
+                    destLabel,
+                    visible: true,
+                    text: $"-{totalMoveCost} MP",
+                    color: new Color(1.0f, 0.94f, 0.42f, 1.0f));
+            }
+        }
+
+        public void ShowHoverBlockedTile(HexCoord coord, string shortBadgeText = null)
+        {
+            ClearHoverPathPreview();
+            _activeHoverPreviewCoords.Add(coord);
+
+            if (_highlightRenderers.TryGetValue(coord, out SpriteRenderer sr) && sr != null)
+            {
+                sr.color = GetHighlightColor(TileHighlightKind.MoveBlocked);
+                sr.enabled = true;
+            }
+
+            if (!string.IsNullOrEmpty(shortBadgeText) && _tileCostLabels.TryGetValue(coord, out TextMesh label))
+            {
+                SetTileCostLabelVisible(
+                    label,
+                    visible: true,
+                    text: shortBadgeText,
+                    color: new Color(1.0f, 0.56f, 0.46f, 1.0f));
+            }
+        }
+
+        public void ClearHoverPathPreview()
+        {
+            if (_activeHoverPreviewCoords.Count == 0)
+            {
+                return;
+            }
+
+            for (int i = 0; i < _activeHoverPreviewCoords.Count; i++)
+            {
+                HexCoord coord = _activeHoverPreviewCoords[i];
+                if (_highlightRenderers.TryGetValue(coord, out SpriteRenderer sr) && sr != null)
+                {
+                    if (_baseTileHighlights.TryGetValue(coord, out TileHighlightKind baseKind))
+                    {
+                        sr.color = GetHighlightColor(baseKind);
+                        sr.enabled = true;
+                    }
+                    else
+                    {
+                        sr.enabled = false;
+                    }
+                }
+
+                if (_tileCostLabels.TryGetValue(coord, out TextMesh label))
+                {
+                    if (_reachableMoveCosts.TryGetValue(coord, out int moveCost))
+                    {
+                        SetTileCostLabelVisible(
+                            label,
+                            visible: true,
+                            text: $"{moveCost}MP",
+                            color: GetMoveCostLabelColor(moveCost));
+                    }
+                    else
+                    {
+                        SetTileCostLabelVisible(label, visible: false, text: string.Empty, color: Color.white);
+                    }
+                }
+            }
+
+            _activeHoverPreviewCoords.Clear();
+        }
+
+        public void FlashRejectedMoveTile(HexCoord coord)
+        {
+            FlashTile(coord, new Color(0.98f, 0.28f, 0.24f, 0.62f), 0.36f);
+        }
+
+        private static void SetTileCostLabelVisible(TextMesh label, bool visible, string text, Color color)
+        {
+            if (label == null)
+            {
+                return;
+            }
+
+            label.text = text;
+            label.color = color;
+            MeshRenderer mr = label.GetComponent<MeshRenderer>();
+            if (mr != null)
+            {
+                mr.enabled = visible;
+            }
+        }
+
+        private static Color GetMoveCostLabelColor(int moveCost)
+        {
+            if (moveCost <= 1)
+            {
+                return new Color(0.84f, 0.98f, 1.0f, 0.98f);
+            }
+
+            if (moveCost == 2)
+            {
+                return new Color(1.0f, 0.90f, 0.48f, 0.98f);
+            }
+
+            return new Color(1.0f, 0.72f, 0.34f, 0.98f);
         }
 
         public void RefreshAllUnits()

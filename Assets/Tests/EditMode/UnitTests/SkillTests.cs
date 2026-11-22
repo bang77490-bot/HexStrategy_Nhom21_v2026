@@ -88,15 +88,16 @@ namespace HexStrategy.Tests.EditMode.UnitTests
 
             ISkill whirlwind = axe.GetSkillById("WhirlwindSkill");
 
-            // Hand calculations (Whirlwind multiplier = 0.85, Axe Atk = 30):
-            // vs Lance (Adv 1.25, Def 9): floor(30 * 0.85 * 1.25) - 9 = floor(31.875) - 9 = 31 - 9 = 22
-            // vs Sword (Disadv 0.80, Def 8): floor(30 * 0.85 * 0.80) - 8 = floor(20.4) - 8 = 20 - 8 = 12
-            // vs Archer (Neutral 1.00, Def 4): floor(30 * 0.85 * 1.00) - 4 = floor(25.5) - 4 = 25 - 4 = 21
-            // Total = 22 + 12 + 21 = 55
-            const int expectedLanceDmg = 22;
-            const int expectedSwordDmg = 12;
-            const int expectedArcherDmg = 21;
-            const int expectedTotalDmg = 55;
+            // Hand calculations (Whirlwind multiplier = 0.85, Axe Atk = 28, 2 MP -> +16%):
+            // Base = 28 * 0.85 = 23.8
+            // vs Lance (Adv 1.25, Def 9): floor(23.8 * 1.25 * 1.16) - 9 = floor(34.51) - 9 = 34 - 9 = 25
+            // vs Sword (Disadv 0.80, Def 8): floor(23.8 * 0.80 * 1.16) - 8 = floor(22.0864) - 8 = 22 - 8 = 14
+            // vs Archer (Neutral 1.00, Def 4): floor(23.8 * 1.00 * 1.16) - 4 = floor(27.608) - 4 = 27 - 4 = 23
+            // Total = 25 + 14 + 23 = 62
+            const int expectedLanceDmg = 25;
+            const int expectedSwordDmg = 14;
+            const int expectedArcherDmg = 23;
+            const int expectedTotalDmg = 62;
 
             // Act
             SkillPreview preview = whirlwind.PreviewEffect(session, axe, axe.Position, axe.Position);
@@ -106,15 +107,55 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             Assert.IsTrue(whirlwind.EndsCasterTurn);
             Assert.AreEqual(3, preview.AffectedTargetsCount);
             Assert.AreEqual(expectedTotalDmg, preview.EstimatedDamage);
+            Assert.AreEqual(0, preview.EstimatedHeal); // Full HP (115/115) -> clamped to 0 actual heal
             Assert.AreEqual(3, result.Hits.Count);
             Assert.AreEqual(expectedTotalDmg, result.SkillDamage);
-            Assert.AreEqual(105 - expectedLanceDmg, eLance.CurrentHp);
-            Assert.AreEqual(100 - expectedSwordDmg, eSword.CurrentHp);
-            Assert.AreEqual(75 - expectedArcherDmg, eArcher.CurrentHp);
-            Assert.AreEqual(100, ally.CurrentHp);
-            Assert.AreEqual(110, eFar.CurrentHp);
-            Assert.AreEqual(110, axe.CurrentHp);
+            Assert.AreEqual(110 - expectedLanceDmg, eLance.CurrentHp);
+            Assert.AreEqual(105 - expectedSwordDmg, eSword.CurrentHp);
+            Assert.AreEqual(80 - expectedArcherDmg, eArcher.CurrentHp);
+            Assert.AreEqual(105, ally.CurrentHp);
+            Assert.AreEqual(115, eFar.CurrentHp);
+            Assert.AreEqual(115, axe.CurrentHp);
             Assert.AreEqual(4, whirlwind.CurrentCooldown);
+        }
+
+        [Test]
+        public void AxeSkill2_WhirlwindSkill_Heals2HpPerEnemyHitAndClampsToMaxHp()
+        {
+            // Arrange Case A: Wounded Axe (-10 HP -> 105/115) hits 3 adjacent enemies -> heals +6 HP (111/115)
+            BattleSession sessionA = TestDataBuilder.CreateEmptySession(_balance);
+            Unit axeA = _factory.CreateUnit("P1", Faction.Player, UnitClass.Axe, new HexCoord(3, 3));
+            axeA.TakeDamage(10); // 115 -> 105 HP
+            sessionA.RegisterUnit(axeA);
+            sessionA.RegisterUnit(_factory.CreateUnit("E1", Faction.Enemy, UnitClass.Lance, new HexCoord(4, 3), AIType.Aggressive));
+            sessionA.RegisterUnit(_factory.CreateUnit("E2", Faction.Enemy, UnitClass.Sword, new HexCoord(4, 2), AIType.Aggressive));
+            sessionA.RegisterUnit(_factory.CreateUnit("E3", Faction.Enemy, UnitClass.Archer, new HexCoord(3, 4), AIType.Aggressive));
+
+            // Arrange Case B: Slightly wounded Axe (-3 HP -> 112/115) hits 3 adjacent enemies -> clamped at MaxHp 115 (+3 actual HP)
+            BattleSession sessionB = TestDataBuilder.CreateEmptySession(_balance);
+            Unit axeB = _factory.CreateUnit("P1", Faction.Player, UnitClass.Axe, new HexCoord(3, 3));
+            axeB.TakeDamage(3); // 115 -> 112 HP
+            sessionB.RegisterUnit(axeB);
+            sessionB.RegisterUnit(_factory.CreateUnit("E1", Faction.Enemy, UnitClass.Lance, new HexCoord(4, 3), AIType.Aggressive));
+            sessionB.RegisterUnit(_factory.CreateUnit("E2", Faction.Enemy, UnitClass.Sword, new HexCoord(4, 2), AIType.Aggressive));
+            sessionB.RegisterUnit(_factory.CreateUnit("E3", Faction.Enemy, UnitClass.Archer, new HexCoord(3, 4), AIType.Aggressive));
+
+            // Act
+            ISkill whirlwindA = axeA.GetSkillById("WhirlwindSkill");
+            ISkill whirlwindB = axeB.GetSkillById("WhirlwindSkill");
+            SkillPreview previewA = whirlwindA.PreviewEffect(sessionA, axeA, axeA.Position, axeA.Position);
+            SkillPreview previewB = whirlwindB.PreviewEffect(sessionB, axeB, axeB.Position, axeB.Position);
+            SkillExecutionResult resA = whirlwindA.Execute(sessionA, axeA, axeA.Position);
+            SkillExecutionResult resB = whirlwindB.Execute(sessionB, axeB, axeB.Position);
+
+            // Assert
+            Assert.AreEqual(6, previewA.EstimatedHeal);
+            Assert.AreEqual(6, resA.HealAmount);
+            Assert.AreEqual(111, axeA.CurrentHp);
+
+            Assert.AreEqual(3, previewB.EstimatedHeal);
+            Assert.AreEqual(3, resB.HealAmount);
+            Assert.AreEqual(115, axeB.CurrentHp);
         }
 
         [Test]
@@ -136,12 +177,13 @@ namespace HexStrategy.Tests.EditMode.UnitTests
 
             ISkill pierce = lance.GetSkillById("PiercingThrustSkill");
 
-            // Hand calculations (PiercingThrust multiplier = 0.90, Lance Atk = 27):
-            // vs Sword (Adv 1.25, Def 8): floor(27 * 0.90 * 1.25) - 8 = floor(30.375) - 8 = 30 - 8 = 22
-            // vs Archer (Neutral 1.00, Def 4): floor(27 * 0.90 * 1.00) - 4 = floor(24.3) - 4 = 24 - 4 = 20
-            // Total = 42
-            const int expectedSwordDmg = 22;
-            const int expectedArcherDmg = 20;
+            // Hand calculations (PiercingThrust multiplier = 0.90, Lance Atk = 24, 3 MP -> +24%):
+            // Base = 24 * 0.90 = 21.6
+            // vs Sword (Adv 1.25, Def 8): floor(21.6 * 1.25 * 1.24) - 8 = floor(33.48) - 8 = 33 - 8 = 25
+            // vs Archer (Neutral 1.00, Def 4): floor(21.6 * 1.00 * 1.24) - 4 = floor(26.784) - 4 = 26 - 4 = 22
+            // Total = 47
+            const int expectedSwordDmg = 25;
+            const int expectedArcherDmg = 22;
 
             // Act
             bool canPierceThroughObstacle = pierce.CanExecute(session, lance, new HexCoord(0, 3));
@@ -156,20 +198,71 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             Assert.IsFalse(canTargetNonRay);
             Assert.AreEqual(2, eastPreview.AffectedTargetsCount);
             Assert.AreEqual(expectedSwordDmg + expectedArcherDmg, eastPreview.EstimatedDamage);
+            Assert.AreEqual(1, eastPreview.AppliedMovePointsPenalty);
             Assert.AreEqual(2, result.Hits.Count);
-            Assert.AreEqual(100 - expectedSwordDmg, e1.CurrentHp);
-            Assert.AreEqual(75 - expectedArcherDmg, e2.CurrentHp);
-            Assert.AreEqual(100, eBehindWall.CurrentHp);
-            Assert.AreEqual(105, lance.CurrentHp);
+            Assert.AreEqual(105 - expectedSwordDmg, e1.CurrentHp);
+            Assert.AreEqual(80 - expectedArcherDmg, e2.CurrentHp);
+            Assert.AreEqual(105, eBehindWall.CurrentHp);
+            Assert.AreEqual(110, lance.CurrentHp);
             Assert.AreEqual(4, pierce.CurrentCooldown);
+
+            // Both surviving hit targets receive pending -1 MP penalty for their next turn (blocked target does NOT)
+            Assert.AreEqual(1, e1.GetPendingMovePointsPenalty());
+            Assert.AreEqual(1, e2.GetPendingMovePointsPenalty());
+            Assert.AreEqual(0, eBehindWall.GetPendingMovePointsPenalty());
+        }
+
+        [Test]
+        public void LanceSkill2_PiercingThrustSkill_ReducesHitEnemyMpBy1OnNextTurnAndRestoresTurnAfter()
+        {
+            // Arrange — Player Lance at (2,3) pierces Enemy Sword (3 MP) at (3,3) and Enemy Shield (2 MP) at (4,3)
+            BattleSession session = TestDataBuilder.CreateEmptySession(_balance);
+            Unit lance = _factory.CreateUnit("P1", Faction.Player, UnitClass.Lance, new HexCoord(2, 3));
+            Unit enemySword = _factory.CreateUnit("E1", Faction.Enemy, UnitClass.Sword, new HexCoord(3, 3), AIType.Aggressive);
+            Unit enemyShield = _factory.CreateUnit("E2", Faction.Enemy, UnitClass.Shield, new HexCoord(4, 3), AIType.Aggressive);
+            session.RegisterUnit(lance);
+            session.RegisterUnit(enemySword);
+            session.RegisterUnit(enemyShield);
+
+            // Act — Execute PiercingThrust, then tick enemy turns (Next turn -> -1 MP active; Turn after -> expired!)
+            lance.GetSkillById("PiercingThrustSkill").Execute(session, lance, new HexCoord(3, 3));
+
+            // Still caster's turn: pending = 1, active = 0
+            int swordPendingBeforeTick = enemySword.GetPendingMovePointsPenalty();
+            int swordActiveBeforeTick = enemySword.GetActiveMovePointsPenalty();
+
+            // Enemy's NEXT turn starts -> debuff activates (-1 MP)
+            enemySword.TickTurnStart();
+            enemyShield.TickTurnStart();
+            int swordMpNextTurn = enemySword.RemainingMovePoints;
+            int swordEffectiveMaxNextTurn = enemySword.GetEffectiveMovePoints();
+            int shieldMpNextTurn = enemyShield.RemainingMovePoints;
+
+            // Enemy's turn AFTER that starts -> debuff expires -> full MP restored
+            enemySword.TickTurnStart();
+            enemyShield.TickTurnStart();
+            int swordMpTurnAfter = enemySword.RemainingMovePoints;
+            int shieldMpTurnAfter = enemyShield.RemainingMovePoints;
+
+            // Assert
+            Assert.AreEqual(1, swordPendingBeforeTick);
+            Assert.AreEqual(0, swordActiveBeforeTick);
+
+            Assert.AreEqual(2, swordMpNextTurn);         // 3 - 1 = 2 MP
+            Assert.AreEqual(2, swordEffectiveMaxNextTurn);
+            Assert.AreEqual(1, shieldMpNextTurn);        // 2 - 1 = 1 MP
+
+            Assert.AreEqual(3, swordMpTurnAfter);        // Restored to 3 MP
+            Assert.AreEqual(2, shieldMpTurnAfter);       // Restored to 2 MP
+            Assert.AreEqual(0, enemySword.GetActiveMovePointsPenalty());
         }
 
         [Test]
         public void SwordSkill2_BladeFocusSkill_DoesNotEndTurn_BoostsSameTurnAttackBy35Percent_AndConsumesOnAttack()
         {
-            // Arrange — Sword (Atk 26) vs enemy Shield (Def 14, neutral)
-            // Normal damage: 26 - 14 = 12
-            // Same-turn Buffed (+35% ATK): floor(26 * 1.35) - 14 = floor(35.1) - 14 = 35 - 14 = 21
+            // Arrange — Sword (Atk 23, 3 MP -> +24%) vs enemy Shield (135 HP, Def 14, neutral)
+            // Normal damage: floor(23 * 1.24) - 14 = 28 - 14 = 14
+            // Same-turn Buffed (+35% ATK): floor(23 * 1.24 * 1.35) - 14 = floor(38.502) - 14 = 38 - 14 = 24
             BattleSession session = TestDataBuilder.CreateEmptySession(_balance);
             Unit sword = _factory.CreateUnit("P1", Faction.Player, UnitClass.Sword, new HexCoord(2, 2));
             Unit enemyShield = _factory.CreateUnit("E1", Faction.Enemy, UnitClass.Shield, new HexCoord(3, 2), AIType.Aggressive);
@@ -177,8 +270,8 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             session.RegisterUnit(enemyShield);
 
             ISkill focus = sword.GetSkillById("BladeFocusSkill");
-            const int expectedNormalDmg = 12;
-            const int expectedBuffedDmg = 21;
+            const int expectedNormalDmg = 14;
+            const int expectedBuffedDmg = 24;
 
             // Act — Preview before buff, activate BladeFocusSkill, immediately preview & attack in the SAME turn
             int dmgBefore = _ruleEngine.CalculateAttackPreview(session, sword, sword.Position, enemyShield).ExpectedDamage;
@@ -194,7 +287,7 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             Assert.AreEqual(expectedNormalDmg, dmgBefore);
             Assert.AreEqual(expectedBuffedDmg, dmgPreviewSameTurn);
             Assert.AreEqual(expectedBuffedDmg, sameTurnAttack.PrimaryDamage);
-            Assert.AreEqual(130 - expectedBuffedDmg, enemyShield.CurrentHp);
+            Assert.AreEqual(135 - expectedBuffedDmg, enemyShield.CurrentHp);
             Assert.AreEqual(0, sword.ActiveBuffs.Count);
             Assert.AreEqual(expectedNormalDmg, dmgAfterAttackConsumed);
             Assert.AreEqual(3, focus.CurrentCooldown);
@@ -220,14 +313,14 @@ namespace HexStrategy.Tests.EditMode.UnitTests
 
             ISkill guard = shield.GetSkillById("GuardSkill");
 
-            // Hand calculations:
+            // Hand calculations (Enemy Axe 28 ATK, 2 MP -> +16%):
             // Protected Shield & Adjacent Ally: Hit #1 is completely blocked (0 damage) and immediately consumes the 1-hit block.
-            // Hit #2 on Adjacent Sword (Def 8) by Enemy Axe (Atk 30, Axe < Sword -> 0.80): floor(30 * 0.80) - 8 = 24 - 8 = 16
-            // Unprotected Far Archer (Def 4) vs Enemy Axe (Atk 30, neutral): 30 - 4 = 26 damage on Hit #1
-            // Hit #2 on Shield (Def 14) by Enemy Axe (Atk 30, neutral): 30 - 14 = 16 damage
-            const int expectedFarAllyDamage = 26;
-            const int expectedSecondHitAllyDamage = 16;
-            const int expectedSecondHitShieldDamage = 16;
+            // Hit #2 on Adjacent Sword (Def 8) by Enemy Axe (Disadv 0.80): floor(28 * 0.80 * 1.16) - 8 = floor(25.984) - 8 = 17
+            // Unprotected Far Archer (Def 4) vs Enemy Axe (neutral): floor(28 * 1.16) - 4 = 32 - 4 = 28 damage on Hit #1
+            // Hit #2 on Shield (Def 14) by Enemy Axe (neutral): floor(28 * 1.16) - 14 = 32 - 14 = 18 damage
+            const int expectedFarAllyDamage = 28;
+            const int expectedSecondHitAllyDamage = 17;
+            const int expectedSecondHitShieldDamage = 18;
 
             // Act — Cast GuardSkill
             SkillPreview preview = guard.PreviewEffect(session, shield, shield.Position, shield.Position);
@@ -256,17 +349,17 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             Assert.AreEqual(0, allyHit1.PrimaryDamage);
             Assert.IsFalse(allyStillHasBlockAfterHit1);
             Assert.AreEqual(expectedSecondHitAllyDamage, allyHit2.PrimaryDamage);
-            Assert.AreEqual(100 - expectedSecondHitAllyDamage, adjacentAlly.CurrentHp);
+            Assert.AreEqual(105 - expectedSecondHitAllyDamage, adjacentAlly.CurrentHp);
 
             Assert.AreEqual(expectedFarAllyDamage, farAllyHit1.PrimaryDamage);
-            Assert.AreEqual(75 - expectedFarAllyDamage, farAlly.CurrentHp);
+            Assert.AreEqual(80 - expectedFarAllyDamage, farAlly.CurrentHp);
 
             Assert.IsTrue(shieldStillHasBlockAfterTurnTick);
             Assert.AreEqual(0, shieldHit1.PrimaryDamage);
             Assert.IsFalse(shieldHasBlockAfterHit1);
             Assert.AreEqual(0, shield.GetRemainingDamageBlocks());
             Assert.AreEqual(expectedSecondHitShieldDamage, shieldHit2.PrimaryDamage);
-            Assert.AreEqual(130 - expectedSecondHitShieldDamage, shield.CurrentHp);
+            Assert.AreEqual(135 - expectedSecondHitShieldDamage, shield.CurrentHp);
             Assert.AreEqual(4, guard.CurrentCooldown); // CD 5 -> 4 after 1 turn
         }
 
@@ -275,7 +368,7 @@ namespace HexStrategy.Tests.EditMode.UnitTests
         {
             // Arrange — Player Shield at (3,3) protects adjacent Player Sword at (4,3).
             // Enemy Axe at (4,2) casts WhirlwindSkill (Hit #1 -> blocked to 0 dmg, consumes Sword's block),
-            // then attacks Sword (Hit #2 -> takes full 16 dmg).
+            // then attacks Sword (Hit #2 -> takes full 17 dmg).
             // Meanwhile, Shield (still holding 1 block) attacks Enemy Axe at (3,2) and absorbs Enemy Axe's melee counter (0 dmg, consumes block)!
             BattleSession session = TestDataBuilder.CreateEmptySession(_balance);
             Unit shield = _factory.CreateUnit("P1", Faction.Player, UnitClass.Shield, new HexCoord(3, 3));
@@ -286,8 +379,8 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             session.RegisterUnit(enemyAxe);
 
             // Hand calculation:
-            // Enemy Axe (Atk 30, Disadv 0.80 vs Sword Def 8) normal hit after Sword's block is spent: floor(30 * 0.80) - 8 = 16
-            const int expectedSwordDamageAfterBlockSpent = 16;
+            // Enemy Axe (Atk 28, 2 MP -> +16%, Disadv 0.80 vs Sword Def 8) normal hit after Sword's block is spent: floor(28 * 0.80 * 1.16) - 8 = 17
+            const int expectedSwordDamageAfterBlockSpent = 17;
 
             // Act
             shield.GetSkillById("GuardSkill").Execute(session, shield, shield.Position);
@@ -302,24 +395,24 @@ namespace HexStrategy.Tests.EditMode.UnitTests
 
             // Assert
             Assert.AreEqual(0, whirlwindRes.SkillDamage);
-            Assert.AreEqual(130, shield.CurrentHp);
+            Assert.AreEqual(135, shield.CurrentHp);
             Assert.IsFalse(shield.HasDamageBlock());
 
             Assert.AreEqual(expectedSwordDamageAfterBlockSpent, followUpAttackOnSword.PrimaryDamage);
-            Assert.AreEqual(100 - expectedSwordDamageAfterBlockSpent, sword.CurrentHp);
+            Assert.AreEqual(105 - expectedSwordDamageAfterBlockSpent, sword.CurrentHp);
 
             Assert.IsTrue(swordAttackWithBlockedCounter.CounterTriggered);
             Assert.AreEqual(0, swordAttackWithBlockedCounter.CounterDamage);
             Assert.IsFalse(sword.HasDamageBlock());
-            Assert.AreEqual(100 - expectedSwordDamageAfterBlockSpent, sword.CurrentHp);
+            Assert.AreEqual(105 - expectedSwordDamageAfterBlockSpent, sword.CurrentHp);
         }
 
         [Test]
         public void ArcherSkill2_RetreatShotSkill_DamagesTargetAndJumpsBack2HexesAlongOppositeDirection()
         {
-            // Arrange — Archer (Atk 25) at (4,2) shoots Enemy Sword (Def 8) at (6,2) [East dist 2].
+            // Arrange — Archer (Atk 22, 3 MP -> +24%) at (4,2) shoots Enemy Sword (105 HP, Def 8) at (6,2) [East dist 2].
             // Opposite direction is West (-1, 0) -> jumps 2 hexes: (4,2) -> (3,2) -> (2,2).
-            // Hand calculation: floor(25 * 0.96) - 8 = 24 - 8 = 16 damage, no counterattack.
+            // Hand calculation: floor(22 * 0.96 * 1.24) - 8 = floor(26.1888) - 8 = 26 - 8 = 18 damage, no counterattack.
             BattleSession session = TestDataBuilder.CreateEmptySession(_balance);
             Unit archer = _factory.CreateUnit("P1", Faction.Player, UnitClass.Archer, new HexCoord(4, 2));
             Unit enemySword = _factory.CreateUnit("E1", Faction.Enemy, UnitClass.Sword, new HexCoord(6, 2), AIType.Aggressive);
@@ -327,7 +420,7 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             session.RegisterUnit(enemySword);
 
             ISkill retreatShot = archer.GetSkillById("RetreatShotSkill");
-            const int expectedDamage = 16;
+            const int expectedDamage = 18;
 
             // Act
             SkillPreview preview = retreatShot.PreviewEffect(session, archer, archer.Position, enemySword.Position);
@@ -337,8 +430,8 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             Assert.AreEqual(expectedDamage, preview.EstimatedDamage);
             Assert.AreEqual(2, preview.RetreatDistance);
             Assert.AreEqual(expectedDamage, result.SkillDamage);
-            Assert.AreEqual(100 - expectedDamage, enemySword.CurrentHp);
-            Assert.AreEqual(75, archer.CurrentHp);
+            Assert.AreEqual(105 - expectedDamage, enemySword.CurrentHp);
+            Assert.AreEqual(80, archer.CurrentHp);
             Assert.AreEqual(new HexCoord(2, 2), archer.Position);
             Assert.AreSame(archer, session.Grid.GetTile(new HexCoord(2, 2)).Occupant);
             Assert.IsNull(session.Grid.GetTile(new HexCoord(4, 2)).Occupant);
@@ -386,7 +479,7 @@ namespace HexStrategy.Tests.EditMode.UnitTests
 
             Assert.AreEqual(new HexCoord(3, 2), archerB.Position);
             Assert.AreEqual(1, resOcc.CasterMovePath.Count);
-            Assert.AreEqual(16, resOcc.SkillDamage);
+            Assert.AreEqual(18, resOcc.SkillDamage);
 
             Assert.AreEqual(new HexCoord(-1, 2), archerC.Position);
             Assert.AreEqual(2, resEdge.CasterMovePath.Count);
@@ -428,9 +521,9 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             Assert.AreEqual(expectedSwordDmg + expectedArcherDmg, preview.EstimatedDamage);
 
             Assert.AreEqual(2, result.Hits.Count);
-            Assert.AreEqual(100 - expectedSwordDmg, eSword.CurrentHp);
-            Assert.AreEqual(75 - expectedArcherDmg, eArcher.CurrentHp);
-            Assert.AreEqual(110, eFar.CurrentHp);
+            Assert.AreEqual(105 - expectedSwordDmg, eSword.CurrentHp);
+            Assert.AreEqual(80 - expectedArcherDmg, eArcher.CurrentHp);
+            Assert.AreEqual(115, eFar.CurrentHp);
             Assert.AreEqual(TerrainType.Plain, session.Grid.GetTile(center).TerrainType);
             Assert.IsTrue(session.Grid.GetTile(center).IsPassable);
             Assert.IsFalse(result.TargetDisplaced);
@@ -474,8 +567,8 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             Assert.AreEqual(expectedLanceDmg + expectedArcherDmg, preview.EstimatedDamage);
 
             Assert.AreEqual(2, result.Hits.Count);
-            Assert.AreEqual(105 - expectedLanceDmg, eLance.CurrentHp);
-            Assert.AreEqual(75 - expectedArcherDmg, eArcher.CurrentHp);
+            Assert.AreEqual(110 - expectedLanceDmg, eLance.CurrentHp);
+            Assert.AreEqual(80 - expectedArcherDmg, eArcher.CurrentHp);
             Assert.AreEqual(TerrainType.Forest, session.Grid.GetTile(new HexCoord(6, 2)).TerrainType);
             Assert.AreEqual(3, session.Grid.GetTile(new HexCoord(6, 2)).DefenseBonus);
             Assert.AreEqual(2, session.Grid.GetTile(new HexCoord(6, 2)).MoveCost);
@@ -498,13 +591,13 @@ namespace HexStrategy.Tests.EditMode.UnitTests
 
             ISkill quake = boss.GetSkillById("SiegeQuakeSkill");
 
-            // Hand calculations (SiegeQuake multiplier = 0.95, BossHeavy neutral, Atk = 36):
-            // EffAtk = floor(36 * 0.95) = floor(34.2) = 34
-            // vs Sword (Def 8): 34 - 8 = 26
-            // vs Shield (Def 14): 34 - 14 = 20
-            // Total = 46; Boss gains +4 DEF and -35% dmg reduction for 1 round
-            const int expectedSwordDmg = 26;
-            const int expectedShieldDmg = 20;
+            // Hand calculations (SiegeQuake multiplier = 0.95, BossHeavy neutral, Atk = 33, 2 MP -> +16%):
+            // EffAtk = floor(33 * 0.95 * 1.16) = floor(36.366) = 36
+            // vs Sword (Def 8): 36 - 8 = 28
+            // vs Shield (Def 14): 36 - 14 = 22
+            // Total = 50; Boss gains +4 DEF and -35% dmg reduction for 1 round
+            const int expectedSwordDmg = 28;
+            const int expectedShieldDmg = 22;
 
             // Act
             SkillExecutionResult result = quake.Execute(session, boss, boss.Position);
@@ -512,8 +605,8 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             // Assert
             Assert.AreEqual(2, result.Hits.Count);
             Assert.AreEqual(expectedSwordDmg + expectedShieldDmg, result.SkillDamage);
-            Assert.AreEqual(100 - expectedSwordDmg, sword.CurrentHp);
-            Assert.AreEqual(130 - expectedShieldDmg, shield.CurrentHp);
+            Assert.AreEqual(105 - expectedSwordDmg, sword.CurrentHp);
+            Assert.AreEqual(135 - expectedShieldDmg, shield.CurrentHp);
             Assert.AreEqual(4, boss.GetTotalDefenseBonus());
             Assert.AreEqual(0.35f, boss.GetTotalDamageReduction(), 1e-5f);
             Assert.AreEqual(3, quake.CurrentCooldown);

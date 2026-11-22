@@ -32,7 +32,7 @@ namespace HexStrategy.Tests.EditMode.UnitTests
         }
 
         [Test]
-        public void BuildStepsForSession_Level1ContainsAllSixRequiredTopicsAndZeroForbiddenTerms()
+        public void BuildStepsForSession_Level1ContainsAllSevenRequiredTopicsIncludingMpMechanicAndZeroForbiddenTerms()
         {
             // Arrange
             string streamingRoot = Application.streamingAssetsPath;
@@ -46,35 +46,53 @@ namespace HexStrategy.Tests.EditMode.UnitTests
 
             // Act
             List<TutorialStepSpec> steps = Level1TutorialView.BuildStepsForSession(session);
+            HudView.HelpSectionSpec[] helpCards = HudView.GetHelpSectionSpecs();
 
-            // Assert
-            Assert.That(steps.Count, Is.EqualTo(6));
+            // Assert — 7 steps (including dedicated MP-proportional ATK step + updated Axe/Lance Skill 2)
+            Assert.That(steps.Count, Is.EqualTo(7));
+            Assert.That(steps[0].StepId, Is.EqualTo("deployment"));
             Assert.That(steps[0].TargetKind, Is.EqualTo(TutorialTargetKind.PlayerUnit));
-            Assert.That(steps[1].TargetKind, Is.EqualTo(TutorialTargetKind.TerrainHex));
-            Assert.That(steps[1].TerrainType, Is.EqualTo(TerrainType.Hill));
-            Assert.That(steps[1].TargetHex.HasValue, Is.True);
-            Assert.That(session.Grid.GetTile(steps[1].TargetHex.Value).TerrainType, Is.EqualTo(TerrainType.Hill));
-            Assert.That(steps[1].BodyRichText, Does.Contain("Archer").And.Contain("+1 tầm bắn"));
 
-            Assert.That(steps[2].TerrainType, Is.EqualTo(TerrainType.Forest));
+            Assert.That(steps[1].StepId, Is.EqualTo("mp_attack_mechanic"));
+            Assert.That(steps[1].TargetKind, Is.EqualTo(TutorialTargetKind.PlayerUnit));
+            Assert.That(steps[1].Title, Does.Contain("SỨC TẤN CÔNG"));
+            Assert.That(steps[1].BodyRichText, Does.Contain("MP").And.Contain("+8% ATK").And.Contain("sát thương càng cao"));
+
+            Assert.That(steps[2].TargetKind, Is.EqualTo(TutorialTargetKind.TerrainHex));
+            Assert.That(steps[2].TerrainType, Is.EqualTo(TerrainType.Hill));
             Assert.That(steps[2].TargetHex.HasValue, Is.True);
-            Assert.That(session.Grid.GetTile(steps[2].TargetHex.Value).TerrainType, Is.EqualTo(TerrainType.Forest));
-            Assert.That(steps[2].BodyRichText, Does.Contain("+3 DEF"));
+            Assert.That(session.Grid.GetTile(steps[2].TargetHex.Value).TerrainType, Is.EqualTo(TerrainType.Hill));
+            Assert.That(steps[2].BodyRichText, Does.Contain("Archer").And.Contain("+1 tầm bắn"));
 
-            Assert.That(steps[3].TerrainType, Is.EqualTo(TerrainType.Obstacle));
+            Assert.That(steps[3].TerrainType, Is.EqualTo(TerrainType.Forest));
             Assert.That(steps[3].TargetHex.HasValue, Is.True);
-            Assert.That(session.Grid.GetTile(steps[3].TargetHex.Value).TerrainType, Is.EqualTo(TerrainType.Obstacle));
-            Assert.That(steps[3].BodyRichText, Does.Contain("không thể đi qua"));
+            Assert.That(session.Grid.GetTile(steps[3].TargetHex.Value).TerrainType, Is.EqualTo(TerrainType.Forest));
+            Assert.That(steps[3].BodyRichText, Does.Contain("+3 DEF"));
 
-            Assert.That(steps[4].TargetKind, Is.EqualTo(TutorialTargetKind.UnitSkillButtons));
-            Assert.That(steps[4].BodyRichText, Does.Contain("1 lần/trận").And.Contain("Skill 2"));
+            Assert.That(steps[4].TerrainType, Is.EqualTo(TerrainType.Obstacle));
+            Assert.That(steps[4].TargetHex.HasValue, Is.True);
+            Assert.That(session.Grid.GetTile(steps[4].TargetHex.Value).TerrainType, Is.EqualTo(TerrainType.Obstacle));
+            Assert.That(steps[4].BodyRichText, Does.Contain("không thể đi qua"));
 
-            Assert.That(steps[5].TargetKind, Is.EqualTo(TutorialTargetKind.PlayerTacticalSkillButtons));
-            Assert.That(steps[5].BodyRichText, Does.Contain("Pháo Bắn Đá").And.Contain("Mưa Tên Lửa"));
+            Assert.That(steps[5].TargetKind, Is.EqualTo(TutorialTargetKind.UnitSkillButtons));
+            Assert.That(steps[5].BodyRichText, Does.Contain("1 lần/trận").And.Contain("+2 HP").And.Contain("trừ 1 MP"));
+
+            Assert.That(steps[6].TargetKind, Is.EqualTo(TutorialTargetKind.PlayerTacticalSkillButtons));
+            Assert.That(steps[6].BodyRichText, Does.Contain("Pháo Bắn Đá").And.Contain("Mưa Tên Lửa"));
 
             for (int i = 0; i < steps.Count; i++)
             {
                 string combined = $"{steps[i].Title} {steps[i].BodyRichText}";
+                Assert.That(combined, Does.Not.Contain("Berserker").IgnoreCase);
+                Assert.That(combined, Does.Not.Contain("tiền tệ").IgnoreCase);
+            }
+
+            Assert.That(helpCards.Length, Is.EqualTo(4));
+            Assert.That(helpCards[0].BodyRichText, Does.Contain("+8%"));
+            Assert.That(helpCards[1].BodyRichText, Does.Contain("+2 HP").And.Contain("-1 MP"));
+            for (int i = 0; i < helpCards.Length; i++)
+            {
+                string combined = $"{helpCards[i].Title} {helpCards[i].BodyRichText}";
                 Assert.That(combined, Does.Not.Contain("Berserker").IgnoreCase);
                 Assert.That(combined, Does.Not.Contain("tiền tệ").IgnoreCase);
             }

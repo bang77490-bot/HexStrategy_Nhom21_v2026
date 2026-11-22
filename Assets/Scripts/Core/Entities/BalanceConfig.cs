@@ -11,13 +11,15 @@ namespace HexStrategy.Core.Entities
         private readonly float _flankingMultiplier;
         private readonly float _counterAttackMultiplier;
         private readonly int _minFinalDamage;
+        private readonly float _remainingMpAttackBonusPerPoint;
 
         public CombatBalance(
             float triangleAdvantageMultiplier,
             float triangleDisadvantageMultiplier,
             float flankingMultiplier,
             float counterAttackMultiplier,
-            int minFinalDamage)
+            int minFinalDamage,
+            float remainingMpAttackBonusPerPoint = 0.08f)
         {
             if (triangleAdvantageMultiplier <= 1.0f)
             {
@@ -47,11 +49,18 @@ namespace HexStrategy.Core.Entities
                 throw new InvalidLevelDataException($"minFinalDamage must be >= 1, got {minFinalDamage}.");
             }
 
+            if (remainingMpAttackBonusPerPoint < 0.0f)
+            {
+                throw new InvalidLevelDataException(
+                    $"remainingMpAttackBonusPerPoint cannot be negative, got {remainingMpAttackBonusPerPoint}.");
+            }
+
             _triangleAdvantageMultiplier = triangleAdvantageMultiplier;
             _triangleDisadvantageMultiplier = triangleDisadvantageMultiplier;
             _flankingMultiplier = flankingMultiplier;
             _counterAttackMultiplier = counterAttackMultiplier;
             _minFinalDamage = minFinalDamage;
+            _remainingMpAttackBonusPerPoint = remainingMpAttackBonusPerPoint;
         }
 
         public float TriangleAdvantageMultiplier => _triangleAdvantageMultiplier;
@@ -59,6 +68,7 @@ namespace HexStrategy.Core.Entities
         public float FlankingMultiplier => _flankingMultiplier;
         public float CounterAttackMultiplier => _counterAttackMultiplier;
         public int MinFinalDamage => _minFinalDamage;
+        public float RemainingMpAttackBonusPerPoint => _remainingMpAttackBonusPerPoint;
     }
 
     public sealed class ScoringBalance
@@ -172,6 +182,8 @@ namespace HexStrategy.Core.Entities
         private readonly int _durationRounds;
         private readonly int _healAmount;
         private readonly int _blockHits;
+        private readonly int _healPerTargetHit;
+        private readonly int _movePointsPenalty;
 
         public SkillConfig(
             string skillId,
@@ -191,7 +203,9 @@ namespace HexStrategy.Core.Entities
             float attackBonusMultiplier = 0f,
             int durationRounds = 0,
             int healAmount = 0,
-            int blockHits = 0)
+            int blockHits = 0,
+            int healPerTargetHit = 0,
+            int movePointsPenalty = 0)
         {
             if (string.IsNullOrWhiteSpace(skillId))
             {
@@ -228,19 +242,19 @@ namespace HexStrategy.Core.Entities
                     break;
 
                 case SkillType.Whirlwind:
-                    if (damageMultiplier <= 0f)
+                    if (damageMultiplier <= 0f || healPerTargetHit < 0)
                     {
                         throw new InvalidLevelDataException(
-                            $"Whirlwind skill {skillId} must have damageMultiplier > 0, got {damageMultiplier}.");
+                            $"Whirlwind skill {skillId} has invalid parameters (damageMultiplier={damageMultiplier}, healPerTargetHit={healPerTargetHit}).");
                     }
 
                     break;
 
                 case SkillType.PiercingThrust:
-                    if (damageMultiplier <= 0f || lineLength < 2)
+                    if (damageMultiplier <= 0f || lineLength < 2 || movePointsPenalty < 0 || durationRounds < 0)
                     {
                         throw new InvalidLevelDataException(
-                            $"PiercingThrust skill {skillId} has invalid parameters (damageMultiplier={damageMultiplier}, lineLength={lineLength}).");
+                            $"PiercingThrust skill {skillId} has invalid parameters (damageMultiplier={damageMultiplier}, lineLength={lineLength}, movePointsPenalty={movePointsPenalty}, durationRounds={durationRounds}).");
                     }
 
                     break;
@@ -320,6 +334,8 @@ namespace HexStrategy.Core.Entities
             _durationRounds = durationRounds;
             _healAmount = healAmount;
             _blockHits = blockHits;
+            _healPerTargetHit = healPerTargetHit;
+            _movePointsPenalty = movePointsPenalty;
         }
 
         public string SkillId => _skillId;
@@ -341,6 +357,8 @@ namespace HexStrategy.Core.Entities
         public int DurationRounds => _durationRounds;
         public int HealAmount => _healAmount;
         public int BlockHits => _blockHits;
+        public int HealPerTargetHit => _healPerTargetHit;
+        public int MovePointsPenalty => _movePointsPenalty;
     }
 
     public sealed class UnitClassConfig

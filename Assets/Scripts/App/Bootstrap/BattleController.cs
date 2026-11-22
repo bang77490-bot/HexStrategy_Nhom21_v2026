@@ -24,6 +24,7 @@ namespace HexStrategy.App.Bootstrap
         private TurnManager _turnManager;
         private RuleEngine _ruleEngine;
         private IPathfinder _pathfinder;
+        private MoveValidator _moveValidator;
         private ISaveStorage _saveStorage;
         private BattleView _battleView;
         private HudView _hudView;
@@ -31,6 +32,7 @@ namespace HexStrategy.App.Bootstrap
 
         private Func<int> _getUnlockedLevelIndex;
         private Func<int> _getCampaignScore;
+        private Func<string> _getPlayerName;
         private Action _onQuickLoadRequested;
         private Action _onQuickSaveRequested;
 
@@ -64,7 +66,9 @@ namespace HexStrategy.App.Bootstrap
             Func<int> getCampaignScore,
             Action onQuickLoadRequested,
             UnityInputAdapter unityInputAdapter = null,
-            Action onQuickSaveRequested = null)
+            Action onQuickSaveRequested = null,
+            MoveValidator moveValidator = null,
+            Func<string> getPlayerName = null)
         {
             DetachInputEvents();
 
@@ -72,12 +76,14 @@ namespace HexStrategy.App.Bootstrap
             _turnManager = turnManager ?? throw new ArgumentNullException(nameof(turnManager));
             _ruleEngine = ruleEngine ?? throw new ArgumentNullException(nameof(ruleEngine));
             _pathfinder = pathfinder ?? throw new ArgumentNullException(nameof(pathfinder));
+            _moveValidator = moveValidator ?? new MoveValidator(_pathfinder);
             _saveStorage = saveStorage ?? throw new ArgumentNullException(nameof(saveStorage));
             _battleView = battleView;
             _hudView = hudView;
             _audioController = audioController;
             _getUnlockedLevelIndex = getUnlockedLevelIndex;
             _getCampaignScore = getCampaignScore;
+            _getPlayerName = getPlayerName;
             _onQuickLoadRequested = onQuickLoadRequested;
             _unityInputAdapter = unityInputAdapter;
             _onQuickSaveRequested = onQuickSaveRequested;
@@ -212,7 +218,8 @@ namespace HexStrategy.App.Bootstrap
             {
                 int unlockedLevel = _getUnlockedLevelIndex != null ? _getUnlockedLevelIndex() : _turnManager.Session.LevelIndex;
                 int campaignScore = _getCampaignScore != null ? _getCampaignScore() : 0;
-                snapshot = _turnManager.Session.CreateSnapshot(unlockedLevel, campaignScore);
+                string playerName = _getPlayerName != null ? _getPlayerName() : CampaignProfile.DefaultPlayerName;
+                snapshot = _turnManager.Session.CreateSnapshot(unlockedLevel, campaignScore, savedAtUtc: null, playerName: playerName);
                 defaultSaveName = JsonSaveStorage.FormatDefaultSaveName(snapshot.LevelId, snapshot.CurrentRound);
                 return true;
             }
@@ -565,12 +572,23 @@ namespace HexStrategy.App.Bootstrap
                         EnqueueOrExecute(BattleCommand.CreateAttack(selected.Id, occupant.Id));
                         return;
                     }
-                    else if (occupant == null && !selected.HasMoved)
+                    else if (occupant == null)
                     {
-                        IReadOnlyDictionary<HexCoord, int> reachable = _pathfinder.GetReachableTiles(session.Grid, selected);
-                        if (reachable.ContainsKey(clickedCoord))
+                        MovePreview movePreview = _moveValidator.EvaluateMove(session, selected, clickedCoord);
+                        if (movePreview.CanMove)
                         {
                             EnqueueOrExecute(BattleCommand.CreateMove(selected.Id, clickedCoord));
+                            return;
+                        }
+
+                        if (movePreview.BlockReason != MoveBlockReason.SameTile &&
+                            movePreview.BlockReason != MoveBlockReason.OutOfBounds)
+                        {
+                            _audioController?.PlayErrorCue();
+                            _battleView?.FlashRejectedMoveTile(clickedCoord);
+                            _hudView?.ShowNotification(
+                                UserFacingErrorFormatter.FormatMoveBlockedReason(movePreview),
+                                isError: true);
                             return;
                         }
                     }
@@ -594,6 +612,8 @@ namespace HexStrategy.App.Bootstrap
 
         private void HandleHexHovered(HexCoord? hoveredCoord)
         {
+            _battleView?.ClearHoverPathPreview();
+
             if (!_isInitialized || _isPaused || IsEnemyTurnPlaying || !hoveredCoord.HasValue)
             {
                 _hudView?.HideCombatPreview();
@@ -601,14 +621,28 @@ namespace HexStrategy.App.Bootstrap
             }
 
             BattleSession session = _turnManager.Session;
-            if (session.CurrentPhase != TurnPhase.PlayerPhase ||
-                !session.Grid.IsInBounds(hoveredCoord.Value))
+            if (!session.Grid.IsInBounds(hoveredCoord.Value))
             {
                 _hudView?.HideCombatPreview();
                 return;
             }
 
             HexCoord coord = hoveredCoord.Value;
+            HexTile hoveredTile = session.Grid.GetTile(coord);
+            Unit hoveredUnit = hoveredTile.Occupant;
+
+            if (session.CurrentPhase == TurnPhase.SquadPrep)
+            {
+                _hudView?.ShowTerrainPreview(hoveredTile, hoveredUnit);
+                return;
+            }
+
+            if (session.CurrentPhase != TurnPhase.PlayerPhase)
+            {
+                _hudView?.HideCombatPreview();
+                return;
+            }
+
             if (!string.IsNullOrEmpty(_activeTacticalSkillId))
             {
                 ISkill tacticalSkill = session.GetPlayerTacticalSkillById(_activeTacticalSkillId);
@@ -625,14 +659,14 @@ namespace HexStrategy.App.Bootstrap
 
             if (string.IsNullOrEmpty(_selectedUnitId))
             {
-                _hudView?.HideCombatPreview();
+                _hudView?.ShowTerrainPreview(hoveredTile, hoveredUnit);
                 return;
             }
 
             Unit selected = session.GetUnitById(_selectedUnitId);
             if (selected == null || !selected.IsAlive || selected.HasActed)
             {
-                _hudView?.HideCombatPreview();
+                _hudView?.ShowTerrainPreview(hoveredTile, hoveredUnit);
                 return;
             }
 
@@ -650,7 +684,6 @@ namespace HexStrategy.App.Bootstrap
                 return;
             }
 
-            Unit hoveredUnit = session.Grid.GetTile(coord).Occupant;
             if (hoveredUnit != null && hoveredUnit.IsAlive && hoveredUnit.Faction == Faction.Enemy)
             {
                 HexTile attackerTile = session.Grid.GetTile(selected.Position);
@@ -662,9 +695,37 @@ namespace HexStrategy.App.Bootstrap
                     _hudView?.ShowCombatPreview(preview, selected, hoveredUnit);
                     return;
                 }
+
+                _hudView?.ShowTerrainPreview(hoveredTile, hoveredUnit);
+                return;
             }
 
-            _hudView?.HideCombatPreview();
+            if (hoveredUnit == null)
+            {
+                MovePreview movePreview = _moveValidator.EvaluateMove(session, selected, coord);
+                if (movePreview.CanMove)
+                {
+                    _battleView?.ShowHoverMovePath(movePreview.Path, movePreview.PathMoveCost);
+                }
+                else if (movePreview.BlockReason == MoveBlockReason.InsufficientMovePoints)
+                {
+                    _battleView?.ShowHoverBlockedTile(coord, $"{movePreview.PathMoveCost}MP!");
+                }
+                else if (movePreview.BlockReason == MoveBlockReason.OutOfMovePoints)
+                {
+                    _battleView?.ShowHoverBlockedTile(coord, "0 MP");
+                }
+                else if (movePreview.BlockReason == MoveBlockReason.PathBlocked ||
+                         movePreview.BlockReason == MoveBlockReason.ImpassableTerrain)
+                {
+                    _battleView?.ShowHoverBlockedTile(coord, "CHẶN");
+                }
+
+                _hudView?.ShowMovePreview(movePreview, selected);
+                return;
+            }
+
+            _hudView?.ShowTerrainPreview(hoveredTile, hoveredUnit);
         }
 
         private void HandleCancelRequested()
@@ -895,13 +956,10 @@ namespace HexStrategy.App.Bootstrap
                 return;
             }
 
-            if (!selected.HasMoved)
+            if (selected.CanMoveMore)
             {
                 IReadOnlyDictionary<HexCoord, int> reachable = _pathfinder.GetReachableTiles(session.Grid, selected);
-                foreach (KeyValuePair<HexCoord, int> pair in reachable)
-                {
-                    _battleView.SetTileHighlight(pair.Key, TileHighlightKind.Move);
-                }
+                _battleView.SetMoveReachableTiles(reachable);
             }
 
             int maxRange = selected.GetEffectiveMaxRange(currentTile.TerrainType);

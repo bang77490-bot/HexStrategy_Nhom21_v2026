@@ -34,9 +34,9 @@
     { "q": 6, "r": 3, "terrain": "Hill" }
   ],
   "enemies": [
-    { "instanceId": "E01", "unitClass": "Axe", "aiType": "Aggressive", "q": 6, "r": 2, "statMultiplier": 0.95 },
-    { "instanceId": "E02", "unitClass": "Axe", "aiType": "Aggressive", "q": 4, "r": 4, "statMultiplier": 0.95 },
-    { "instanceId": "E03", "unitClass": "Sword", "aiType": "TriangleHunter", "q": 5, "r": 5, "statMultiplier": 0.95 },
-    { "instanceId": "E04", "unitClass": "Lance", "aiType": "Aggressive", "q": 7, "r": 3, "statMultiplier": 0.95 }
+    { "instanceId": "E01", "unitClass": "Axe", "aiType": "Aggressive", "q": 6, "r": 2, "statMultiplier": 0.92 },
+    { "instanceId": "E02", "unitClass": "Axe", "aiType": "Aggressive", "q": 4, "r": 4, "statMultiplier": 0.92 },
+    { "instanceId": "E03", "unitClass": "Sword", "aiType": "TriangleHunter", "q": 5, "r": 5, "statMultiplier": 0.92 },
+    { "instanceId": "E04", "unitClass": "Lance", "aiType": "Aggressive", "q": 7, "r": 3, "statMultiplier": 0.92 }
   ]
 }

@@ -5,12 +5,13 @@ using System.IO;
 using System.Text;
 using HexStrategy.Core.Entities;
 using HexStrategy.Core.Exceptions;
+using HexStrategy.Core.Interfaces;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace HexStrategy.Data
 {
-    public sealed class JsonSaveStorage : ISaveSlotStorage
+    public sealed class JsonSaveStorage : ISaveSlotStorage, ICampaignProfileStorage
     {
         public const string SupportedSchemaVersion = "1.0";
         public const int DefaultMaxHighScores = 10;
@@ -20,6 +21,7 @@ namespace HexStrategy.Data
         private readonly string _persistentDataRoot;
         private readonly string _savesDirectory;
         private readonly string _highScoresFilePath;
+        private readonly string _campaignProfileFilePath;
 
         public JsonSaveStorage(string persistentDataRoot)
         {
@@ -31,6 +33,7 @@ namespace HexStrategy.Data
             _persistentDataRoot = persistentDataRoot;
             _savesDirectory = Path.Combine(_persistentDataRoot, "saves");
             _highScoresFilePath = Path.Combine(_persistentDataRoot, "highscores.json");
+            _campaignProfileFilePath = Path.Combine(_persistentDataRoot, "campaign_profile.json");
         }
 
         public int MaxSaveSlots => DefaultMaxSaveSlots;
@@ -322,7 +325,9 @@ namespace HexStrategy.Data
                         ["attackBonusMultiplier"] = u.ActiveBuffs[b].AttackBonusMultiplier,
                         ["remainingRounds"] = u.ActiveBuffs[b].RemainingRounds,
                         ["consumeOnAttack"] = u.ActiveBuffs[b].ConsumeOnAttack,
-                        ["remainingBlocks"] = u.ActiveBuffs[b].RemainingBlocks
+                        ["remainingBlocks"] = u.ActiveBuffs[b].RemainingBlocks,
+                        ["movePointsPenalty"] = u.ActiveBuffs[b].MovePointsPenalty,
+                        ["pendingNextTurn"] = u.ActiveBuffs[b].PendingNextTurn
                     });
                 }
 
@@ -379,6 +384,7 @@ namespace HexStrategy.Data
             {
                 ["schemaVersion"] = SupportedSchemaVersion,
                 ["saveName"] = normalizedSaveName,
+                ["playerName"] = snapshot.PlayerName,
                 ["savedAt"] = snapshot.SavedAtUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
                 ["levelId"] = snapshot.LevelId,
                 ["unlockedLevelIndex"] = snapshot.UnlockedLevelIndex,
@@ -428,7 +434,8 @@ namespace HexStrategy.Data
                 snapshot.CurrentRound,
                 snapshot.SavedAtUtc,
                 alivePlayers,
-                aliveEnemies);
+                aliveEnemies,
+                snapshot.PlayerName);
         }
 
         private static void ValidateSlotIndex(int slotIndex)
@@ -458,6 +465,7 @@ namespace HexStrategy.Data
             }
 
             string rawSaveName = JsonValidationHelper.OptionalString(root, "saveName", null, sourceName, exFactory);
+            string rawPlayerName = JsonValidationHelper.OptionalString(root, "playerName", CampaignProfile.DefaultPlayerName, sourceName, exFactory);
             DateTime savedAtUtc = JsonValidationHelper.RequireUtcDateTime(root, "savedAt", sourceName, exFactory);
             string levelId = JsonValidationHelper.RequireString(root, "levelId", sourceName, exFactory);
             int unlockedLevelIndex = JsonValidationHelper.RequireInt(root, "unlockedLevelIndex", sourceName, exFactory);
@@ -538,7 +546,9 @@ namespace HexStrategy.Data
                         JsonValidationHelper.OptionalInt(bObj, "defenseBonus", 0, bCtx, exFactory),
                         JsonValidationHelper.OptionalFloat(bObj, "attackBonusMultiplier", 0f, bCtx, exFactory),
                         JsonValidationHelper.OptionalBool(bObj, "consumeOnAttack", false, bCtx, exFactory),
-                        JsonValidationHelper.OptionalInt(bObj, "remainingBlocks", defaultBlocks, bCtx, exFactory)));
+                        JsonValidationHelper.OptionalInt(bObj, "remainingBlocks", defaultBlocks, bCtx, exFactory),
+                        JsonValidationHelper.OptionalInt(bObj, "movePointsPenalty", 0, bCtx, exFactory),
+                        JsonValidationHelper.OptionalBool(bObj, "pendingNextTurn", false, bCtx, exFactory)));
                 }
 
                 units.Add(new UnitSnapshot(
@@ -616,7 +626,67 @@ namespace HexStrategy.Data
                 metrics,
                 units,
                 playerTacticalSkillStates,
-                initialSquadDeployment);
+                initialSquadDeployment,
+                rawPlayerName);
+        }
+
+        public void SaveCampaignProfile(CampaignProfile profile)
+        {
+            if (profile == null)
+            {
+                throw new SaveCorruptedException("Cannot save a null CampaignProfile.");
+            }
+
+            var root = new JObject
+            {
+                ["schemaVersion"] = SupportedSchemaVersion,
+                ["playerName"] = profile.PlayerName,
+                ["unlockedLevelIndex"] = profile.UnlockedLevelIndex
+            };
+
+            string json = root.ToString(Formatting.Indented);
+            WriteFileAtomic(_campaignProfileFilePath, json);
+        }
+
+        public CampaignProfile LoadCampaignProfile()
+        {
+            if (!File.Exists(_campaignProfileFilePath))
+            {
+                return new CampaignProfile();
+            }
+
+            string json;
+            try
+            {
+                json = File.ReadAllText(_campaignProfileFilePath);
+            }
+            catch (IOException ex)
+            {
+                throw new SaveCorruptedException($"Failed to read campaign profile file '{_campaignProfileFilePath}'.", ex);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                throw new SaveCorruptedException($"Access denied reading campaign profile file '{_campaignProfileFilePath}'.", ex);
+            }
+
+            return ParseAndValidateCampaignProfile(json, _campaignProfileFilePath);
+        }
+
+        public CampaignProfile ParseAndValidateCampaignProfile(string json, string sourceName = "campaign_profile.json")
+        {
+            Func<string, Exception> exFactory = msg => new SaveCorruptedException(msg);
+
+            JObject root = JsonValidationHelper.ParseRootObject(json, sourceName, exFactory);
+            string schemaVersion = JsonValidationHelper.RequireString(root, "schemaVersion", sourceName, exFactory);
+            if (!string.Equals(schemaVersion, SupportedSchemaVersion, StringComparison.Ordinal))
+            {
+                throw new SaveCorruptedException(
+                    $"Unsupported campaign profile schemaVersion '{schemaVersion}' in '{sourceName}' (expected '{SupportedSchemaVersion}').");
+            }
+
+            string playerName = JsonValidationHelper.RequireString(root, "playerName", sourceName, exFactory);
+            int unlockedLevelIndex = JsonValidationHelper.RequireInt(root, "unlockedLevelIndex", sourceName, exFactory);
+            return new CampaignProfile(playerName, unlockedLevelIndex);
         }
 
         public void SaveHighScores(IReadOnlyList<HighScoreEntry> entries)

@@ -76,6 +76,11 @@ namespace HexStrategy.Core.AI
                 }
 
                 // Branch 2.3a: Evaluate standard attacks against all opposing units in range
+                int moveCostToPos = pos == actingUnit.Position
+                    ? 0
+                    : (reachableMap.TryGetValue(pos, out int cachedCost) ? cachedCost : 0);
+                int simulatedRemainingMp = Math.Max(0, actingUnit.RemainingMovePoints - moveCostToPos);
+
                 for (int t = 0; t < sortedEnemies.Count; t++)
                 {
                     Unit target = sortedEnemies[t];
@@ -85,7 +90,12 @@ namespace HexStrategy.Core.AI
                         continue;
                     }
 
-                    CombatPreview preview = _ruleEngine.CalculateAttackPreview(session, actingUnit, pos, target);
+                    CombatPreview preview = _ruleEngine.CalculateAttackPreview(
+                        session,
+                        actingUnit,
+                        pos,
+                        target,
+                        simulatedRemainingMp);
                     float totalScore = posScore + ScoreAttack(session, actingUnit, pos, target, preview);
 
                     if (!hasBest || IsBetterAction(totalScore, AIActionType.Attack, target.Position, pos, bestScore, bestAction))

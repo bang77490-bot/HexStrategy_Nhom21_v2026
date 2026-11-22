@@ -33,13 +33,13 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             Assert.Throws<InvalidMoveException>(() => sword.TakeDamage(-1));
             Assert.Throws<InvalidMoveException>(() => sword.Heal(-5));
 
-            // Act — Overheal clamps to MaxHp (100)
+            // Act — Overheal clamps to MaxHp (105)
             sword.TakeDamage(10);
             int healed = sword.Heal(50);
 
             // Assert
             Assert.AreEqual(10, healed);
-            Assert.AreEqual(100, sword.CurrentHp);
+            Assert.AreEqual(105, sword.CurrentHp);
 
             // Act — Overkill clamps to 0, dead unit cannot be healed
             sword.TakeDamage(999);
@@ -53,29 +53,36 @@ namespace HexStrategy.Tests.EditMode.UnitTests
         }
 
         [Test]
-        public void MoveAndCooldownInvariants_PreventDoubleMoveMoveAfterActAndNegativeCooldown()
+        public void MoveAndCooldownInvariants_EnforceMpBudgetMoveAfterActAndNegativeCooldown()
         {
-            // Arrange
+            // Arrange — Axe starts with MovePoints = 2
             Unit axe = _factory.CreateUnit("P1", Faction.Player, UnitClass.Axe, new HexCoord(1, 1));
             ISkill whirlwind = axe.GetSkillById("WhirlwindSkill");
 
-            // Act — Spend 1 of 2 MovePoints
+            // Act — Spend 1 of 2 MovePoints, then spend remaining 1 MP in a second step
             axe.MoveTo(new HexCoord(2, 1), 1);
+            int mpAfterFirstStep = axe.RemainingMovePoints;
+            bool canMoveMoreAfterFirstStep = axe.CanMoveMore;
+            axe.MoveTo(new HexCoord(3, 1), 1);
             whirlwind.TickCooldown(); // Already 0 -> must stay 0
 
-            // Assert
-            Assert.AreEqual(1, axe.RemainingMovePoints);
+            // Assert — Multi-step spending within MP budget works, then 0 MP blocks further movement
+            Assert.AreEqual(1, mpAfterFirstStep);
+            Assert.IsTrue(canMoveMoreAfterFirstStep);
+            Assert.AreEqual(0, axe.RemainingMovePoints);
             Assert.IsTrue(axe.HasMoved);
+            Assert.IsFalse(axe.CanMoveMore);
             Assert.AreEqual(0, whirlwind.CurrentCooldown);
-            Assert.Throws<InvalidMoveException>(() => axe.MoveTo(new HexCoord(3, 1), 1)); // Double move forbidden
+            Assert.Throws<InvalidMoveException>(() => axe.MoveTo(new HexCoord(4, 1), 1)); // 0 MP remaining -> forbidden
 
-            // Arrange fresh turn -> Act first, then attempt Move
+            // Arrange fresh turn -> Attempt single move exceeding MP (3 > 2), then Act first & attempt Move
             axe.TickTurnStart();
-            axe.MarkActed();
-
-            // Assert
             Assert.AreEqual(2, axe.RemainingMovePoints);
-            Assert.Throws<InvalidMoveException>(() => axe.MoveTo(new HexCoord(3, 1), 1)); // Move after act forbidden
+            Assert.Throws<InvalidMoveException>(() => axe.MoveTo(new HexCoord(4, 1), 3)); // Exceeds MP budget
+
+            axe.MarkActed();
+            Assert.IsFalse(axe.CanMoveMore);
+            Assert.Throws<InvalidMoveException>(() => axe.MoveTo(new HexCoord(4, 1), 1)); // Move after act forbidden
         }
 
         [Test]

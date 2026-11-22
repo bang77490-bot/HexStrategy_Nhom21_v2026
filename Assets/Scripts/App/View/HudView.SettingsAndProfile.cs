@@ -1,0 +1,791 @@
+using System;
+using HexStrategy.Core.Entities;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace HexStrategy.App.View
+{
+    public sealed partial class HudView
+    {
+        private bool _isSettingsModalOpen;
+        private bool _isPlayerNameModalOpen;
+        private bool _suppressSliderCallbacks;
+        private int _settingsUnlockedLevelIndex = 1;
+
+        public bool IsSettingsModalOpen => _isSettingsModalOpen;
+        public bool IsPlayerNameModalOpen => _isPlayerNameModalOpen;
+        public bool IsAnyOverlayModalOpen => IsSaveLoadModalOpen || _isSettingsModalOpen || _isPlayerNameModalOpen;
+
+        public string CurrentUnlockCodeInput
+        {
+            get => _unlockCodeInputField != null ? _unlockCodeInputField.text : string.Empty;
+            set
+            {
+                if (_unlockCodeInputField != null)
+                {
+                    _unlockCodeInputField.text = value ?? string.Empty;
+                }
+            }
+        }
+
+        public string CurrentPlayerNameInput
+        {
+            get => _playerNameInputField != null ? _playerNameInputField.text : string.Empty;
+            set
+            {
+                if (_playerNameInputField != null)
+                {
+                    _playerNameInputField.text = value ?? string.Empty;
+                    ValidatePlayerNameInputLive(_playerNameInputField.text);
+                }
+            }
+        }
+
+        public void ShowSettingsModal(float bgmVolume, float sfxVolume, int unlockedLevelIndex)
+        {
+            EnsureSettingsModalReady();
+            _settingsUnlockedLevelIndex = Mathf.Clamp(unlockedLevelIndex, CampaignProfile.MinLevelIndex, CampaignProfile.MaxLevelIndex);
+            _isSettingsModalOpen = true;
+
+            _suppressSliderCallbacks = true;
+            if (_settingsBgmSlider != null)
+            {
+                _settingsBgmSlider.SetValueWithoutNotify(Mathf.Clamp01(bgmVolume));
+            }
+
+            if (_settingsSfxSlider != null)
+            {
+                _settingsSfxSlider.SetValueWithoutNotify(Mathf.Clamp01(sfxVolume));
+            }
+
+            _suppressSliderCallbacks = false;
+
+            UpdateSettingsVolumeLabels(bgmVolume, sfxVolume);
+            UpdateSettingsUnlockStatusText(_settingsUnlockedLevelIndex);
+
+            if (_unlockCodeInputField != null)
+            {
+                _unlockCodeInputField.text = string.Empty;
+            }
+
+            if (_unlockCodeFeedbackText != null)
+            {
+                _unlockCodeFeedbackText.text = string.Empty;
+            }
+
+            SetActiveSafe(_settingsModalPanel, true);
+        }
+
+        public void HideSettingsModal()
+        {
+            _isSettingsModalOpen = false;
+            SetActiveSafe(_settingsModalPanel, false);
+        }
+
+        public void ShowUnlockCodeResult(bool success, string message, int unlockedLevelIndex)
+        {
+            _settingsUnlockedLevelIndex = Mathf.Clamp(unlockedLevelIndex, CampaignProfile.MinLevelIndex, CampaignProfile.MaxLevelIndex);
+            UpdateSettingsUnlockStatusText(_settingsUnlockedLevelIndex);
+
+            if (_unlockCodeFeedbackText != null)
+            {
+                _unlockCodeFeedbackText.text = message ?? string.Empty;
+                _unlockCodeFeedbackText.color = success
+                    ? new Color(0.56f, 0.94f, 0.66f, 1.0f)
+                    : new Color(1.0f, 0.44f, 0.40f, 1.0f);
+            }
+
+            if (success && _unlockCodeInputField != null)
+            {
+                _unlockCodeInputField.text = string.Empty;
+            }
+        }
+
+        public void ShowPlayerNameModal(string currentPlayerName)
+        {
+            EnsurePlayerNameModalReady();
+            _isPlayerNameModalOpen = true;
+
+            string initialInput = string.IsNullOrWhiteSpace(currentPlayerName) ||
+                                  string.Equals(currentPlayerName.Trim(), CampaignProfile.DefaultPlayerName, StringComparison.Ordinal)
+                ? string.Empty
+                : currentPlayerName.Trim();
+
+            if (_playerNameInputField != null)
+            {
+                _playerNameInputField.text = initialInput;
+            }
+
+            ValidatePlayerNameInputLive(initialInput);
+            SetActiveSafe(_playerNameModalPanel, true);
+
+            if (_playerNameInputField != null)
+            {
+                _playerNameInputField.ActivateInputField();
+            }
+        }
+
+        public void HidePlayerNameModal()
+        {
+            _isPlayerNameModalOpen = false;
+            SetActiveSafe(_playerNameModalPanel, false);
+        }
+
+        public void ShowPlayerNameError(string errorMessage)
+        {
+            if (_playerNameValidationText != null)
+            {
+                _playerNameValidationText.text = string.IsNullOrWhiteSpace(errorMessage)
+                    ? "Tên hợp lệ phải có từ 1 đến 20 ký tự."
+                    : errorMessage;
+                _playerNameValidationText.color = new Color(1.0f, 0.44f, 0.40f, 1.0f);
+            }
+        }
+
+        public void TriggerOpenSettings() => OnOpenSettingsClicked?.Invoke();
+        public void TriggerCloseSettings() => OnCloseSettingsClicked?.Invoke();
+
+        public void TriggerSubmitUnlockCode()
+        {
+            string code = _unlockCodeInputField != null ? _unlockCodeInputField.text : string.Empty;
+            OnUnlockCodeSubmitted?.Invoke(code);
+        }
+
+        public void TriggerConfirmPlayerName()
+        {
+            string raw = _playerNameInputField != null ? _playerNameInputField.text : string.Empty;
+            if (!CampaignProfile.TryValidatePlayerName(raw, out string normalized, out string error))
+            {
+                ShowPlayerNameError(error);
+                return;
+            }
+
+            OnPlayerNameConfirmed?.Invoke(normalized);
+        }
+
+        public void TriggerCancelPlayerName() => OnPlayerNameCancelled?.Invoke();
+
+        public void TriggerSettingsBgmSliderChanged(float value)
+        {
+            if (_suppressSliderCallbacks)
+            {
+                return;
+            }
+
+            UpdateSettingsVolumeLabels(value, _settingsSfxSlider != null ? _settingsSfxSlider.value : 0.8f);
+            OnBgmVolumeChanged?.Invoke(value);
+        }
+
+        public void TriggerSettingsSfxSliderChanged(float value)
+        {
+            if (_suppressSliderCallbacks)
+            {
+                return;
+            }
+
+            UpdateSettingsVolumeLabels(_settingsBgmSlider != null ? _settingsBgmSlider.value : 0.55f, value);
+            OnSfxVolumeChanged?.Invoke(value);
+        }
+
+        private void ValidatePlayerNameInputLive(string rawValue)
+        {
+            bool valid = CampaignProfile.TryValidatePlayerName(rawValue, out string trimmed, out string error);
+            if (_playerNameConfirmButton != null)
+            {
+                _playerNameConfirmButton.interactable = valid;
+            }
+
+            if (_playerNameValidationText != null)
+            {
+                if (valid)
+                {
+                    _playerNameValidationText.text = $"Hợp lệ ({trimmed.Length}/{CampaignProfile.MaxPlayerNameLength} ký tự)";
+                    _playerNameValidationText.color = new Color(0.62f, 0.92f, 0.72f, 1.0f);
+                }
+                else if (string.IsNullOrWhiteSpace(rawValue))
+                {
+                    _playerNameValidationText.text = $"Nhập từ {CampaignProfile.MinPlayerNameLength} đến {CampaignProfile.MaxPlayerNameLength} ký tự (tự động cắt khoảng trắng đầu/cuối).";
+                    _playerNameValidationText.color = new Color(0.84f, 0.78f, 0.68f, 1.0f);
+                }
+                else
+                {
+                    _playerNameValidationText.text = error;
+                    _playerNameValidationText.color = new Color(1.0f, 0.44f, 0.40f, 1.0f);
+                }
+            }
+        }
+
+        private void UpdateSettingsVolumeLabels(float bgmVolume, float sfxVolume)
+        {
+            if (_settingsBgmValueText != null)
+            {
+                _settingsBgmValueText.text = $"{Mathf.RoundToInt(Mathf.Clamp01(bgmVolume) * 100f)}%";
+            }
+
+            if (_settingsSfxValueText != null)
+            {
+                _settingsSfxValueText.text = $"{Mathf.RoundToInt(Mathf.Clamp01(sfxVolume) * 100f)}%";
+            }
+        }
+
+        private void UpdateSettingsUnlockStatusText(int unlockedLevelIndex)
+        {
+            if (_settingsUnlockStatusText == null)
+            {
+                return;
+            }
+
+            if (unlockedLevelIndex >= CampaignProfile.MaxLevelIndex)
+            {
+                _settingsUnlockStatusText.text = "Trạng thái tiến trình: Đã mở khóa toàn bộ 7/7 màn chơi!";
+                _settingsUnlockStatusText.color = new Color(0.60f, 0.94f, 0.68f, 1.0f);
+            }
+            else
+            {
+                _settingsUnlockStatusText.text =
+                    $"Trạng thái tiến trình: Đang mở khóa Màn 1..{unlockedLevelIndex}/{CampaignProfile.MaxLevelIndex} (thắng màn trước để mở màn sau).";
+                _settingsUnlockStatusText.color = new Color(0.88f, 0.82f, 0.70f, 1.0f);
+            }
+        }
+
+        private void EnsureMainMenuSettingsButtonBound()
+        {
+            if (_mainMenuSettingsButton != null || _mainMenuPanel == null)
+            {
+                return;
+            }
+
+            Transform utilityRow = _mainMenuPanel.transform.Find("MenuCard/MainMenuUtilityRow");
+            if (utilityRow == null)
+            {
+                return;
+            }
+
+            Transform existing = utilityRow.Find("BtnMainMenuSettings");
+            if (existing != null)
+            {
+                _mainMenuSettingsButton = existing.GetComponent<Button>();
+                return;
+            }
+
+            _mainMenuSettingsButton = CreateRuntimeActionButton(
+                utilityRow,
+                "BtnMainMenuSettings",
+                "Cài đặt",
+                new Color(0.72f, 0.48f, 0.21f, 1.0f),
+                fontSize: 20,
+                preferredWidth: 0f,
+                preferredHeight: 58f,
+                siblingIndex: 0);
+            _mainMenuSettingsButton.onClick.AddListener(TriggerOpenSettings);
+        }
+
+        private void EnsureSettingsModalReady()
+        {
+            if (_settingsModalPanel != null)
+            {
+                EnsureSettingsModalChildRefsBound();
+                BindSettingsDynamicListeners();
+                return;
+            }
+
+            Transform canvasParent = ResolveCanvasParent();
+            if (canvasParent == null)
+            {
+                return;
+            }
+
+            Transform existing = canvasParent.Find("SettingsPanel");
+            if (existing != null)
+            {
+                _settingsModalPanel = existing.gameObject;
+                EnsureSettingsModalChildRefsBound();
+                BindSettingsDynamicListeners();
+                return;
+            }
+
+            BuildRuntimeSettingsModal(canvasParent);
+            BindSettingsDynamicListeners();
+        }
+
+        private void EnsureSettingsModalChildRefsBound()
+        {
+            if (_settingsModalPanel == null)
+            {
+                return;
+            }
+
+            Transform card = _settingsModalPanel.transform.Find("SettingsCard");
+            if (card == null)
+            {
+                return;
+            }
+
+            if (_settingsBgmSlider == null) _settingsBgmSlider = card.Find("BgmVolumeBox/BgmSlider")?.GetComponent<Slider>();
+            if (_settingsBgmValueText == null) _settingsBgmValueText = card.Find("BgmVolumeBox/BgmHeaderRow/BgmValueText")?.GetComponent<Text>();
+            if (_settingsSfxSlider == null) _settingsSfxSlider = card.Find("SfxVolumeBox/SfxSlider")?.GetComponent<Slider>();
+            if (_settingsSfxValueText == null) _settingsSfxValueText = card.Find("SfxVolumeBox/SfxHeaderRow/SfxValueText")?.GetComponent<Text>();
+            if (_settingsUnlockStatusText == null) _settingsUnlockStatusText = card.Find("UnlockCodeBox/UnlockStatusText")?.GetComponent<Text>();
+            if (_unlockCodeInputField == null) _unlockCodeInputField = card.Find("UnlockCodeBox/UnlockCodeInputRow/UnlockCodeInputField")?.GetComponent<InputField>();
+            if (_unlockCodeConfirmButton == null) _unlockCodeConfirmButton = card.Find("UnlockCodeBox/UnlockCodeInputRow/BtnConfirmUnlockCode")?.GetComponent<Button>();
+            if (_unlockCodeFeedbackText == null) _unlockCodeFeedbackText = card.Find("UnlockCodeBox/UnlockCodeFeedbackText")?.GetComponent<Text>();
+        }
+
+        private bool _settingsListenersBound;
+
+        private void BindSettingsDynamicListeners()
+        {
+            if (_settingsListenersBound)
+            {
+                return;
+            }
+
+            if (_settingsBgmSlider != null)
+            {
+                _settingsBgmSlider.onValueChanged.RemoveListener(TriggerSettingsBgmSliderChanged);
+                _settingsBgmSlider.onValueChanged.AddListener(TriggerSettingsBgmSliderChanged);
+            }
+
+            if (_settingsSfxSlider != null)
+            {
+                _settingsSfxSlider.onValueChanged.RemoveListener(TriggerSettingsSfxSliderChanged);
+                _settingsSfxSlider.onValueChanged.AddListener(TriggerSettingsSfxSliderChanged);
+            }
+
+            _settingsListenersBound = true;
+        }
+
+        private void EnsurePlayerNameModalReady()
+        {
+            if (_playerNameModalPanel != null)
+            {
+                EnsurePlayerNameModalChildRefsBound();
+                BindPlayerNameDynamicListeners();
+                return;
+            }
+
+            Transform canvasParent = ResolveCanvasParent();
+            if (canvasParent == null)
+            {
+                return;
+            }
+
+            Transform existing = canvasParent.Find("PlayerNameModalPanel");
+            if (existing != null)
+            {
+                _playerNameModalPanel = existing.gameObject;
+                EnsurePlayerNameModalChildRefsBound();
+                BindPlayerNameDynamicListeners();
+                return;
+            }
+
+            BuildRuntimePlayerNameModal(canvasParent);
+            BindPlayerNameDynamicListeners();
+        }
+
+        private void EnsurePlayerNameModalChildRefsBound()
+        {
+            if (_playerNameModalPanel == null)
+            {
+                return;
+            }
+
+            Transform card = _playerNameModalPanel.transform.Find("PlayerNameCard");
+            if (card == null)
+            {
+                return;
+            }
+
+            if (_playerNameInputField == null) _playerNameInputField = card.Find("PlayerNameInputField")?.GetComponent<InputField>();
+            if (_playerNameValidationText == null) _playerNameValidationText = card.Find("PlayerNameValidationText")?.GetComponent<Text>();
+            if (_playerNameConfirmButton == null) _playerNameConfirmButton = card.Find("PlayerNameFooterRow/BtnConfirmPlayerName")?.GetComponent<Button>();
+        }
+
+        private bool _playerNameListenersBound;
+
+        private void BindPlayerNameDynamicListeners()
+        {
+            if (_playerNameListenersBound || _playerNameInputField == null)
+            {
+                return;
+            }
+
+            _playerNameInputField.onValueChanged.RemoveListener(ValidatePlayerNameInputLive);
+            _playerNameInputField.onValueChanged.AddListener(ValidatePlayerNameInputLive);
+            _playerNameListenersBound = true;
+        }
+
+        private Transform ResolveCanvasParent()
+        {
+            Transform canvasParent = BattleHudCanvasRoot;
+            if (canvasParent == null && _mainMenuPanel != null)
+            {
+                canvasParent = _mainMenuPanel.transform.parent;
+            }
+
+            if (canvasParent == null)
+            {
+                Canvas anyCanvas = FindAnyObjectByType<Canvas>();
+                if (anyCanvas != null)
+                {
+                    canvasParent = anyCanvas.transform;
+                }
+            }
+
+            return canvasParent;
+        }
+
+        private void PlaceOverlayBelowHelpAndNotif(Transform overlay, Transform canvasParent)
+        {
+            int targetSibling = canvasParent.childCount - 1;
+            if (_notificationPanel != null && _notificationPanel.transform.parent == canvasParent)
+            {
+                targetSibling = Math.Min(targetSibling, _notificationPanel.transform.GetSiblingIndex());
+            }
+
+            if (_helpReferencePanel != null && _helpReferencePanel.transform.parent == canvasParent)
+            {
+                targetSibling = Math.Min(targetSibling, _helpReferencePanel.transform.GetSiblingIndex());
+            }
+
+            overlay.SetSiblingIndex(Mathf.Clamp(targetSibling, 0, canvasParent.childCount - 1));
+        }
+
+        private void BuildRuntimeSettingsModal(Transform canvasParent)
+        {
+            var overlay = new GameObject("SettingsPanel", typeof(RectTransform), typeof(Image));
+            overlay.transform.SetParent(canvasParent, worldPositionStays: false);
+            PlaceOverlayBelowHelpAndNotif(overlay.transform, canvasParent);
+
+            RectTransform overlayRt = overlay.GetComponent<RectTransform>();
+            overlayRt.anchorMin = Vector2.zero;
+            overlayRt.anchorMax = Vector2.one;
+            overlayRt.offsetMin = Vector2.zero;
+            overlayRt.offsetMax = Vector2.zero;
+
+            Image backdrop = overlay.GetComponent<Image>();
+            backdrop.sprite = ResolveUiSprite(UiSpriteKind.BackdropVignette);
+            backdrop.type = Image.Type.Simple;
+            backdrop.color = new Color(0.07f, 0.055f, 0.045f, 0.86f);
+            backdrop.raycastTarget = true;
+
+            var card = new GameObject("SettingsCard", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup));
+            card.transform.SetParent(overlay.transform, worldPositionStays: false);
+            RectTransform cardRt = card.GetComponent<RectTransform>();
+            cardRt.anchorMin = new Vector2(0.5f, 0.5f);
+            cardRt.anchorMax = new Vector2(0.5f, 0.5f);
+            cardRt.pivot = new Vector2(0.5f, 0.5f);
+            cardRt.sizeDelta = new Vector2(760f, 640f);
+            Image cardBg = card.GetComponent<Image>();
+            ApplySlicedUiSprite(cardBg, ResolveUiSprite(UiSpriteKind.PanelCard));
+            cardBg.color = new Color(0.35f, 0.27f, 0.20f, 0.98f);
+
+            VerticalLayoutGroup cardVlg = card.GetComponent<VerticalLayoutGroup>();
+            cardVlg.spacing = 14f;
+            cardVlg.padding = new RectOffset(40, 40, 28, 28);
+            cardVlg.childAlignment = TextAnchor.UpperCenter;
+            cardVlg.childControlWidth = true;
+            cardVlg.childControlHeight = true;
+            cardVlg.childForceExpandWidth = true;
+            cardVlg.childForceExpandHeight = false;
+
+            CreateRuntimeText("SettingsTitle", card.transform, "CÀI ĐẶT HỆ THỐNG", 32, FontStyle.Bold, new Color(0.95f, 0.80f, 0.44f, 1.0f), TextAnchor.MiddleCenter, 44f);
+
+            // BGM Slider Box
+            BuildRuntimeVolumeSliderBox(card.transform, "BgmVolumeBox", "BgmHeaderRow", "BgmSlider", "BgmValueText", "Âm lượng Nhạc nền (BGM)", out _settingsBgmSlider, out _settingsBgmValueText);
+
+            // SFX Slider Box
+            BuildRuntimeVolumeSliderBox(card.transform, "SfxVolumeBox", "SfxHeaderRow", "SfxSlider", "SfxValueText", "Âm lượng Hiệu ứng âm thanh (SFX)", out _settingsSfxSlider, out _settingsSfxValueText);
+
+            // Unlock Code Box
+            var codeBox = new GameObject("UnlockCodeBox", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(LayoutElement));
+            codeBox.transform.SetParent(card.transform, worldPositionStays: false);
+            ApplySlicedUiSprite(codeBox.GetComponent<Image>(), ResolveUiSprite(UiSpriteKind.SubPanel));
+            codeBox.GetComponent<Image>().color = new Color(0.28f, 0.22f, 0.17f, 0.96f);
+            LayoutElement codeBoxLe = codeBox.GetComponent<LayoutElement>();
+            codeBoxLe.preferredHeight = 196f;
+            codeBoxLe.minHeight = 196f;
+            VerticalLayoutGroup codeVlg = codeBox.GetComponent<VerticalLayoutGroup>();
+            codeVlg.spacing = 8f;
+            codeVlg.padding = new RectOffset(20, 20, 14, 14);
+            codeVlg.childAlignment = TextAnchor.UpperLeft;
+            codeVlg.childControlWidth = true;
+            codeVlg.childControlHeight = true;
+            codeVlg.childForceExpandWidth = true;
+            codeVlg.childForceExpandHeight = false;
+
+            CreateRuntimeText("UnlockCodeTitle", codeBox.transform, "MÃ MỞ KHÓA TOÀN BỘ MÀN CHƠI", 19, FontStyle.Bold, new Color(0.95f, 0.80f, 0.44f, 1.0f), TextAnchor.MiddleLeft, 26f);
+            _settingsUnlockStatusText = CreateRuntimeText("UnlockStatusText", codeBox.transform, "Trạng thái tiến trình: Đang mở khóa Màn 1..1/7", 16, FontStyle.Normal, new Color(0.88f, 0.82f, 0.70f, 1.0f), TextAnchor.MiddleLeft, 24f);
+
+            var inputRow = new GameObject("UnlockCodeInputRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+            inputRow.transform.SetParent(codeBox.transform, worldPositionStays: false);
+            inputRow.GetComponent<LayoutElement>().preferredHeight = 50f;
+            HorizontalLayoutGroup rowHlg = inputRow.GetComponent<HorizontalLayoutGroup>();
+            rowHlg.spacing = 12f;
+            rowHlg.childControlWidth = true;
+            rowHlg.childControlHeight = true;
+            rowHlg.childForceExpandWidth = false;
+            rowHlg.childForceExpandHeight = true;
+
+            _unlockCodeInputField = BuildRuntimeInputField("UnlockCodeInputField", inputRow.transform, "Nhập mã mở khóa chiến dịch...", 20);
+            _unlockCodeInputField.GetComponent<LayoutElement>().flexibleWidth = 1f;
+
+            _unlockCodeConfirmButton = CreateRuntimeActionButton(
+                inputRow.transform,
+                "BtnConfirmUnlockCode",
+                "Xác nhận mã",
+                new Color(0.72f, 0.48f, 0.21f, 1.0f),
+                fontSize: 18,
+                preferredWidth: 168f,
+                preferredHeight: 48f,
+                siblingIndex: 1);
+            _unlockCodeConfirmButton.onClick.AddListener(TriggerSubmitUnlockCode);
+
+            _unlockCodeFeedbackText = CreateRuntimeText("UnlockCodeFeedbackText", codeBox.transform, string.Empty, 16, FontStyle.Bold, new Color(0.60f, 0.94f, 0.68f, 1.0f), TextAnchor.MiddleLeft, 26f);
+
+            Button btnClose = CreateRuntimeActionButton(
+                card.transform,
+                "BtnCloseSettings",
+                "Đóng Cài đặt",
+                new Color(0.25f, 0.56f, 0.34f, 1.0f),
+                fontSize: 21,
+                preferredWidth: 0f,
+                preferredHeight: 56f,
+                siblingIndex: card.transform.childCount);
+            btnClose.onClick.AddListener(TriggerCloseSettings);
+
+            _settingsModalPanel = overlay;
+            overlay.SetActive(false);
+        }
+
+        private void BuildRuntimeVolumeSliderBox(
+            Transform parent,
+            string boxName,
+            string headerRowName,
+            string sliderName,
+            string valueTextName,
+            string labelText,
+            out Slider slider,
+            out Text valueText)
+        {
+            var box = new GameObject(boxName, typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(LayoutElement));
+            box.transform.SetParent(parent, worldPositionStays: false);
+            ApplySlicedUiSprite(box.GetComponent<Image>(), ResolveUiSprite(UiSpriteKind.SubPanel));
+            box.GetComponent<Image>().color = new Color(0.28f, 0.22f, 0.17f, 0.96f);
+            LayoutElement boxLe = box.GetComponent<LayoutElement>();
+            boxLe.preferredHeight = 98f;
+            boxLe.minHeight = 98f;
+
+            VerticalLayoutGroup vlg = box.GetComponent<VerticalLayoutGroup>();
+            vlg.spacing = 10f;
+            vlg.padding = new RectOffset(20, 20, 12, 14);
+            vlg.childAlignment = TextAnchor.UpperLeft;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+
+            var headerRow = new GameObject(headerRowName, typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+            headerRow.transform.SetParent(box.transform, worldPositionStays: false);
+            headerRow.GetComponent<LayoutElement>().preferredHeight = 28f;
+            HorizontalLayoutGroup hlg = headerRow.GetComponent<HorizontalLayoutGroup>();
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = true;
+
+            Text lbl = CreateRuntimeText("Label", headerRow.transform, labelText, 19, FontStyle.Bold, new Color(0.96f, 0.93f, 0.86f, 1.0f), TextAnchor.MiddleLeft, 28f);
+            lbl.GetComponent<LayoutElement>().flexibleWidth = 1f;
+
+            valueText = CreateRuntimeText(valueTextName, headerRow.transform, "100%", 19, FontStyle.Bold, new Color(0.95f, 0.80f, 0.44f, 1.0f), TextAnchor.MiddleRight, 28f);
+            LayoutElement valLe = valueText.GetComponent<LayoutElement>();
+            valLe.preferredWidth = 80f;
+            valLe.minWidth = 80f;
+
+            slider = BuildRuntimeSlider(sliderName, box.transform);
+        }
+
+        private Slider BuildRuntimeSlider(string name, Transform parent)
+        {
+            var sliderGo = new GameObject(name, typeof(RectTransform), typeof(Slider), typeof(LayoutElement));
+            sliderGo.transform.SetParent(parent, worldPositionStays: false);
+            LayoutElement le = sliderGo.GetComponent<LayoutElement>();
+            le.preferredHeight = 32f;
+            le.minHeight = 32f;
+
+            var bgGo = new GameObject("Background", typeof(RectTransform), typeof(Image));
+            bgGo.transform.SetParent(sliderGo.transform, worldPositionStays: false);
+            RectTransform bgRt = bgGo.GetComponent<RectTransform>();
+            bgRt.anchorMin = new Vector2(0f, 0.25f);
+            bgRt.anchorMax = new Vector2(1f, 0.75f);
+            bgRt.offsetMin = Vector2.zero;
+            bgRt.offsetMax = Vector2.zero;
+            bgGo.GetComponent<Image>().color = new Color(0.14f, 0.11f, 0.09f, 0.96f);
+
+            var fillArea = new GameObject("Fill Area", typeof(RectTransform));
+            fillArea.transform.SetParent(sliderGo.transform, worldPositionStays: false);
+            RectTransform faRt = fillArea.GetComponent<RectTransform>();
+            faRt.anchorMin = new Vector2(0f, 0.25f);
+            faRt.anchorMax = new Vector2(1f, 0.75f);
+            faRt.offsetMin = new Vector2(6f, 0f);
+            faRt.offsetMax = new Vector2(-6f, 0f);
+
+            var fillGo = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+            fillGo.transform.SetParent(fillArea.transform, worldPositionStays: false);
+            RectTransform fillRt = fillGo.GetComponent<RectTransform>();
+            fillRt.anchorMin = Vector2.zero;
+            fillRt.anchorMax = Vector2.one;
+            fillRt.offsetMin = Vector2.zero;
+            fillRt.offsetMax = Vector2.zero;
+            fillGo.GetComponent<Image>().color = new Color(0.90f, 0.72f, 0.30f, 1.0f);
+
+            var handleArea = new GameObject("Handle Slide Area", typeof(RectTransform));
+            handleArea.transform.SetParent(sliderGo.transform, worldPositionStays: false);
+            RectTransform haRt = handleArea.GetComponent<RectTransform>();
+            haRt.anchorMin = Vector2.zero;
+            haRt.anchorMax = Vector2.one;
+            haRt.offsetMin = new Vector2(12f, 0f);
+            haRt.offsetMax = new Vector2(-12f, 0f);
+
+            var handleGo = new GameObject("Handle", typeof(RectTransform), typeof(Image));
+            handleGo.transform.SetParent(handleArea.transform, worldPositionStays: false);
+            RectTransform hRt = handleGo.GetComponent<RectTransform>();
+            hRt.sizeDelta = new Vector2(24f, 28f);
+            Image hImg = handleGo.GetComponent<Image>();
+            hImg.color = new Color(0.98f, 0.86f, 0.50f, 1.0f);
+
+            Slider s = sliderGo.GetComponent<Slider>();
+            s.fillRect = fillRt;
+            s.handleRect = hRt;
+            s.targetGraphic = hImg;
+            s.minValue = 0f;
+            s.maxValue = 1f;
+            s.wholeNumbers = false;
+            return s;
+        }
+
+        private InputField BuildRuntimeInputField(string name, Transform parent, string placeholderText, int charLimit)
+        {
+            var inputGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(InputField), typeof(LayoutElement));
+            inputGo.transform.SetParent(parent, worldPositionStays: false);
+            Image bg = inputGo.GetComponent<Image>();
+            ApplySlicedUiSprite(bg, ResolveUiSprite(UiSpriteKind.SubPanel));
+            bg.color = new Color(0.18f, 0.14f, 0.11f, 0.98f);
+            LayoutElement le = inputGo.GetComponent<LayoutElement>();
+            le.preferredHeight = 50f;
+            le.minHeight = 50f;
+
+            Text ph = CreateRuntimeStretchedText(
+                "Placeholder",
+                inputGo.transform,
+                placeholderText,
+                18,
+                FontStyle.Italic,
+                new Color(0.65f, 0.59f, 0.51f, 0.85f),
+                TextAnchor.MiddleLeft,
+                16f,
+                6f);
+
+            Text txt = CreateRuntimeStretchedText(
+                "Text",
+                inputGo.transform,
+                string.Empty,
+                20,
+                FontStyle.Bold,
+                new Color(0.97f, 0.94f, 0.87f, 1.0f),
+                TextAnchor.MiddleLeft,
+                16f,
+                6f);
+            txt.supportRichText = false;
+
+            InputField field = inputGo.GetComponent<InputField>();
+            field.targetGraphic = bg;
+            field.textComponent = txt;
+            field.placeholder = ph;
+            field.characterLimit = charLimit;
+            field.lineType = InputField.LineType.SingleLine;
+            return field;
+        }
+
+        private void BuildRuntimePlayerNameModal(Transform canvasParent)
+        {
+            var overlay = new GameObject("PlayerNameModalPanel", typeof(RectTransform), typeof(Image));
+            overlay.transform.SetParent(canvasParent, worldPositionStays: false);
+            PlaceOverlayBelowHelpAndNotif(overlay.transform, canvasParent);
+
+            RectTransform overlayRt = overlay.GetComponent<RectTransform>();
+            overlayRt.anchorMin = Vector2.zero;
+            overlayRt.anchorMax = Vector2.one;
+            overlayRt.offsetMin = Vector2.zero;
+            overlayRt.offsetMax = Vector2.zero;
+
+            Image backdrop = overlay.GetComponent<Image>();
+            backdrop.sprite = ResolveUiSprite(UiSpriteKind.BackdropVignette);
+            backdrop.type = Image.Type.Simple;
+            backdrop.color = new Color(0.07f, 0.055f, 0.045f, 0.86f);
+            backdrop.raycastTarget = true;
+
+            var card = new GameObject("PlayerNameCard", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup));
+            card.transform.SetParent(overlay.transform, worldPositionStays: false);
+            RectTransform cardRt = card.GetComponent<RectTransform>();
+            cardRt.anchorMin = new Vector2(0.5f, 0.5f);
+            cardRt.anchorMax = new Vector2(0.5f, 0.5f);
+            cardRt.pivot = new Vector2(0.5f, 0.5f);
+            cardRt.sizeDelta = new Vector2(650f, 360f);
+            Image cardBg = card.GetComponent<Image>();
+            ApplySlicedUiSprite(cardBg, ResolveUiSprite(UiSpriteKind.PanelCard));
+            cardBg.color = new Color(0.35f, 0.27f, 0.20f, 0.98f);
+
+            VerticalLayoutGroup vlg = card.GetComponent<VerticalLayoutGroup>();
+            vlg.spacing = 14f;
+            vlg.padding = new RectOffset(40, 40, 28, 28);
+            vlg.childAlignment = TextAnchor.UpperCenter;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+
+            CreateRuntimeText("PlayerNameTitle", card.transform, "CHIẾN DỊCH MỚI", 30, FontStyle.Bold, new Color(0.95f, 0.80f, 0.44f, 1.0f), TextAnchor.MiddleCenter, 40f);
+            CreateRuntimeText("PlayerNamePromptText", card.transform, "Tên của ngài là:", 22, FontStyle.Bold, new Color(0.97f, 0.94f, 0.87f, 1.0f), TextAnchor.MiddleLeft, 32f);
+
+            _playerNameInputField = BuildRuntimeInputField("PlayerNameInputField", card.transform, "Nhập tên chỉ huy (1–20 ký tự)...", 28);
+            _playerNameValidationText = CreateRuntimeText("PlayerNameValidationText", card.transform, "Nhập từ 1 đến 20 ký tự (tự động cắt khoảng trắng đầu/cuối).", 16, FontStyle.Normal, new Color(0.84f, 0.78f, 0.68f, 1.0f), TextAnchor.MiddleLeft, 28f);
+
+            var footerRow = new GameObject("PlayerNameFooterRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+            footerRow.transform.SetParent(card.transform, worldPositionStays: false);
+            footerRow.GetComponent<LayoutElement>().preferredHeight = 58f;
+            HorizontalLayoutGroup footerHlg = footerRow.GetComponent<HorizontalLayoutGroup>();
+            footerHlg.spacing = 16f;
+            footerHlg.childAlignment = TextAnchor.MiddleCenter;
+            footerHlg.childControlWidth = true;
+            footerHlg.childControlHeight = true;
+            footerHlg.childForceExpandWidth = true;
+            footerHlg.childForceExpandHeight = true;
+
+            _playerNameConfirmButton = CreateRuntimeActionButton(
+                footerRow.transform,
+                "BtnConfirmPlayerName",
+                "Xác nhận",
+                new Color(0.25f, 0.56f, 0.34f, 1.0f),
+                fontSize: 21,
+                preferredWidth: 0f,
+                preferredHeight: 56f,
+                siblingIndex: 0);
+            _playerNameConfirmButton.onClick.AddListener(TriggerConfirmPlayerName);
+
+            Button btnCancel = CreateRuntimeActionButton(
+                footerRow.transform,
+                "BtnCancelPlayerName",
+                "Hủy",
+                new Color(0.42f, 0.35f, 0.28f, 1.0f),
+                fontSize: 21,
+                preferredWidth: 0f,
+                preferredHeight: 56f,
+                siblingIndex: 1);
+            btnCancel.onClick.AddListener(TriggerCancelPlayerName);
+
+            _playerNameModalPanel = overlay;
+            overlay.SetActive(false);
+        }
+    }
+}

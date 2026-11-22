@@ -7,11 +7,13 @@ namespace HexStrategy.Core.Entities
 {
     /// <summary>
     /// AxeUnit Skill 2 (Đòn chém quay): Deals damage to ALL opposing units on the 6 adjacent hexes
-    /// surrounding the caster without triggering melee counterattacks.
+    /// surrounding the caster without triggering melee counterattacks, and heals the caster
+    /// per enemy target struck (clamped to MaxHp).
     /// </summary>
     public sealed class WhirlwindSkill : SkillBase
     {
         private readonly float _damageMultiplier;
+        private readonly int _healPerTargetHit;
         private readonly RuleEngine _ruleEngine;
 
         public WhirlwindSkill(
@@ -21,7 +23,8 @@ namespace HexStrategy.Core.Entities
             int maxRange,
             float damageMultiplier,
             RuleEngine ruleEngine,
-            int maxUsesPerBattle = 0)
+            int maxUsesPerBattle = 0,
+            int healPerTargetHit = 0)
             : base(skillId, SkillType.Whirlwind, maxCooldown, minRange, maxRange, maxUsesPerBattle)
         {
             if (damageMultiplier <= 0f)
@@ -30,9 +33,18 @@ namespace HexStrategy.Core.Entities
                     $"WhirlwindSkill '{skillId}' damageMultiplier must be > 0, got {damageMultiplier}.");
             }
 
+            if (healPerTargetHit < 0)
+            {
+                throw new InvalidLevelDataException(
+                    $"WhirlwindSkill '{skillId}' healPerTargetHit cannot be negative, got {healPerTargetHit}.");
+            }
+
             _damageMultiplier = damageMultiplier;
+            _healPerTargetHit = healPerTargetHit;
             _ruleEngine = ruleEngine ?? throw new ArgumentNullException(nameof(ruleEngine));
         }
+
+        public int HealPerTargetHit => _healPerTargetHit;
 
         public override bool CanExecuteFromPosition(
             BattleSession session,
@@ -76,9 +88,14 @@ namespace HexStrategy.Core.Entities
                     _damageMultiplier);
             }
 
+            int estimatedHeal = _healPerTargetHit > 0
+                ? Math.Min(caster.MaxHp - caster.CurrentHp, targets.Count * _healPerTargetHit)
+                : 0;
+
             return new SkillPreview(
                 SkillType.Whirlwind,
                 estimatedDamage: totalDamage,
+                estimatedHeal: estimatedHeal,
                 affectedTargetsCount: targets.Count);
         }
 
@@ -120,6 +137,10 @@ namespace HexStrategy.Core.Entities
                 hits.Add(new SkillHitRecord(target.Id, target.Position, dmg, defeated, bossPhaseChanged));
             }
 
+            int actualHeal = (_healPerTargetHit > 0 && targets.Count > 0)
+                ? caster.Heal(targets.Count * _healPerTargetHit)
+                : 0;
+
             ConsumeUseAndTriggerCooldown();
 
             string primaryTargetId = hits.Count > 0 ? hits[0].TargetUnitId : null;
@@ -130,7 +151,7 @@ namespace HexStrategy.Core.Entities
                 targetCoord,
                 primaryTargetId,
                 skillDamage: totalDamage,
-                healAmount: 0,
+                healAmount: actualHeal,
                 targetDisplaced: false,
                 displacedTo: targetCoord,
                 bossPhaseChanged: anyBossPhaseChanged,

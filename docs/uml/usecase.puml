@@ -27,16 +27,16 @@ rectangle "IronHex: Tactical Siege" {
 
   package "Chiến trường Theo lượt (Core Loop)" {
     usecase "UC03: Điều khiển Chiến thuật\nTheo lượt (Player & AI)" as UC03
-    usecase "UC03a: Di chuyển Đơn vị\n(Dijkstra / A* Hex Pathfinding)" as UC03a
+    usecase "UC03a: Di chuyển Đơn vị theo MP\n(Dijkstra / A* Hex Pathfinding, nhiều bước)" as UC03a
     usecase "UC03b: Tấn công, Tam giác Vũ khí,\nFlanking & Phản công cận chiến" as UC03b
     usecase "UC03c: Thi triển Kỹ năng Đơn vị (Skill 1/2)\n& Kỹ năng Chiến thuật Chỉ huy (Phím 3/4)" as UC03c
     usecase "UC03d: Thực thi Pha Địch\n(Aggressive / TriangleHunter / BossAI)" as UC03d
-    usecase "UC03e: Xem Dự báo Sát thương / Kỹ năng\n& Tra cứu Địa hình / Tam giác" as UC03e
+    usecase "UC03e: Xem Dự báo Sát thương / MP / Địa hình\n& Tra cứu Luật chơi [H]" as UC03e
   }
 
   package "Điều khiển Phiên chơi & Kết thúc" {
     usecase "UC04: Tạm dừng, Tiếp tục,\nĐổi Đội hình & Chơi lại Màn" as UC04
-    usecase "UC05: Lưu & Nạp Trạng thái\nTrận đấu (Save/Load JSON)" as UC05
+    usecase "UC05: Lưu & Nạp Trạng thái Trận đấu\n(5 Ô lưu đặt tên — JSON)" as UC05
     usecase "UC05a: Xử lý Tệp Lưu hỏng\n(SaveCorruptedException)" as UC05a
     usecase "UC06: Tổng kết Thắng / Thua\n& Chuyển màn tiếp theo" as UC06
     usecase "UC06a: Tính Điểm Thành tích R11\n(ScoreCalculator)" as UC06a

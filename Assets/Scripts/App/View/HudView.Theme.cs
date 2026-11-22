@@ -118,6 +118,8 @@ namespace HexStrategy.App.View
             ApplyBackdropTheme(_resultOverlayPanel, isOverlay: true);
             ApplyBackdropTheme(_helpReferencePanel, isOverlay: true);
             ApplyBackdropTheme(_saveLoadModalPanel, isOverlay: true);
+            ApplyBackdropTheme(_settingsModalPanel, isOverlay: true);
+            ApplyBackdropTheme(_playerNameModalPanel, isOverlay: true);
 
             ApplyPanelCardTheme(_mainMenuPanel, "MenuCard");
             ApplyPanelCardTheme(_squadPrepPanel, "SquadPrepCard");
@@ -126,6 +128,8 @@ namespace HexStrategy.App.View
             ApplyPanelCardTheme(_highScoresPanel, "HighScoresCard");
             ApplyPanelCardTheme(_helpReferencePanel, "HelpCard");
             ApplyPanelCardTheme(_saveLoadModalPanel, "SaveLoadCard");
+            ApplyPanelCardTheme(_settingsModalPanel, "SettingsCard");
+            ApplyPanelCardTheme(_playerNameModalPanel, "PlayerNameCard");
 
             ApplySubPanelTheme(_combatPreviewPanel);
             ApplySubPanelTheme(_notificationPanel);
@@ -176,6 +180,8 @@ namespace HexStrategy.App.View
             ApplyButtonsTheme(_highScoresPanel);
             ApplyButtonsTheme(_helpReferencePanel);
             ApplyButtonsTheme(_saveLoadModalPanel);
+            ApplyButtonsTheme(_settingsModalPanel);
+            ApplyButtonsTheme(_playerNameModalPanel);
         }
 
         private void ApplyBackdropTheme(GameObject panel, bool isOverlay)
@@ -319,7 +325,9 @@ namespace HexStrategy.App.View
                     n == "BtnNextLevel" ||
                     n == "BtnHighScoresBack" ||
                     n == "BtnCloseHelp" ||
-                    n == "BtnConfirmSave";
+                    n == "BtnConfirmSave" ||
+                    n == "BtnCloseSettings" ||
+                    n == "BtnConfirmPlayerName";
 
                 Sprite custom = isPrimary ? customPri : customStd;
                 if (custom != null)

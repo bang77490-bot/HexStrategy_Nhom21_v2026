@@ -35,7 +35,7 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
                 baseClearScore: 500);
             Unit playerSword = _factory.CreateUnit("P01", Faction.Player, UnitClass.Sword, new HexCoord(1, 2));
             Unit enemyAxe = _factory.CreateUnit("E01", Faction.Enemy, UnitClass.Axe, new HexCoord(3, 2), AIType.Aggressive);
-            enemyAxe.TakeDamage(90); // 110 -> 20 HP remaining (Sword deals 26 dmg -> lethal, no counter)
+            enemyAxe.TakeDamage(95); // 115 -> 20 HP remaining (Sword moves 1 tile -> 2 MP left -> floor(23*1.25*1.16)-6 = 27 dmg -> lethal)
             session.RegisterUnit(playerSword);
             session.RegisterUnit(enemyAxe);
 
@@ -57,7 +57,7 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             Assert.AreEqual(1, observer.MovedEvents.Count);
             Assert.AreEqual("P01", observer.MovedEvents[0].UnitId);
             Assert.AreEqual(1, observer.DamagedEvents.Count);
-            Assert.AreEqual(26, observer.DamagedEvents[0].Damage);
+            Assert.AreEqual(27, observer.DamagedEvents[0].Damage);
             Assert.IsFalse(observer.DamagedEvents[0].IsCounter);
             Assert.AreEqual(1, observer.DefeatedUnitIds.Count);
             Assert.AreEqual("E01", observer.DefeatedUnitIds[0]);
@@ -145,7 +145,7 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             Assert.AreEqual(TurnPhase.PlayerPhase, session2.CurrentPhase);
             Assert.AreEqual(0, session2.Metrics.EnemyKills);
             Assert.AreEqual(0, session2.Metrics.FlankCount);
-            Assert.AreEqual(130, p1Second.CurrentHp);
+            Assert.AreEqual(135, p1Second.CurrentHp);
             Assert.AreEqual(0, p1Second.ActiveBuffs.Count);
             Assert.AreEqual(0, p1Second.GetSkillById("HealSkill").UsesUsed);
             Assert.AreEqual(1, p1Second.GetSkillById("HealSkill").RemainingUses);
@@ -156,13 +156,13 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
         [Test]
         public void CommandDrivenBossPhaseShift_ViaFakeInputProvider_TriggersOnBossPhaseChangedOnce()
         {
-            // Arrange — Boss (270 HP, Def 12) at 145/270 HP (Phase 1).
-            // Axe (Atk 30) moves adjacent and attacks: 30 - 12 = 18 dmg -> 127/270 HP (<= 135 -> Phase 2!)
+            // Arrange — Boss (280 HP, Def 12) at 150/280 HP (Phase 1).
+            // Axe (Atk 28, 2 MP) moves 1 Plain tile -> 1 MP left (+8%): floor(28 * 1.08) - 12 = 30 - 12 = 18 dmg -> 132/280 HP (<= 140 -> Phase 2!)
             BattleSession session = TestDataBuilder.CreateEmptySession(_balance, objectiveType: ObjectiveType.BossKill);
             Unit axe = _factory.CreateUnit("P01", Faction.Player, UnitClass.Axe, new HexCoord(1, 2));
             Unit shield = _factory.CreateUnit("P02", Faction.Player, UnitClass.Shield, new HexCoord(0, 2));
             Unit boss = _factory.CreateUnit("B01", Faction.Enemy, UnitClass.Boss, new HexCoord(3, 2), AIType.Boss);
-            boss.TakeDamage(125); // 270 -> 145 HP (still Phase 1)
+            boss.TakeDamage(130); // 280 -> 150 HP (still Phase 1)
             session.RegisterUnit(axe);
             session.RegisterUnit(shield);
             session.RegisterUnit(boss);
@@ -196,8 +196,8 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
                 }
             }
 
-            // Assert — Boss took 30 - 12 = 18 dmg (145 -> 127 HP), crossed 50% (135), notified OnBossPhaseChanged once
-            Assert.AreEqual(127, boss.CurrentHp);
+            // Assert — Boss took floor(28 * 1.08) - 12 = 18 dmg (150 -> 132 HP), crossed 50% (140), notified OnBossPhaseChanged once
+            Assert.AreEqual(132, boss.CurrentHp);
             Assert.IsTrue(boss.IsEnragedPhase);
             Assert.AreEqual(1, observer.BossPhaseChangedIds.Count);
             Assert.AreEqual("B01", observer.BossPhaseChangedIds[0]);
@@ -229,8 +229,8 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             var observer = new FakeGameObserver();
             turnManager.Subscribe(observer);
 
-            // Hand calculation: Sword Atk 26 * 1.35 (BladeFocus) * 1.25 (Sword > Axe) = 43.875 -> floor 43; 43 - Axe Def 6 = 37
-            const int expectedBoostedAdvantageDmg = 37;
+            // Hand calculation: Sword Atk 23 * 1.25 (Sword > Axe) * 1.24 (3 MP) * 1.35 (BladeFocus) = 48.1275 -> floor 48; 48 - Axe Def 6 = 42
+            const int expectedBoostedAdvantageDmg = 42;
 
             // Act — P01 buffs, stays ready, immediately strikes E01 in the SAME turn; P02 buffs then turn ends
             turnManager.StartBattle();
@@ -250,7 +250,7 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             Assert.IsFalse(p01HasActedRightAfterSkill);
             Assert.AreEqual(TurnPhase.PlayerPhase, phaseRightAfterSkill);
             Assert.AreEqual(expectedBoostedAdvantageDmg, observer.DamagedEvents[0].Damage);
-            Assert.AreEqual(110 - expectedBoostedAdvantageDmg, enemyAxe.CurrentHp);
+            Assert.AreEqual(115 - expectedBoostedAdvantageDmg, enemyAxe.CurrentHp);
             Assert.IsTrue(p01HasActedAfterAttack);
             Assert.AreEqual(0, p01BuffCountAfterAttack);
 
@@ -268,8 +268,8 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             Unit lance = _factory.CreateUnit("P01", Faction.Player, UnitClass.Lance, new HexCoord(2, 3));
             Unit enemy1 = _factory.CreateUnit("E01", Faction.Enemy, UnitClass.Sword, new HexCoord(3, 3), AIType.Aggressive);
             Unit enemy2 = _factory.CreateUnit("E02", Faction.Enemy, UnitClass.Archer, new HexCoord(4, 3), AIType.Aggressive);
-            enemy1.TakeDamage(85); // 100 -> 15 HP (PiercingThrust deals 22 -> lethal)
-            enemy2.TakeDamage(60); // 75 -> 15 HP (PiercingThrust deals 20 -> lethal)
+            enemy1.TakeDamage(90); // 105 -> 15 HP (PiercingThrust deals 25 -> lethal)
+            enemy2.TakeDamage(65); // 80 -> 15 HP (PiercingThrust deals 22 -> lethal)
             session.RegisterUnit(lance);
             session.RegisterUnit(enemy1);
             session.RegisterUnit(enemy2);
@@ -362,9 +362,9 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             // Hand calculations:
             // FireArrowVolley (base 21) at (4,2) hits E01 (Sword Def 8 + Forest 3 = 11 -> 10 dmg) & E02 (Axe Def 6 -> 15 dmg)
             // StoneBarrage (base 26) at (3,3) hits E01 (dist((3,3),(4,2)) = 1 -> 26 - 11 = 15 dmg) & E02 (dist((3,3),(4,3)) = 1 -> 26 - 6 = 20 dmg)
-            // Total damage: E01 = 10 + 15 = 25 (75 HP left); E02 = 15 + 20 = 35 (75 HP left)
-            const int expectedSwordRemainingHp = 75;
-            const int expectedAxeRemainingHp = 75;
+            // Total damage: E01 = 10 + 15 = 25 (105 - 25 = 80 HP left); E02 = 15 + 20 = 35 (115 - 35 = 80 HP left)
+            const int expectedSwordRemainingHp = 80;
+            const int expectedAxeRemainingHp = 80;
 
             var input = new FakeInputProvider();
             input.Enqueue(BattleCommand.CreateTacticalSkill("FireArrowVolleySkill", new HexCoord(4, 2)));

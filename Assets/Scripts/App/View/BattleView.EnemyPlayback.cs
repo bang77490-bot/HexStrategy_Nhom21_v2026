@@ -393,6 +393,7 @@ namespace HexStrategy.App.View
             switch (step.SkillType)
             {
                 case SkillType.Heal:
+                case SkillType.Whirlwind:
                 {
                     Unit actual = _boundSession != null ? _boundSession.GetUnitById(step.CasterId) : null;
                     if (actual != null)
@@ -515,8 +516,8 @@ namespace HexStrategy.App.View
             switch (skillType)
             {
                 case SkillType.Heal: return "Hồi máu!";
-                case SkillType.Whirlwind: return "Chém Quay 6 ô!";
-                case SkillType.PiercingThrust: return "Đâm Xuyên 2 ô!";
+                case SkillType.Whirlwind: return "Chém Quay 6 ô (+2 HP/địch)!";
+                case SkillType.PiercingThrust: return "Đâm Xuyên 2 ô (-1 MP lượt sau)!";
                 case SkillType.AttackBuff: return "Kích hoạt Tăng Công!";
                 case SkillType.Guard: return "Bật Khiên Đỡ 1 Đòn cho đồng minh 1 ô kề!";
                 case SkillType.RetreatShot: return "Bắn & Nhảy lùi!";

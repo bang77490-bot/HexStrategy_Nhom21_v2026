@@ -5,7 +5,8 @@
     "triangleDisadvantageMultiplier": 0.80,
     "flankingMultiplier": 1.20,
     "counterAttackMultiplier": 0.75,
-    "minFinalDamage": 1
+    "minFinalDamage": 1,
+    "remainingMpAttackBonusPerPoint": 0.08
   },
   "scoring": {
     "killBonus": 50,
@@ -63,6 +64,7 @@
       "cooldownTurns": 4,
       "maxUsesPerBattle": 0,
       "damageMultiplier": 0.85,
+      "healPerTargetHit": 2,
       "triggersCounter": false
     },
     "PiercingThrustSkill": {
@@ -73,6 +75,8 @@
       "maxUsesPerBattle": 0,
       "damageMultiplier": 0.90,
       "lineLength": 2,
+      "movePointsPenalty": 1,
+      "durationRounds": 1,
       "triggersCounter": false
     },
     "BladeFocusSkill": {
@@ -141,10 +145,10 @@
   "units": {
     "Sword": {
       "weaponType": "Sword",
-      "maxHp": 100,
-      "atk": 26,
+      "maxHp": 105,
+      "atk": 23,
       "def": 8,
-      "movePoints": 2,
+      "movePoints": 3,
       "minRange": 1,
       "maxRange": 1,
       "canMeleeCounter": true,
@@ -152,8 +156,8 @@
     },
     "Axe": {
       "weaponType": "Axe",
-      "maxHp": 110,
-      "atk": 30,
+      "maxHp": 115,
+      "atk": 28,
       "def": 6,
       "movePoints": 2,
       "minRange": 1,
@@ -163,10 +167,10 @@
     },
     "Lance": {
       "weaponType": "Lance",
-      "maxHp": 105,
-      "atk": 27,
+      "maxHp": 110,
+      "atk": 24,
       "def": 9,
-      "movePoints": 2,
+      "movePoints": 3,
       "minRange": 1,
       "maxRange": 1,
       "canMeleeCounter": true,
@@ -174,10 +178,10 @@
     },
     "Archer": {
       "weaponType": "Bow",
-      "maxHp": 75,
-      "atk": 25,
+      "maxHp": 80,
+      "atk": 22,
       "def": 4,
-      "movePoints": 2,
+      "movePoints": 3,
       "minRange": 2,
       "maxRange": 2,
       "canMeleeCounter": false,
@@ -185,8 +189,8 @@
     },
     "Shield": {
       "weaponType": "Shield",
-      "maxHp": 130,
-      "atk": 18,
+      "maxHp": 135,
+      "atk": 17,
       "def": 14,
       "movePoints": 2,
       "minRange": 1,
@@ -196,8 +200,8 @@
     },
     "Boss": {
       "weaponType": "BossHeavy",
-      "maxHp": 270,
-      "atk": 36,
+      "maxHp": 280,
+      "atk": 33,
       "def": 12,
       "movePoints": 2,
       "minRange": 1,

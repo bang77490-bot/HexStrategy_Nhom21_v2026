@@ -68,6 +68,8 @@ namespace HexStrategy.Core.Entities
         private readonly int _remainingRounds;
         private readonly bool _consumeOnAttack;
         private readonly int _remainingBlocks;
+        private readonly int _movePointsPenalty;
+        private readonly bool _pendingNextTurn;
 
         public BuffStateSnapshot(
             BuffType buffType,
@@ -76,7 +78,9 @@ namespace HexStrategy.Core.Entities
             int defenseBonus = 0,
             float attackBonusMultiplier = 0f,
             bool consumeOnAttack = false,
-            int remainingBlocks = 0)
+            int remainingBlocks = 0,
+            int movePointsPenalty = 0,
+            bool pendingNextTurn = false)
         {
             if (damageReduction < 0f || damageReduction > 1f)
             {
@@ -108,6 +112,12 @@ namespace HexStrategy.Core.Entities
                     $"BuffStateSnapshot remainingBlocks cannot be negative: {remainingBlocks}.");
             }
 
+            if (movePointsPenalty < 0)
+            {
+                throw new SaveCorruptedException(
+                    $"BuffStateSnapshot movePointsPenalty cannot be negative: {movePointsPenalty}.");
+            }
+
             _buffType = buffType;
             _damageReduction = damageReduction;
             _defenseBonus = defenseBonus;
@@ -115,6 +125,8 @@ namespace HexStrategy.Core.Entities
             _remainingRounds = remainingRounds;
             _consumeOnAttack = consumeOnAttack;
             _remainingBlocks = remainingBlocks;
+            _movePointsPenalty = movePointsPenalty;
+            _pendingNextTurn = pendingNextTurn;
         }
 
         public BuffType BuffType => _buffType;
@@ -124,6 +136,8 @@ namespace HexStrategy.Core.Entities
         public int RemainingRounds => _remainingRounds;
         public bool ConsumeOnAttack => _consumeOnAttack;
         public int RemainingBlocks => _remainingBlocks;
+        public int MovePointsPenalty => _movePointsPenalty;
+        public bool PendingNextTurn => _pendingNextTurn;
     }
 
     public sealed class UnitSnapshot
@@ -265,6 +279,7 @@ namespace HexStrategy.Core.Entities
         private readonly List<UnitSnapshot> _units;
         private readonly List<SkillStateSnapshot> _playerTacticalSkillStates;
         private readonly List<SquadSlotSelection> _initialSquadDeployment;
+        private readonly string _playerName;
 
         public BattleSnapshot(
             string schemaVersion,
@@ -277,7 +292,8 @@ namespace HexStrategy.Core.Entities
             BattleMetricsSnapshot battleMetrics,
             IReadOnlyList<UnitSnapshot> units,
             IReadOnlyList<SkillStateSnapshot> playerTacticalSkillStates = null,
-            IReadOnlyList<SquadSlotSelection> initialSquadDeployment = null)
+            IReadOnlyList<SquadSlotSelection> initialSquadDeployment = null,
+            string playerName = CampaignProfile.DefaultPlayerName)
         {
             if (string.IsNullOrWhiteSpace(schemaVersion))
             {
@@ -361,6 +377,9 @@ namespace HexStrategy.Core.Entities
             _currentRound = currentRound;
             _currentPhase = currentPhase;
             _battleMetrics = battleMetrics;
+            _playerName = CampaignProfile.TryValidatePlayerName(playerName, out string normalizedName, out _)
+                ? normalizedName
+                : CampaignProfile.DefaultPlayerName;
         }
 
         public string SchemaVersion => _schemaVersion;
@@ -374,5 +393,6 @@ namespace HexStrategy.Core.Entities
         public IReadOnlyList<UnitSnapshot> Units => _units;
         public IReadOnlyList<SkillStateSnapshot> PlayerTacticalSkillStates => _playerTacticalSkillStates;
         public IReadOnlyList<SquadSlotSelection> InitialSquadDeployment => _initialSquadDeployment;
+        public string PlayerName => _playerName;
     }
 }

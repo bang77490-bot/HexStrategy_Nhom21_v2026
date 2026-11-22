@@ -10,6 +10,10 @@ namespace HexStrategy.App.View
 {
     public sealed partial class HudView
     {
+        private static readonly Color ColLevelLockedBg = new Color(0.20f, 0.18f, 0.17f, 0.92f);
+        private static readonly Color ColLevelLockedText = new Color(0.62f, 0.57f, 0.52f, 0.92f);
+        private readonly Dictionary<Button, string> _levelButtonDefaultLabels = new Dictionary<Button, string>();
+
         // =====================================================================
         // SQUAD PREP ENHANCEMENTS (RED LEVEL FRAME, ROSTER QUEUE, ENEMY PREVIEW)
         // =====================================================================
@@ -43,6 +47,15 @@ namespace HexStrategy.App.View
                     }
 
                     _levelButtons = found.ToArray();
+                }
+            }
+
+            if (_startBattleButton == null)
+            {
+                Transform startBtnTf = card.Find("SquadFooterRow/BtnStartBattle");
+                if (startBtnTf != null)
+                {
+                    _startBattleButton = startBtnTf.GetComponent<Button>();
                 }
             }
 
@@ -89,7 +102,7 @@ namespace HexStrategy.App.View
             }
 
             // 4. Enforce non-overlapping SquadPrep layout & clean copy even on older saved scenes
-            EnforceSquadPrepLayoutAndCopy(card);
+            EnforceSquadPrepLayoutAndCopy(card, _balanceConfig);
         }
 
         private void HideLegacyMainMenuSubtitle()
@@ -106,7 +119,7 @@ namespace HexStrategy.App.View
             }
         }
 
-        private static void EnforceSquadPrepLayoutAndCopy(Transform card)
+        private static void EnforceSquadPrepLayoutAndCopy(Transform card, BalanceConfig balanceConfig)
         {
             if (card == null)
             {
@@ -154,13 +167,17 @@ namespace HexStrategy.App.View
                     colLe.minHeight = 340f;
                     colLe.preferredHeight = 340f;
 
-                    Transform shieldRole = col.name == "ClassCard_Shield" ? col.Find("ClassRole") : null;
-                    if (shieldRole != null)
+                    Transform roleTf = col.Find("ClassRole");
+                    if (roleTf != null)
                     {
-                        Text roleTxt = shieldRole.GetComponent<Text>();
+                        Text roleTxt = roleTf.GetComponent<Text>();
                         if (roleTxt != null)
                         {
-                            roleTxt.text = "Giữ tuyến DEF cao\nS1: Hồi máu | S2: Khiên đỡ 1 đòn (6 ô kề)";
+                            string dynamicRole = BuildSquadPrepClassRoleCopy(col.name, balanceConfig);
+                            if (!string.IsNullOrEmpty(dynamicRole))
+                            {
+                                roleTxt.text = dynamicRole;
+                            }
                         }
                     }
                 }
@@ -189,6 +206,40 @@ namespace HexStrategy.App.View
 
                 footerRow.SetAsLastSibling();
                 spacer.SetSiblingIndex(Mathf.Max(0, footerRow.GetSiblingIndex() - 1));
+            }
+        }
+
+        private static string BuildSquadPrepClassRoleCopy(string cardObjectName, BalanceConfig balanceConfig)
+        {
+            switch (cardObjectName)
+            {
+                case "ClassCard_Sword":
+                {
+                    int mp = balanceConfig != null ? balanceConfig.GetUnitClassConfig(UnitClass.Sword).MovePoints : 3;
+                    return $"Khắc Rìu (+25%) | {mp} MP\nS1: Hồi máu | S2: +35% ATK đánh ngay";
+                }
+                case "ClassCard_Axe":
+                {
+                    int mp = balanceConfig != null ? balanceConfig.GetUnitClassConfig(UnitClass.Axe).MovePoints : 2;
+                    return $"Khắc Thương (+25%) | {mp} MP\nS1: Hồi máu | S2: Chém quay (+2 HP/địch)";
+                }
+                case "ClassCard_Lance":
+                {
+                    int mp = balanceConfig != null ? balanceConfig.GetUnitClassConfig(UnitClass.Lance).MovePoints : 3;
+                    return $"Khắc Kiếm (+25%) | {mp} MP\nS1: Hồi máu | S2: Đâm xuyên 2 ô (-1 MP địch)";
+                }
+                case "ClassCard_Archer":
+                {
+                    int mp = balanceConfig != null ? balanceConfig.GetUnitClassConfig(UnitClass.Archer).MovePoints : 3;
+                    return $"Tầm 2–3 ô (miễn phản) | {mp} MP\nS1: Hồi máu | S2: Bắn & nhảy lùi 2 ô";
+                }
+                case "ClassCard_Shield":
+                {
+                    int mp = balanceConfig != null ? balanceConfig.GetUnitClassConfig(UnitClass.Shield).MovePoints : 2;
+                    return $"Giữ tuyến DEF cao | {mp} MP\nS1: Hồi máu | S2: Khiên đỡ 1 đòn (6 ô kề)";
+                }
+                default:
+                    return null;
             }
         }
 
@@ -252,31 +303,63 @@ namespace HexStrategy.App.View
 
         private void RefreshSelectedLevelHighlight(int selectedLevelIndex)
         {
-            if (_levelButtons == null)
+            int unlockedMax = Mathf.Clamp(_prepUnlockedLevelIndex, CampaignProfile.MinLevelIndex, CampaignProfile.MaxLevelIndex);
+            if (_levelButtons != null)
             {
-                return;
+                for (int i = 0; i < _levelButtons.Length; i++)
+                {
+                    Button btn = _levelButtons[i];
+                    if (btn == null)
+                    {
+                        continue;
+                    }
+
+                    int levelNumber = i + 1;
+                    bool isUnlocked = levelNumber <= unlockedMax;
+                    bool isSelected = isUnlocked && levelNumber == selectedLevelIndex;
+
+                    Text label = btn.GetComponentInChildren<Text>();
+                    if (label != null)
+                    {
+                        if (!_levelButtonDefaultLabels.ContainsKey(btn))
+                        {
+                            _levelButtonDefaultLabels[btn] = label.text;
+                        }
+
+                        if (isUnlocked)
+                        {
+                            label.text = _levelButtonDefaultLabels[btn];
+                            label.color = Color.white;
+                        }
+                        else
+                        {
+                            label.text = $"Màn {levelNumber}\n(Đã khóa)";
+                            label.color = ColLevelLockedText;
+                        }
+                    }
+
+                    btn.interactable = isUnlocked;
+
+                    Image bg = btn.GetComponent<Image>();
+                    if (bg != null)
+                    {
+                        bg.color = !isUnlocked
+                            ? ColLevelLockedBg
+                            : (isSelected ? ColLevelSelectedBg : ColLevelNormalBg);
+                    }
+
+                    if (_levelSelectionBorders.TryGetValue(btn, out Image border) && border != null)
+                    {
+                        border.enabled = isSelected;
+                        border.color = ColLevelSelectedBorder;
+                    }
+                }
             }
 
-            for (int i = 0; i < _levelButtons.Length; i++)
+            if (_startBattleButton != null)
             {
-                Button btn = _levelButtons[i];
-                if (btn == null)
-                {
-                    continue;
-                }
-
-                bool isSelected = (i + 1) == selectedLevelIndex;
-                Image bg = btn.GetComponent<Image>();
-                if (bg != null)
-                {
-                    bg.color = isSelected ? ColLevelSelectedBg : ColLevelNormalBg;
-                }
-
-                if (_levelSelectionBorders.TryGetValue(btn, out Image border) && border != null)
-                {
-                    border.enabled = isSelected;
-                    border.color = ColLevelSelectedBorder;
-                }
+                bool canStart = _prepLevel != null && _prepLevel.LevelIndex <= unlockedMax;
+                _startBattleButton.interactable = canStart;
             }
         }
 

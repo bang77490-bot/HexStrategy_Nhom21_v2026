@@ -28,6 +28,7 @@ namespace HexStrategy.Data
         private readonly int _alivePlayerUnits;
         private readonly int _aliveEnemyUnits;
         private readonly string _errorReason;
+        private readonly string _playerName;
 
         private SaveSlotInfo(
             int slotIndex,
@@ -39,7 +40,8 @@ namespace HexStrategy.Data
             DateTime? savedAtUtc,
             int alivePlayerUnits,
             int aliveEnemyUnits,
-            string errorReason)
+            string errorReason,
+            string playerName)
         {
             if (slotIndex < 1)
             {
@@ -56,6 +58,7 @@ namespace HexStrategy.Data
             _alivePlayerUnits = alivePlayerUnits < 0 ? 0 : alivePlayerUnits;
             _aliveEnemyUnits = aliveEnemyUnits < 0 ? 0 : aliveEnemyUnits;
             _errorReason = errorReason ?? string.Empty;
+            _playerName = playerName ?? string.Empty;
         }
 
         public int SlotIndex => _slotIndex;
@@ -68,6 +71,7 @@ namespace HexStrategy.Data
         public int AlivePlayerUnits => _alivePlayerUnits;
         public int AliveEnemyUnits => _aliveEnemyUnits;
         public string ErrorReason => _errorReason;
+        public string PlayerName => _playerName;
 
         public bool IsOccupied => _status != SaveSlotStatus.Empty;
         public bool IsLoadable => _status == SaveSlotStatus.Valid;
@@ -84,7 +88,8 @@ namespace HexStrategy.Data
                 savedAtUtc: null,
                 alivePlayerUnits: 0,
                 aliveEnemyUnits: 0,
-                errorReason: string.Empty);
+                errorReason: string.Empty,
+                playerName: string.Empty);
         }
 
         public static SaveSlotInfo CreateValid(
@@ -95,7 +100,8 @@ namespace HexStrategy.Data
             int currentRound,
             DateTime savedAtUtc,
             int alivePlayerUnits,
-            int aliveEnemyUnits)
+            int aliveEnemyUnits,
+            string playerName = CampaignProfile.DefaultPlayerName)
         {
             return new SaveSlotInfo(
                 slotIndex,
@@ -107,7 +113,8 @@ namespace HexStrategy.Data
                 savedAtUtc.Kind == DateTimeKind.Utc ? savedAtUtc : savedAtUtc.ToUniversalTime(),
                 alivePlayerUnits,
                 aliveEnemyUnits,
-                errorReason: string.Empty);
+                errorReason: string.Empty,
+                playerName: string.IsNullOrWhiteSpace(playerName) ? CampaignProfile.DefaultPlayerName : playerName.Trim());
         }
 
         public static SaveSlotInfo CreateCorrupted(int slotIndex, string errorReason)
@@ -122,7 +129,8 @@ namespace HexStrategy.Data
                 savedAtUtc: null,
                 alivePlayerUnits: 0,
                 aliveEnemyUnits: 0,
-                errorReason: errorReason ?? "Save file is corrupted or unreadable.");
+                errorReason: errorReason ?? "Save file is corrupted or unreadable.",
+                playerName: string.Empty);
         }
     }
 

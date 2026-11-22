@@ -79,7 +79,8 @@ namespace HexStrategy.Data
                 JsonValidationHelper.RequireFloat(obj, "triangleDisadvantageMultiplier", "balance.combat", exFactory),
                 JsonValidationHelper.RequireFloat(obj, "flankingMultiplier", "balance.combat", exFactory),
                 JsonValidationHelper.RequireFloat(obj, "counterAttackMultiplier", "balance.combat", exFactory),
-                JsonValidationHelper.RequireInt(obj, "minFinalDamage", "balance.combat", exFactory));
+                JsonValidationHelper.RequireInt(obj, "minFinalDamage", "balance.combat", exFactory),
+                JsonValidationHelper.RequireFloat(obj, "remainingMpAttackBonusPerPoint", "balance.combat", exFactory));
         }
 
         private static ScoringBalance ParseScoring(JObject root, Func<string, Exception> exFactory)
@@ -172,7 +173,8 @@ namespace HexStrategy.Data
                             cooldownTurns,
                             maxUsesPerBattle: maxUsesPerBattle,
                             damageMultiplier: JsonValidationHelper.RequireFloat(skillObj, "damageMultiplier", ctx, exFactory),
-                            triggersCounter: JsonValidationHelper.RequireBool(skillObj, "triggersCounter", ctx, exFactory));
+                            triggersCounter: JsonValidationHelper.RequireBool(skillObj, "triggersCounter", ctx, exFactory),
+                            healPerTargetHit: JsonValidationHelper.OptionalInt(skillObj, "healPerTargetHit", 0, ctx, exFactory));
                         break;
 
                     case SkillType.PiercingThrust:
@@ -185,7 +187,9 @@ namespace HexStrategy.Data
                             maxUsesPerBattle: maxUsesPerBattle,
                             damageMultiplier: JsonValidationHelper.RequireFloat(skillObj, "damageMultiplier", ctx, exFactory),
                             lineLength: JsonValidationHelper.RequireInt(skillObj, "lineLength", ctx, exFactory),
-                            triggersCounter: JsonValidationHelper.RequireBool(skillObj, "triggersCounter", ctx, exFactory));
+                            triggersCounter: JsonValidationHelper.RequireBool(skillObj, "triggersCounter", ctx, exFactory),
+                            durationRounds: JsonValidationHelper.OptionalInt(skillObj, "durationRounds", 1, ctx, exFactory),
+                            movePointsPenalty: JsonValidationHelper.OptionalInt(skillObj, "movePointsPenalty", 0, ctx, exFactory));
                         break;
 
                     case SkillType.AttackBuff:

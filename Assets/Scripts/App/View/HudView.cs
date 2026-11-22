@@ -72,6 +72,9 @@ namespace HexStrategy.App.View
         [SerializeField] private Text _turnHeaderText;
         [SerializeField] private Text _objectiveText;
         [SerializeField] private Text _selectedUnitText;
+        [SerializeField] private GameObject _selectedUnitMpBadgeRoot;
+        [SerializeField] private Text _selectedUnitMpText;
+        [SerializeField] private Image _selectedUnitMpFill;
         [SerializeField] private Text _combatPreviewText;
         [SerializeField] private Text _resultTitleText;
         [SerializeField] private Text _resultSubtitleText;
@@ -95,6 +98,23 @@ namespace HexStrategy.App.View
         [SerializeField] private Button _pauseToggleBgmButton;
         [SerializeField] private Button _pauseToggleSfxButton;
         [SerializeField] private Button _mainMenuMuteButton;
+        [SerializeField] private Button _mainMenuSettingsButton;
+        [SerializeField] private Button _startBattleButton;
+
+        [Header("Settings & Player Name Modals (Optional Inspector Bindings)")]
+        [SerializeField] private GameObject _settingsModalPanel;
+        [SerializeField] private Slider _settingsBgmSlider;
+        [SerializeField] private Text _settingsBgmValueText;
+        [SerializeField] private Slider _settingsSfxSlider;
+        [SerializeField] private Text _settingsSfxValueText;
+        [SerializeField] private Text _settingsUnlockStatusText;
+        [SerializeField] private InputField _unlockCodeInputField;
+        [SerializeField] private Button _unlockCodeConfirmButton;
+        [SerializeField] private Text _unlockCodeFeedbackText;
+        [SerializeField] private GameObject _playerNameModalPanel;
+        [SerializeField] private InputField _playerNameInputField;
+        [SerializeField] private Text _playerNameValidationText;
+        [SerializeField] private Button _playerNameConfirmButton;
 
         [Header("Enhanced Squad Prep & Skill Icons (Optional Inspector Bindings)")]
         [SerializeField] private Button[] _levelButtons;
@@ -144,8 +164,10 @@ namespace HexStrategy.App.View
         private bool _lastSfxMuted;
         private int _activeMaxTurnLimit;
         private BattleSession _activeSession;
+        private BalanceConfig _balanceConfig;
         private LevelDefinition _prepLevel;
         private int _prepUnlockedLevelIndex = 1;
+        private string _currentPlayerName = CampaignProfile.DefaultPlayerName;
         private readonly List<UnitClass> _prepDraftClasses = new List<UnitClass>();
 
         private BattleView _visualSource;
@@ -188,8 +210,14 @@ namespace HexStrategy.App.View
         public event Action<int> OnLoadSlotSelected;
         public event Action<int> OnDeleteSaveSlotRequested;
         public event Action OnSaveLoadModalCancelled;
+        public event Action OnOpenSettingsClicked;
+        public event Action OnCloseSettingsClicked;
+        public event Action<string> OnUnlockCodeSubmitted;
+        public event Action<string> OnPlayerNameConfirmed;
+        public event Action OnPlayerNameCancelled;
 
         public AppScreenState CurrentScreen => _currentScreen;
+        public string CurrentPlayerName => _currentPlayerName;
         public string LastNotification => _lastNotification;
         public string LastStartupErrorMessage => _lastStartupErrorMessage;
         public float LastNotificationDuration => _lastNotificationDuration;
@@ -214,8 +242,12 @@ namespace HexStrategy.App.View
         {
             _isHelpVisible = false;
             _saveLoadModalMode = SaveLoadModalMode.Hidden;
+            _isSettingsModalOpen = false;
+            _isPlayerNameModalOpen = false;
             SetActiveSafe(_helpReferencePanel, false);
             SetActiveSafe(_saveLoadModalPanel, false);
+            SetActiveSafe(_settingsModalPanel, false);
+            SetActiveSafe(_playerNameModalPanel, false);
             SetActiveSafe(_combatPreviewPanel, false);
             SetActiveSafe(_notificationPanel, false);
             ApplyMinimalistUiThemeFallback();
@@ -253,13 +285,28 @@ namespace HexStrategy.App.View
             _visualSource = battleView;
         }
 
+        public void BindBalanceConfig(BalanceConfig balanceConfig)
+        {
+            _balanceConfig = balanceConfig;
+        }
+
+        public void SetPlayerName(string playerName)
+        {
+            _currentPlayerName = CampaignProfile.TryValidatePlayerName(playerName, out string normalized, out _)
+                ? normalized
+                : CampaignProfile.DefaultPlayerName;
+        }
+
         public void ShowMainMenu(bool hasSavedBattle)
         {
             _hasSavedBattle = hasSavedBattle;
             HideSaveLoadModal();
+            HideSettingsModal();
+            HidePlayerNameModal();
             ShowAiActionBanner(null);
             SetScreen(AppScreenState.MainMenu);
             HideLegacyMainMenuSubtitle();
+            EnsureMainMenuSettingsButtonBound();
             RefreshAudioButtonStates(_lastBgmMuted, _lastSfxMuted);
             if (_continueButton != null)
             {
@@ -458,19 +505,25 @@ namespace HexStrategy.App.View
             {
                 _selectedUnitText.text = $"ĐANG DIỄN RA LƯỢT ĐỊCH (AI):\n{message}";
             }
+
+            SetSelectedUnitMpGaugeVisible(false);
         }
 
         public void ShowSelectedUnit(Unit unit, TerrainType currentTerrain)
         {
             UpdateSkillButtons(unit);
+            EnsureSelectedUnitMpGaugeBound();
 
             if (_selectedUnitText == null)
             {
                 return;
             }
 
+            _selectedUnitText.supportRichText = true;
+
             if (unit == null)
             {
+                SetSelectedUnitMpGaugeVisible(false);
                 if (_activeSession != null && _activeSession.CurrentPhase == TurnPhase.SquadPrep)
                 {
                     _selectedUnitText.text =
@@ -479,16 +532,27 @@ namespace HexStrategy.App.View
                 }
                 else
                 {
-                    _selectedUnitText.text = "Chưa chọn đơn vị (Nhấp quân đồng minh hoặc nhấn Tab)";
+                    _selectedUnitText.text =
+                        $"Chưa chọn đơn vị (Nhấp quân đồng minh hoặc nhấn Tab)\n{BuildTerrainCostLegend()}";
                 }
 
                 return;
             }
 
+            int maxMp = unit.GetEffectiveMovePoints();
+            int remainingMp = unit.RemainingMovePoints;
+            int mpAtkBonusPct = ComputeMpAttackBonusPercent(remainingMp);
+            UpdateSelectedUnitMpGauge(remainingMp, maxMp);
+
+            string mpHexColor = remainingMp <= 0
+                ? "#E87A70"
+                : (remainingMp < maxMp ? "#F6C756" : "#6CE6D2");
+            string factionVi = unit.Faction == Faction.Player ? "Phe ta" : "Địch";
+
             var sb = new StringBuilder();
-            sb.Append($"{unit.Id} [{FormatUnitClassLabel(unit.UnitClass)}] ({unit.Faction})  ");
-            sb.Append($"HP: {unit.CurrentHp}/{unit.MaxHp} | ATK: {unit.Atk} | DEF: {unit.Def}\n");
-            sb.Append($"Di chuyển: {unit.RemainingMovePoints}/{unit.GetEffectiveMovePoints()} | Tầm: {unit.MinRange}..{unit.GetEffectiveMaxRange(currentTerrain)} ({currentTerrain})");
+            sb.Append($"<b>{unit.Id}</b> [{FormatUnitClassLabel(unit.UnitClass)}] ({factionVi})  ");
+            sb.Append($"HP: <b>{unit.CurrentHp}/{unit.MaxHp}</b> | ATK: {unit.Atk} | DEF: {unit.Def}\n");
+            sb.Append($"<color={mpHexColor}><b>MP: {remainingMp}/{maxMp} (+{mpAtkBonusPct}% ATK)</b></color> | Tầm: {unit.MinRange}..{unit.GetEffectiveMaxRange(currentTerrain)} | Ô đứng: {FormatTerrainCompact(currentTerrain)}");
 
             if (unit.Skills.Count > 0)
             {
@@ -497,7 +561,7 @@ namespace HexStrategy.App.View
                 {
                     ISkill skill = unit.Skills[i];
                     string statusText = FormatSkillStatus(skill);
-                    sb.Append($"[{i + 1}] {skill.SkillId} ({statusText})  ");
+                    sb.Append($"[{i + 1}] {FormatShortSkillTitle(skill.SkillType, skill.SkillId)} ({statusText})  ");
                 }
             }
 
@@ -520,12 +584,339 @@ namespace HexStrategy.App.View
                 sb.Append($" | ATK +{bonusPct}%");
             }
 
+            int activeMpPenalty = unit.GetActiveMovePointsPenalty();
+            int pendingMpPenalty = unit.GetPendingMovePointsPenalty();
+            if (activeMpPenalty > 0)
+            {
+                sb.Append($" | <color=#E87A70>-{activeMpPenalty} MP LƯỢT NÀY</color>");
+            }
+            else if (pendingMpPenalty > 0)
+            {
+                sb.Append($" | <color=#F2A66B>LƯỢT SAU -{pendingMpPenalty} MP</color>");
+            }
+
             if (unit.IsEnragedPhase)
             {
                 sb.Append(" | BOSS PHA 2");
             }
 
             _selectedUnitText.text = sb.ToString();
+        }
+
+        public void ShowMovePreview(MovePreview preview, Unit selectedUnit)
+        {
+            if (_combatPreviewPanel != null)
+            {
+                _combatPreviewPanel.SetActive(true);
+            }
+
+            if (_combatPreviewText == null)
+            {
+                return;
+            }
+
+            _combatPreviewText.supportRichText = true;
+            string terrainName = FormatTerrainLabel(preview.TerrainType);
+            string terrainBonus = FormatTerrainEffectsSuffix(preview.TerrainType, preview.TerrainDefenseBonus, preview.TerrainAttackMultiplier);
+
+            if (preview.CanMove)
+            {
+                string stepLabel = preview.StepCount == 1 ? "1 bước" : $"{preview.StepCount} bước";
+                int afterBonusPct = ComputeMpAttackBonusPercent(preview.RemainingMovePointsAfter);
+                _combatPreviewText.text =
+                    $"<color=#6CE6D2><b>DI CHUYỂN → {terrainName}</b></color>\n" +
+                    $"Địa hình: <b>{preview.TileMoveCost} MP</b>{terrainBonus}\n" +
+                    $"Đường đi ({stepLabel}): <color=#FFE066><b>-{preview.PathMoveCost} MP</b></color> → Còn <b>{preview.RemainingMovePointsAfter}/{preview.MaxMovePoints} MP</b> (ATK +{afterBonusPct}%)";
+                return;
+            }
+
+            switch (preview.BlockReason)
+            {
+                case MoveBlockReason.InsufficientMovePoints:
+                    _combatPreviewText.text =
+                        $"<color=#FF7868><b>KHÔNG ĐỦ MP → {terrainName}</b></color>\n" +
+                        $"Địa hình: <b>{preview.TileMoveCost} MP</b>{terrainBonus}\n" +
+                        $"Cần <b>{preview.PathMoveCost} MP</b> (Hiện còn <b>{preview.RemainingMovePointsBefore}/{preview.MaxMovePoints} MP</b> — thiếu <b>{preview.MissingMovePoints} MP</b>)";
+                    break;
+
+                case MoveBlockReason.OutOfMovePoints:
+                    _combatPreviewText.text =
+                        $"<color=#FF7868><b>ĐÃ HẾT MP → {terrainName}</b></color>\n" +
+                        $"Địa hình: <b>{preview.TileMoveCost} MP</b>{terrainBonus}\n" +
+                        $"Hiện còn <b>0/{preview.MaxMovePoints} MP</b> — Hãy Tấn công, Dùng kỹ năng hoặc Chờ";
+                    break;
+
+                case MoveBlockReason.ImpassableTerrain:
+                    _combatPreviewText.text =
+                        $"<color=#F2A66B><b>CHƯỚNG NGẠI → {terrainName}</b></color>\n" +
+                        "Không thể đi qua hay đâm xuyên\n" +
+                        "(Cung thủ vẫn bắn cầu vồng vượt qua đá)";
+                    break;
+
+                case MoveBlockReason.PathBlocked:
+                    _combatPreviewText.text =
+                        $"<color=#FF7868><b>BỊ CHẶN LỐI → {terrainName}</b></color>\n" +
+                        $"Địa hình: <b>{preview.TileMoveCost} MP</b>{terrainBonus}\n" +
+                        "Không có đường vòng trống do vật cản hoặc quân khác chắn kín";
+                    break;
+
+                default:
+                    HideCombatPreview();
+                    break;
+            }
+        }
+
+        public void ShowTerrainPreview(HexTile tile, Unit occupant = null)
+        {
+            if (tile == null)
+            {
+                HideCombatPreview();
+                return;
+            }
+
+            if (_combatPreviewPanel != null)
+            {
+                _combatPreviewPanel.SetActive(true);
+            }
+
+            if (_combatPreviewText == null)
+            {
+                return;
+            }
+
+            _combatPreviewText.supportRichText = true;
+            string terrainName = FormatTerrainLabel(tile.TerrainType);
+            string terrainCost = tile.IsPassable ? $"<b>{tile.MoveCost} MP</b>" : "<b>Không thể đi qua</b>";
+            string terrainBonus = tile.IsPassable
+                ? FormatTerrainEffectsSuffix(tile.TerrainType, tile.DefenseBonus, tile.AttackMultiplier)
+                : " | Chặn di chuyển & đâm xuyên";
+
+            var sb = new StringBuilder();
+            sb.Append($"<color=#F6C756><b>ĐỊA HÌNH: {terrainName}</b></color>");
+            if (tile.IsDefensePoint)
+            {
+                sb.Append("  <color=#FFE066>[CHỐT PHÒNG THỦ]</color>");
+            }
+
+            sb.Append($"\nChi phí di chuyển: {terrainCost}{terrainBonus}");
+
+            if (occupant != null && occupant.IsAlive)
+            {
+                string factionLabel = occupant.Faction == Faction.Player ? "Phe ta" : "Địch";
+                sb.Append($"\n{occupant.Id} [{FormatShortVietnameseClass(occupant.UnitClass)} - {factionLabel}] | HP {occupant.CurrentHp}/{occupant.MaxHp} | MP {occupant.RemainingMovePoints}/{occupant.GetEffectiveMovePoints()}");
+            }
+
+            _combatPreviewText.text = sb.ToString();
+        }
+
+        private void EnsureSelectedUnitMpGaugeBound()
+        {
+            if (_selectedUnitMpBadgeRoot != null && _selectedUnitMpText != null && _selectedUnitMpFill != null)
+            {
+                return;
+            }
+
+            if (_battleHudPanel == null)
+            {
+                return;
+            }
+
+            Transform unitBox = _battleHudPanel.transform.Find("BottomBar/SelectedUnitBox");
+            if (unitBox == null)
+            {
+                return;
+            }
+
+            Transform existingBadge = unitBox.Find("MpGaugeBadge");
+            if (existingBadge != null)
+            {
+                _selectedUnitMpBadgeRoot = existingBadge.gameObject;
+                Transform labelTf = existingBadge.Find("MpGaugeText");
+                if (labelTf != null) _selectedUnitMpText = labelTf.GetComponent<Text>();
+                Transform fillTf = existingBadge.Find("MpBarTrack/MpBarFill");
+                if (fillTf != null) _selectedUnitMpFill = fillTf.GetComponent<Image>();
+                return;
+            }
+
+            // Runtime fallback for existing scenes not yet rebuilt by IronHexSceneUiBuilder
+            var badgeGo = new GameObject("MpGaugeBadge", typeof(RectTransform), typeof(Image));
+            badgeGo.transform.SetParent(unitBox, worldPositionStays: false);
+            RectTransform brt = badgeGo.GetComponent<RectTransform>();
+            brt.anchorMin = new Vector2(1f, 0.5f);
+            brt.anchorMax = new Vector2(1f, 0.5f);
+            brt.pivot = new Vector2(1f, 0.5f);
+            brt.anchoredPosition = new Vector2(-12f, 0f);
+            brt.sizeDelta = new Vector2(128f, 66f);
+
+            Image badgeBg = badgeGo.GetComponent<Image>();
+            ApplySlicedUiSprite(badgeBg, ResolveUiSprite(UiSpriteKind.SubPanel));
+            badgeBg.color = new Color(0.16f, 0.14f, 0.11f, 0.96f);
+            badgeBg.raycastTarget = false;
+
+            var txtGo = new GameObject("MpGaugeText", typeof(RectTransform), typeof(Text));
+            txtGo.transform.SetParent(badgeGo.transform, worldPositionStays: false);
+            RectTransform trt = txtGo.GetComponent<RectTransform>();
+            trt.anchorMin = new Vector2(0f, 0.42f);
+            trt.anchorMax = new Vector2(1f, 1f);
+            trt.offsetMin = new Vector2(6f, 0f);
+            trt.offsetMax = new Vector2(-6f, -4f);
+            Text txt = txtGo.GetComponent<Text>();
+            txt.font = ResolveUiFont();
+            txt.text = "MP 3/3";
+            txt.fontSize = 19;
+            txt.fontStyle = FontStyle.Bold;
+            txt.color = new Color(0.42f, 0.90f, 0.82f, 1.0f);
+            txt.alignment = TextAnchor.MiddleCenter;
+            txt.raycastTarget = false;
+
+            var trackGo = new GameObject("MpBarTrack", typeof(RectTransform), typeof(Image));
+            trackGo.transform.SetParent(badgeGo.transform, worldPositionStays: false);
+            RectTransform trackRt = trackGo.GetComponent<RectTransform>();
+            trackRt.anchorMin = new Vector2(0f, 0f);
+            trackRt.anchorMax = new Vector2(1f, 0f);
+            trackRt.pivot = new Vector2(0.5f, 0f);
+            trackRt.anchoredPosition = new Vector2(0f, 10f);
+            trackRt.sizeDelta = new Vector2(-20f, 12f);
+            Image trackImg = trackGo.GetComponent<Image>();
+            trackImg.color = new Color(0.08f, 0.08f, 0.10f, 0.92f);
+            trackImg.raycastTarget = false;
+
+            var fillGo = new GameObject("MpBarFill", typeof(RectTransform), typeof(Image));
+            fillGo.transform.SetParent(trackGo.transform, worldPositionStays: false);
+            RectTransform fillRt = fillGo.GetComponent<RectTransform>();
+            fillRt.anchorMin = new Vector2(0f, 0f);
+            fillRt.anchorMax = new Vector2(1f, 1f);
+            fillRt.offsetMin = Vector2.zero;
+            fillRt.offsetMax = Vector2.zero;
+            Image fillImg = fillGo.GetComponent<Image>();
+            fillImg.color = new Color(0.36f, 0.88f, 0.79f, 1.0f);
+            fillImg.raycastTarget = false;
+
+            if (_selectedUnitText != null)
+            {
+                RectTransform srt = _selectedUnitText.rectTransform;
+                if (srt.offsetMax.x > -146f)
+                {
+                    srt.offsetMax = new Vector2(-148f, srt.offsetMax.y);
+                }
+            }
+
+            _selectedUnitMpBadgeRoot = badgeGo;
+            _selectedUnitMpText = txt;
+            _selectedUnitMpFill = fillImg;
+        }
+
+        private void SetSelectedUnitMpGaugeVisible(bool visible)
+        {
+            if (_selectedUnitMpBadgeRoot != null)
+            {
+                _selectedUnitMpBadgeRoot.SetActive(visible);
+            }
+        }
+
+        private void UpdateSelectedUnitMpGauge(int remainingMp, int maxMp)
+        {
+            if (_selectedUnitMpBadgeRoot == null)
+            {
+                return;
+            }
+
+            _selectedUnitMpBadgeRoot.SetActive(true);
+            float ratio = maxMp > 0 ? Mathf.Clamp01((float)remainingMp / maxMp) : 0f;
+            Color accent = remainingMp <= 0
+                ? new Color(0.88f, 0.36f, 0.32f, 1.0f)
+                : (remainingMp < maxMp
+                    ? new Color(0.96f, 0.78f, 0.34f, 1.0f)
+                    : new Color(0.42f, 0.90f, 0.82f, 1.0f));
+
+            if (_selectedUnitMpText != null)
+            {
+                _selectedUnitMpText.text = $"MP {remainingMp}/{maxMp}";
+                _selectedUnitMpText.color = accent;
+            }
+
+            if (_selectedUnitMpFill != null)
+            {
+                _selectedUnitMpFill.color = accent;
+                RectTransform rt = _selectedUnitMpFill.rectTransform;
+                rt.anchorMin = new Vector2(0f, 0f);
+                rt.anchorMax = new Vector2(ratio, 1f);
+                rt.offsetMin = Vector2.zero;
+                rt.offsetMax = Vector2.zero;
+            }
+        }
+
+        private string BuildTerrainCostLegend()
+        {
+            int plainCost = _balanceConfig != null ? _balanceConfig.GetTerrainConfig(TerrainType.Plain).MoveCost : 1;
+            int forestCost = _balanceConfig != null ? _balanceConfig.GetTerrainConfig(TerrainType.Forest).MoveCost : 2;
+            int forestDef = _balanceConfig != null ? _balanceConfig.GetTerrainConfig(TerrainType.Forest).DefenseBonus : 3;
+            int hillCost = _balanceConfig != null ? _balanceConfig.GetTerrainConfig(TerrainType.Hill).MoveCost : 2;
+            int hillDef = _balanceConfig != null ? _balanceConfig.GetTerrainConfig(TerrainType.Hill).DefenseBonus : 2;
+            return $"<color=#D8CCB8>Chi phí MP: Đồng bằng {plainCost} MP | Rừng {forestCost} MP (+{forestDef} DEF) | Đồi {hillCost} MP (+{hillDef} DEF, +10% ATK, +1 Tầm Cung)</color>";
+        }
+
+        private string FormatTerrainCompact(TerrainType terrain)
+        {
+            if (_balanceConfig != null && _balanceConfig.Terrains.TryGetValue(terrain, out TerrainConfig cfg))
+            {
+                if (!cfg.IsPassable)
+                {
+                    return FormatTerrainLabel(terrain);
+                }
+
+                string bonus = FormatTerrainEffectsSuffix(terrain, cfg.DefenseBonus, cfg.AttackMultiplier);
+                return $"{FormatTerrainLabel(terrain)} ({cfg.MoveCost} MP{bonus})";
+            }
+
+            return FormatTerrainLabel(terrain);
+        }
+
+        private string FormatTerrainEffectsSuffix(TerrainType terrain, int defBonus, float atkMult)
+        {
+            var parts = new List<string>(3);
+            if (defBonus > 0)
+            {
+                parts.Add($"+{defBonus} DEF");
+            }
+
+            if (atkMult > 1.001f)
+            {
+                parts.Add($"+{Mathf.RoundToInt((atkMult - 1.0f) * 100f)}% ATK");
+            }
+
+            int archerBonus = _balanceConfig != null && _balanceConfig.Terrains.TryGetValue(terrain, out TerrainConfig cfg)
+                ? cfg.ArcherRangeBonus
+                : (terrain == TerrainType.Hill ? 1 : 0);
+            if (archerBonus > 0)
+            {
+                parts.Add($"+{archerBonus} Tầm Cung");
+            }
+
+            return parts.Count > 0 ? $" | {string.Join(", ", parts)}" : string.Empty;
+        }
+
+        private static string FormatTerrainLabel(TerrainType terrain)
+        {
+            switch (terrain)
+            {
+                case TerrainType.Plain: return "Đồng bằng (Plain)";
+                case TerrainType.Forest: return "Rừng (Forest)";
+                case TerrainType.Hill: return "Đồi (Hill)";
+                case TerrainType.Obstacle: return "Đá (Obstacle)";
+                default: return terrain.ToString();
+            }
+        }
+
+        private int ComputeMpAttackBonusPercent(int remainingMp)
+        {
+            if (remainingMp <= 0)
+            {
+                return 0;
+            }
+
+            float perMp = _balanceConfig != null ? _balanceConfig.Combat.RemainingMpAttackBonusPerPoint : 0.08f;
+            return Mathf.RoundToInt(perMp * remainingMp * 100f);
         }
 
         public void ShowCombatPreview(CombatPreview preview, Unit attacker, Unit defender)
@@ -537,19 +928,22 @@ namespace HexStrategy.App.View
 
             if (_combatPreviewText != null && attacker != null && defender != null)
             {
+                _combatPreviewText.supportRichText = true;
                 string triLabel = preview.TriangleRelation == TriangleRelation.Advantage
                     ? "Khắc chế (+25%)"
                     : (preview.TriangleRelation == TriangleRelation.Disadvantage ? "Bị khắc (-20%)" : "Trung tính");
+                string mpColor = preview.MpAttackBonusPercent > 0 ? "#6CE6D2" : "#D8CCB8";
+                string mpLabel = $"<color={mpColor}><b>MP còn {preview.AttackerRemainingMp}/{attacker.GetEffectiveMovePoints()} (+{preview.MpAttackBonusPercent}% ATK)</b></color>";
                 string flankLabel = preview.IsFlanking ? " | FLANKING (+20%)" : string.Empty;
                 string hillLabel = preview.HasHillAttackBonus ? " | HILL (+10%)" : string.Empty;
                 string counterLabel = preview.WillTriggerCounter
                     ? $"Phản công: -{preview.ExpectedCounterDamage} HP"
                     : "Không bị phản công";
-                string lethalLabel = preview.IsLethal ? " [KẾT LIỄU]" : string.Empty;
+                string lethalLabel = preview.IsLethal ? " <color=#FFE066><b>[KẾT LIỄU]</b></color>" : string.Empty;
 
                 _combatPreviewText.text =
-                    $"{attacker.UnitClass} -> {defender.UnitClass}: -{preview.ExpectedDamage} HP{lethalLabel}\n" +
-                    $"{triLabel}{flankLabel}{hillLabel}\n" +
+                    $"<b>{attacker.UnitClass} → {defender.UnitClass}: <color=#FF7868>-{preview.ExpectedDamage} HP</color></b>{lethalLabel}\n" +
+                    $"{mpLabel} | {triLabel}{flankLabel}{hillLabel}\n" +
                     $"{counterLabel}";
             }
         }
@@ -563,16 +957,23 @@ namespace HexStrategy.App.View
 
             if (_combatPreviewText != null)
             {
+                _combatPreviewText.supportRichText = true;
                 switch (preview.SkillType)
                 {
                     case SkillType.Heal:
                         _combatPreviewText.text = $"{skillId}: Hồi +{preview.EstimatedHeal} HP (1 lần/trận)";
                         break;
                     case SkillType.Whirlwind:
-                        _combatPreviewText.text = $"{skillId}: Chém quay {preview.AffectedTargetsCount} địch xung quanh — Tổng -{preview.EstimatedDamage} HP (Không phản công)";
+                        string healSuffix = preview.EstimatedHeal > 0
+                            ? $" | <color=#6CE6A0><b>Hồi +{preview.EstimatedHeal} HP</b></color> (+2 HP/địch)"
+                            : " | Hồi +2 HP/địch (đang đầy HP)";
+                        _combatPreviewText.text = $"{skillId}: Chém quay {preview.AffectedTargetsCount} địch xung quanh — Tổng -{preview.EstimatedDamage} HP{healSuffix} (Không phản công)";
                         break;
                     case SkillType.PiercingThrust:
-                        _combatPreviewText.text = $"{skillId}: Đâm xuyên 2 ô trúng {preview.AffectedTargetsCount} địch — Tổng -{preview.EstimatedDamage} HP (Không phản công)";
+                        string mpPenaltySuffix = preview.AppliedMovePointsPenalty > 0
+                            ? $" | <color=#F2A66B><b>Trừ -{preview.AppliedMovePointsPenalty} MP địch lượt sau</b></color>"
+                            : string.Empty;
+                        _combatPreviewText.text = $"{skillId}: Đâm xuyên 2 ô trúng {preview.AffectedTargetsCount} địch — Tổng -{preview.EstimatedDamage} HP{mpPenaltySuffix} (Không phản công)";
                         break;
                     case SkillType.AttackBuff:
                         int atkPct = Mathf.RoundToInt(preview.GrantedAttackBonusMultiplier * 100f);
@@ -814,9 +1215,13 @@ namespace HexStrategy.App.View
                 return;
             }
 
+            string commanderSuffix = !string.IsNullOrWhiteSpace(_currentPlayerName)
+                ? $"  |  Chỉ huy: {_currentPlayerName}"
+                : string.Empty;
+
             if (phase == TurnPhase.SquadPrep)
             {
-                _turnHeaderText.text = "XẾP ĐỘI HÌNH ĐẦU TRẬN (2 HÀNG ĐẦU)";
+                _turnHeaderText.text = $"XẾP ĐỘI HÌNH ĐẦU TRẬN (2 HÀNG ĐẦU){commanderSuffix}";
                 return;
             }
 
@@ -824,7 +1229,7 @@ namespace HexStrategy.App.View
                 ? "Lượt Người chơi"
                 : (phase == TurnPhase.EnemyPhase ? "Lượt Địch (AI)" : phase.ToString());
             string roundPart = maxTurns > 0 ? $"Vòng {round}/{maxTurns}" : $"Vòng {round}";
-            _turnHeaderText.text = $"{roundPart} — {phaseLabel}";
+            _turnHeaderText.text = $"{roundPart} — {phaseLabel}{commanderSuffix}";
         }
 
         private void UpdateEndTurnButtonLabel(TurnPhase phase)
@@ -879,10 +1284,12 @@ namespace HexStrategy.App.View
                 return;
             }
 
+            bool isLocked = _prepLevel.LevelIndex > _prepUnlockedLevelIndex;
+            string lockNote = isLocked ? " [ĐÃ KHÓA]" : string.Empty;
             var sb = new StringBuilder();
-            sb.AppendLine($"Màn {_prepLevel.LevelIndex}/7: {_prepLevel.Title}");
+            sb.AppendLine($"Chỉ huy: {_currentPlayerName}  |  Màn {_prepLevel.LevelIndex}/7: {_prepLevel.Title}{lockNote}");
             sb.AppendLine($"Bản đồ: {_prepLevel.GridWidth}x{_prepLevel.GridHeight} | Mục tiêu: {FormatObjective(_prepLevel.ObjectiveType, _prepLevel.TargetTurns)}");
-            sb.AppendLine($"Lượt chuẩn: {_prepLevel.ParTurns} (Tối đa {_prepLevel.MaxTurnLimit}) | Mở khóa: Màn {_prepUnlockedLevelIndex}");
+            sb.AppendLine($"Lượt chuẩn: {_prepLevel.ParTurns} (Tối đa {_prepLevel.MaxTurnLimit}) | Đã mở khóa: Màn 1..{_prepUnlockedLevelIndex}/7");
             sb.Append($"Giới hạn đội hình: {_prepDraftClasses.Count}/{_prepLevel.MaxSquadSlots} slot");
 
             _squadPrepSummaryText.text = sb.ToString();

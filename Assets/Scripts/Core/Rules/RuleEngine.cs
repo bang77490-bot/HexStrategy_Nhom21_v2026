@@ -36,9 +36,21 @@ namespace HexStrategy.Core.Rules
             return TriangleRelation.Neutral;
         }
 
+        public int ComputeMpAttackBonusPercent(int remainingMovePoints)
+        {
+            if (remainingMovePoints <= 0 || _balance.Combat.RemainingMpAttackBonusPerPoint <= 0f)
+            {
+                return 0;
+            }
+
+            double bonusFraction = Math.Round((double)_balance.Combat.RemainingMpAttackBonusPerPoint * remainingMovePoints, 6);
+            return (int)Math.Round(bonusFraction * 100.0, MidpointRounding.AwayFromZero);
+        }
+
         public IDamageCalculator BuildDamagePipeline(DamageRequest request)
         {
             IDamageCalculator pipeline = new BaseDamageCalculator();
+            pipeline = new RemainingMpAttackDecorator(pipeline, _balance.Combat.RemainingMpAttackBonusPerPoint);
             pipeline = new AttackBuffDecorator(pipeline);
             pipeline = new TriangleModifierDecorator(
                 pipeline,
@@ -65,7 +77,8 @@ namespace HexStrategy.Core.Rules
             BattleSession session,
             Unit attacker,
             HexCoord attackerPos,
-            Unit defender)
+            Unit defender,
+            int? attackerRemainingMpOverride = null)
         {
             if (session == null)
             {
@@ -87,7 +100,9 @@ namespace HexStrategy.Core.Rules
                 attackerTile,
                 defenderTile,
                 isFlanking,
-                isCounter: false);
+                isCounter: false,
+                skillDamageMultiplier: 1.0f,
+                attackerRemainingMovePoints: attackerRemainingMpOverride);
             DamageCalculation primaryCalc = BuildDamagePipeline(primaryRequest).Evaluate(primaryRequest);
             int expectedDamage = primaryCalc.ComputeFinalDamage(_balance.Combat.MinFinalDamage);
             bool isLethal = expectedDamage >= defender.CurrentHp;
@@ -116,7 +131,9 @@ namespace HexStrategy.Core.Rules
                 primaryCalc.IsFlanking,
                 primaryCalc.HasHillAttackBonus,
                 willTriggerCounter,
-                isLethal);
+                isLethal,
+                primaryCalc.AttackerRemainingMp,
+                primaryCalc.MpAttackBonusPercent);
         }
 
         public CombatResolution ResolveAttack(BattleSession session, Unit attacker, Unit defender)

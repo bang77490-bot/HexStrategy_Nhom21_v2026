@@ -12,6 +12,7 @@ namespace HexStrategy.Core.Patterns
         private readonly bool _isFlanking;
         private readonly bool _isCounter;
         private readonly float _skillDamageMultiplier;
+        private readonly int _attackerRemainingMovePoints;
 
         public DamageRequest(
             Unit attacker,
@@ -20,7 +21,8 @@ namespace HexStrategy.Core.Patterns
             HexTile defenderTile,
             bool isFlanking,
             bool isCounter,
-            float skillDamageMultiplier = 1.0f)
+            float skillDamageMultiplier = 1.0f,
+            int? attackerRemainingMovePoints = null)
         {
             _attacker = attacker ?? throw new ArgumentNullException(nameof(attacker));
             _defender = defender ?? throw new ArgumentNullException(nameof(defender));
@@ -29,6 +31,8 @@ namespace HexStrategy.Core.Patterns
             _isFlanking = isFlanking;
             _isCounter = isCounter;
             _skillDamageMultiplier = skillDamageMultiplier > 0f ? skillDamageMultiplier : 1.0f;
+            int rawRemainingMp = attackerRemainingMovePoints ?? attacker.RemainingMovePoints;
+            _attackerRemainingMovePoints = rawRemainingMp > 0 ? rawRemainingMp : 0;
         }
 
         public Unit Attacker => _attacker;
@@ -38,5 +42,6 @@ namespace HexStrategy.Core.Patterns
         public bool IsFlanking => _isFlanking;
         public bool IsCounter => _isCounter;
         public float SkillDamageMultiplier => _skillDamageMultiplier;
+        public int AttackerRemainingMovePoints => _attackerRemainingMovePoints;
     }
 }

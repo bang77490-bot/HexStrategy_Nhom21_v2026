@@ -77,8 +77,9 @@ namespace HexStrategy.App.View
                     SpawnSlashArc(targetWorld, 0f, 2.75f, spinColor, 0.48f, 540f);
                     SpawnSlashArc(targetWorld, 180f, 2.55f, new Color(1.0f, 0.85f, 0.35f, 0.95f), 0.48f, 540f);
                     SpawnRingBurst(targetWorld, 0.80f, 2.95f, new Color(1.0f, 0.42f, 0.14f, 0.75f), 0.48f);
+                    SpawnRingBurst(targetWorld, 0.35f, 1.45f, new Color(0.28f, 0.92f, 0.52f, 0.85f), 0.42f);
                     TriggerUnitThump(casterId, 1.14f, 0.30f);
-                    SpawnFloatingText(targetCoord, "CHÉM QUAY!", spinColor, 0.82f);
+                    SpawnFloatingText(targetCoord, "CHÉM QUAY! (+HP)", spinColor, 0.84f);
                     break;
                 }
 
@@ -115,7 +116,7 @@ namespace HexStrategy.App.View
                     TriggerUnitLunge(casterId, delta, 0.24f);
                     SpawnBeamLine(originWorld, rayEndWorld, pierceColor, thickness: 0.42f, duration: 0.46f);
                     SpawnProjectileStreak(originWorld, rayEndWorld, new Color(0.95f, 0.88f, 1.0f, 1f), width: 1.35f, height: 0.38f, duration: 0.38f);
-                    SpawnFloatingText(targetCoord, "ĐÂM XUYÊN!", pierceColor, 0.82f);
+                    SpawnFloatingText(targetCoord, "ĐÂM XUYÊN! (-1 MP)", pierceColor, 0.84f);
                     break;
                 }
 
@@ -895,6 +896,8 @@ namespace HexStrategy.App.View
                 case TileHighlightKind.Deployment: return new Color(0.14f, 0.86f, 0.70f, 0.44f);
                 case TileHighlightKind.EnemyActor: return new Color(1.0f, 0.74f, 0.14f, 0.64f);
                 case TileHighlightKind.EnemyTarget: return new Color(1.0f, 0.24f, 0.28f, 0.46f);
+                case TileHighlightKind.MovePath: return new Color(0.24f, 0.92f, 0.86f, 0.60f);
+                case TileHighlightKind.MoveBlocked: return new Color(0.92f, 0.26f, 0.22f, 0.42f);
                 default: return new Color(1f, 1f, 1f, 0.35f);
             }
         }

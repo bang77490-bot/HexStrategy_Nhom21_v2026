@@ -111,6 +111,27 @@ namespace HexStrategy.App.View
                 flashSr.sortingOrder = SortTileVfxFlash;
                 flashSr.enabled = false;
                 _vfxTileFlashRenderers[coord] = flashSr;
+
+                // Pooled per-tile MP cost badge (shown cleanly on reachable tiles & hovered destinations)
+                var costGo = new GameObject($"MpCost_{coord.Q}_{coord.R}");
+                costGo.transform.SetParent(highlightsParent, worldPositionStays: false);
+                costGo.transform.position = new Vector3(worldPos.x, worldPos.y - 0.44f * _hexSize, -0.12f);
+                TextMesh costMesh = costGo.AddComponent<TextMesh>();
+                costMesh.text = string.Empty;
+                costMesh.fontSize = 32;
+                costMesh.fontStyle = FontStyle.Bold;
+                costMesh.characterSize = 0.056f * _hexSize;
+                costMesh.anchor = TextAnchor.MiddleCenter;
+                costMesh.alignment = TextAlignment.Center;
+                costMesh.color = Color.white;
+                MeshRenderer costMr = costGo.GetComponent<MeshRenderer>();
+                if (costMr != null)
+                {
+                    costMr.sortingOrder = SortUnitBadge;
+                    costMr.enabled = false;
+                }
+
+                _tileCostLabels[coord] = costMesh;
             }
         }
 

@@ -1,4 +1,5 @@
 using System;
+using HexStrategy.Core.Entities;
 using HexStrategy.Core.Exceptions;
 
 namespace HexStrategy.App.Bootstrap
@@ -69,6 +70,11 @@ namespace HexStrategy.App.Bootstrap
             }
 
             string raw = exception?.Message ?? string.Empty;
+            if (raw.IndexOf("locked", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return "Màn chơi này đang bị khóa! Hãy chiến thắng màn trước đó để mở khóa.";
+            }
+
             if (raw.IndexOf("deployment", StringComparison.OrdinalIgnoreCase) >= 0)
             {
                 return "Đội hình xuất quân phải nằm hoàn toàn trong 2 hàng đầu của bản đồ.";
@@ -89,6 +95,37 @@ namespace HexStrategy.App.Bootstrap
             return "Đội hình xuất quân chưa hợp lệ. Vui lòng kiểm tra lại vị trí và số lượng quân.";
         }
 
+        public static string FormatMoveBlockedReason(MovePreview preview)
+        {
+            string terrainVi = FormatTerrainName(preview.TerrainType);
+            switch (preview.BlockReason)
+            {
+                case MoveBlockReason.OutOfMovePoints:
+                    return $"Đơn vị đã hết điểm di chuyển trong lượt này (0/{preview.MaxMovePoints} MP) — hãy Tấn công, Dùng kỹ năng hoặc Chờ lượt.";
+
+                case MoveBlockReason.InsufficientMovePoints:
+                    return $"Không đủ MP để tới ô {terrainVi} (cần {preview.PathMoveCost} MP, hiện còn {preview.RemainingMovePointsBefore}/{preview.MaxMovePoints} MP).";
+
+                case MoveBlockReason.ImpassableTerrain:
+                    return "Không thể di chuyển vào ô Đá (Obstacle) — chướng ngại vật chắn lối.";
+
+                case MoveBlockReason.PathBlocked:
+                    return $"Lối đi tới ô {terrainVi} đang bị chặn kín bởi vật cản hoặc đơn vị khác.";
+
+                case MoveBlockReason.OccupiedTile:
+                    return "Ô đích đang có đơn vị khác đứng — không thể di chuyển đè lên.";
+
+                case MoveBlockReason.AlreadyActed:
+                    return "Đơn vị này đã hoàn thành hành động trong lượt hiện tại.";
+
+                case MoveBlockReason.OutOfBounds:
+                    return "Ô mục tiêu nằm ngoài phạm vi bản đồ.";
+
+                default:
+                    return "Ô đích không thể di chuyển tới ở trạng thái hiện tại.";
+            }
+        }
+
         public static string FormatInvalidMoveError(InvalidMoveException exception)
         {
             string raw = exception?.Message ?? string.Empty;
@@ -104,9 +141,24 @@ namespace HexStrategy.App.Bootstrap
                 return "Ô mục tiêu nằm ngoài phạm vi bản đồ.";
             }
 
+            if (raw.IndexOf("0 MovePoints remaining", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return "Đơn vị đã hết điểm di chuyển (0 MP) trong lượt này — hãy Tấn công, Dùng kỹ năng hoặc Chờ lượt.";
+            }
+
+            if (raw.IndexOf("Insufficient MovePoints", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return "Không đủ điểm di chuyển (MP) để đi tới ô đích hoặc vượt qua địa hình tốn MP này.";
+            }
+
+            if (raw.IndexOf("impassable", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return "Không thể di chuyển vào ô Đá (Obstacle) — chướng ngại vật chắn lối.";
+            }
+
             if (raw.IndexOf("unreachable", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                return "Ô đích không thể di chuyển tới (bị chặn hoặc vượt quá điểm di chuyển).";
+                return "Ô đích không thể di chuyển tới (bị chặn hoặc không đủ MP).";
             }
 
             if (raw.IndexOf("outside attack range", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -138,6 +190,18 @@ namespace HexStrategy.App.Bootstrap
             }
 
             return "Thao tác chiến thuật không hợp lệ ở vị trí hoặc trạng thái hiện tại.";
+        }
+
+        private static string FormatTerrainName(TerrainType terrain)
+        {
+            switch (terrain)
+            {
+                case TerrainType.Plain: return "Đồng bằng";
+                case TerrainType.Forest: return "Rừng";
+                case TerrainType.Hill: return "Đồi";
+                case TerrainType.Obstacle: return "Đá (Obstacle)";
+                default: return terrain.ToString();
+            }
         }
 
         public static string FormatGeneralDomainError(GameException exception)

@@ -11,6 +11,8 @@ namespace HexStrategy.Core.Entities
         private readonly bool _hasHillAttackBonus;
         private readonly bool _willTriggerCounter;
         private readonly bool _isLethal;
+        private readonly int _attackerRemainingMp;
+        private readonly int _mpAttackBonusPercent;
 
         public CombatPreview(
             int expectedDamage,
@@ -19,7 +21,9 @@ namespace HexStrategy.Core.Entities
             bool isFlanking,
             bool hasHillAttackBonus,
             bool willTriggerCounter,
-            bool isLethal)
+            bool isLethal,
+            int attackerRemainingMp = 0,
+            int mpAttackBonusPercent = 0)
         {
             if (expectedDamage < 0)
             {
@@ -36,6 +40,11 @@ namespace HexStrategy.Core.Entities
                 throw new InvalidMoveException("Expected counter damage must be 0 when counterattack does not trigger.");
             }
 
+            if (attackerRemainingMp < 0 || mpAttackBonusPercent < 0)
+            {
+                throw new InvalidMoveException("Remaining MP bonus preview values cannot be negative.");
+            }
+
             _expectedDamage = expectedDamage;
             _expectedCounterDamage = expectedCounterDamage;
             _triangleRelation = triangleRelation;
@@ -43,6 +52,8 @@ namespace HexStrategy.Core.Entities
             _hasHillAttackBonus = hasHillAttackBonus;
             _willTriggerCounter = willTriggerCounter;
             _isLethal = isLethal;
+            _attackerRemainingMp = attackerRemainingMp;
+            _mpAttackBonusPercent = mpAttackBonusPercent;
         }
 
         public int ExpectedDamage => _expectedDamage;
@@ -52,5 +63,7 @@ namespace HexStrategy.Core.Entities
         public bool HasHillAttackBonus => _hasHillAttackBonus;
         public bool WillTriggerCounter => _willTriggerCounter;
         public bool IsLethal => _isLethal;
+        public int AttackerRemainingMp => _attackerRemainingMp;
+        public int MpAttackBonusPercent => _mpAttackBonusPercent;
     }
 }

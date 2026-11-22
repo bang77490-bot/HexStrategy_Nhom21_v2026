@@ -15,46 +15,224 @@ namespace HexStrategy.Core.Rules
             _pathfinder = pathfinder ?? throw new ArgumentNullException(nameof(pathfinder));
         }
 
+        public MovePreview EvaluateMove(BattleSession session, Unit unit, HexCoord destination)
+        {
+            if (session == null)
+            {
+                throw new InvalidMoveException("BattleSession cannot be null.");
+            }
+
+            if (unit == null)
+            {
+                throw new InvalidMoveException("Unit cannot be null.");
+            }
+
+            int maxMp = unit.GetEffectiveMovePoints();
+            int remainingMp = unit.RemainingMovePoints;
+
+            if (!session.Grid.IsInBounds(destination))
+            {
+                return new MovePreview(
+                    destination,
+                    TerrainType.Plain,
+                    tileMoveCost: 1,
+                    terrainDefenseBonus: 0,
+                    terrainAttackMultiplier: 1.0f,
+                    pathMoveCost: 0,
+                    remainingMovePointsBefore: remainingMp,
+                    maxMovePoints: maxMp,
+                    remainingMovePointsAfter: remainingMp,
+                    stepCount: 0,
+                    blockReason: MoveBlockReason.OutOfBounds,
+                    path: Array.Empty<HexCoord>());
+            }
+
+            HexTile destTile = session.Grid.GetTile(destination);
+
+            if (destination == unit.Position)
+            {
+                return new MovePreview(
+                    destination,
+                    destTile.TerrainType,
+                    destTile.MoveCost,
+                    destTile.DefenseBonus,
+                    destTile.AttackMultiplier,
+                    pathMoveCost: 0,
+                    remainingMovePointsBefore: remainingMp,
+                    maxMovePoints: maxMp,
+                    remainingMovePointsAfter: remainingMp,
+                    stepCount: 0,
+                    blockReason: MoveBlockReason.SameTile,
+                    path: Array.Empty<HexCoord>());
+            }
+
+            if (!unit.IsAlive || unit.HasActed)
+            {
+                return new MovePreview(
+                    destination,
+                    destTile.TerrainType,
+                    destTile.MoveCost,
+                    destTile.DefenseBonus,
+                    destTile.AttackMultiplier,
+                    pathMoveCost: 0,
+                    remainingMovePointsBefore: remainingMp,
+                    maxMovePoints: maxMp,
+                    remainingMovePointsAfter: remainingMp,
+                    stepCount: 0,
+                    blockReason: MoveBlockReason.AlreadyActed,
+                    path: Array.Empty<HexCoord>());
+            }
+
+            if (!destTile.IsPassable)
+            {
+                return new MovePreview(
+                    destination,
+                    destTile.TerrainType,
+                    destTile.MoveCost,
+                    destTile.DefenseBonus,
+                    destTile.AttackMultiplier,
+                    pathMoveCost: 0,
+                    remainingMovePointsBefore: remainingMp,
+                    maxMovePoints: maxMp,
+                    remainingMovePointsAfter: remainingMp,
+                    stepCount: 0,
+                    blockReason: MoveBlockReason.ImpassableTerrain,
+                    path: Array.Empty<HexCoord>());
+            }
+
+            if (destTile.Occupant != null)
+            {
+                return new MovePreview(
+                    destination,
+                    destTile.TerrainType,
+                    destTile.MoveCost,
+                    destTile.DefenseBonus,
+                    destTile.AttackMultiplier,
+                    pathMoveCost: 0,
+                    remainingMovePointsBefore: remainingMp,
+                    maxMovePoints: maxMp,
+                    remainingMovePointsAfter: remainingMp,
+                    stepCount: 0,
+                    blockReason: MoveBlockReason.OccupiedTile,
+                    path: Array.Empty<HexCoord>());
+            }
+
+            IReadOnlyDictionary<HexCoord, int> reachable = _pathfinder.GetReachableTiles(session.Grid, unit);
+            if (reachable.TryGetValue(destination, out int reachableCost))
+            {
+                IReadOnlyList<HexCoord> shortestPath = _pathfinder.FindShortestPath(
+                    session.Grid,
+                    unit,
+                    destination,
+                    ignoreMoveLimit: false);
+                if (shortestPath != null && shortestPath.Count >= 2)
+                {
+                    int remainingAfter = Math.Max(0, remainingMp - reachableCost);
+                    return new MovePreview(
+                        destination,
+                        destTile.TerrainType,
+                        destTile.MoveCost,
+                        destTile.DefenseBonus,
+                        destTile.AttackMultiplier,
+                        pathMoveCost: reachableCost,
+                        remainingMovePointsBefore: remainingMp,
+                        maxMovePoints: maxMp,
+                        remainingMovePointsAfter: remainingAfter,
+                        stepCount: shortestPath.Count - 1,
+                        blockReason: MoveBlockReason.None,
+                        path: shortestPath);
+                }
+            }
+
+            // Compute shortest unconstrained path to distinguish insufficient MP vs completely walled-off path
+            IReadOnlyList<HexCoord> unlimitedPath = _pathfinder.FindShortestPath(
+                session.Grid,
+                unit,
+                destination,
+                ignoreMoveLimit: true);
+            if (unlimitedPath == null || unlimitedPath.Count < 2)
+            {
+                return new MovePreview(
+                    destination,
+                    destTile.TerrainType,
+                    destTile.MoveCost,
+                    destTile.DefenseBonus,
+                    destTile.AttackMultiplier,
+                    pathMoveCost: 0,
+                    remainingMovePointsBefore: remainingMp,
+                    maxMovePoints: maxMp,
+                    remainingMovePointsAfter: remainingMp,
+                    stepCount: 0,
+                    blockReason: MoveBlockReason.PathBlocked,
+                    path: Array.Empty<HexCoord>());
+            }
+
+            int requiredMp = 0;
+            for (int i = 1; i < unlimitedPath.Count; i++)
+            {
+                requiredMp += session.Grid.GetTile(unlimitedPath[i]).MoveCost;
+            }
+
+            MoveBlockReason mpReason = remainingMp <= 0
+                ? MoveBlockReason.OutOfMovePoints
+                : MoveBlockReason.InsufficientMovePoints;
+
+            return new MovePreview(
+                destination,
+                destTile.TerrainType,
+                destTile.MoveCost,
+                destTile.DefenseBonus,
+                destTile.AttackMultiplier,
+                pathMoveCost: requiredMp,
+                remainingMovePointsBefore: remainingMp,
+                maxMovePoints: maxMp,
+                remainingMovePointsAfter: remainingMp,
+                stepCount: unlimitedPath.Count - 1,
+                blockReason: mpReason,
+                path: Array.Empty<HexCoord>());
+        }
+
         public void ValidateMove(BattleSession session, Unit unit, HexCoord destination)
         {
             ValidateActiveTurnAndUnit(session, unit);
 
-            if (unit.HasMoved)
+            MovePreview preview = EvaluateMove(session, unit, destination);
+            if (preview.CanMove)
             {
-                throw new InvalidMoveException($"Unit '{unit.Id}' has already moved this turn.");
+                return;
             }
 
-            if (unit.HasActed)
+            switch (preview.BlockReason)
             {
-                throw new InvalidMoveException($"Unit '{unit.Id}' has already acted this turn.");
-            }
+                case MoveBlockReason.OutOfBounds:
+                    throw new InvalidMoveException($"Move destination {destination} is outside grid bounds.");
 
-            if (!session.Grid.IsInBounds(destination))
-            {
-                throw new InvalidMoveException($"Move destination {destination} is outside grid bounds.");
-            }
+                case MoveBlockReason.SameTile:
+                    throw new InvalidMoveException($"Unit '{unit.Id}' is already standing on {destination}.");
 
-            if (destination == unit.Position)
-            {
-                throw new InvalidMoveException($"Unit '{unit.Id}' is already standing on {destination}.");
-            }
+                case MoveBlockReason.AlreadyActed:
+                    throw new InvalidMoveException($"Unit '{unit.Id}' has already acted this turn.");
 
-            IReadOnlyDictionary<HexCoord, int> reachable = _pathfinder.GetReachableTiles(session.Grid, unit);
-            if (!reachable.ContainsKey(destination))
-            {
-                throw new InvalidMoveException(
-                    $"Destination {destination} is unreachable for unit '{unit.Id}' (blocked, occupied, or exceeds remaining MovePoints).");
-            }
+                case MoveBlockReason.ImpassableTerrain:
+                    throw new InvalidMoveException(
+                        $"Destination {destination} is impassable ({preview.TerrainType}) and unreachable for unit '{unit.Id}'.");
 
-            IReadOnlyList<HexCoord> path = _pathfinder.FindShortestPath(
-                session.Grid,
-                unit,
-                destination,
-                ignoreMoveLimit: false);
-            if (path == null || path.Count < 2)
-            {
-                throw new InvalidMoveException(
-                    $"No valid detour path exists from {unit.Position} to {destination} within remaining MovePoints ({unit.RemainingMovePoints}).");
+                case MoveBlockReason.OccupiedTile:
+                    throw new InvalidMoveException(
+                        $"Destination {destination} is occupied and unreachable for unit '{unit.Id}'.");
+
+                case MoveBlockReason.OutOfMovePoints:
+                    throw new InvalidMoveException(
+                        $"Unit '{unit.Id}' has 0 MovePoints remaining this turn (0/{preview.MaxMovePoints} MP) and cannot reach {destination}.");
+
+                case MoveBlockReason.InsufficientMovePoints:
+                    throw new InvalidMoveException(
+                        $"Insufficient MovePoints for unit '{unit.Id}' to reach {destination} ({preview.TerrainType}): requires {preview.PathMoveCost} MP, remaining {preview.RemainingMovePointsBefore}/{preview.MaxMovePoints} MP.");
+
+                case MoveBlockReason.PathBlocked:
+                default:
+                    throw new InvalidMoveException(
+                        $"Destination {destination} is unreachable for unit '{unit.Id}' because the path is blocked.");
             }
         }
 
