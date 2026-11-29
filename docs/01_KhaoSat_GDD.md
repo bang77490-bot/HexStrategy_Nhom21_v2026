@@ -36,7 +36,7 @@
 | Thành phần 4W+1H | Câu hỏi khảo sát | Đặc tả cho `IronHex: Tactical Siege` | Ánh xạ trực tiếp sang Kiến trúc (A → B) |
 | :--- | :--- | :--- | :--- |
 | **WHO** | Ai chơi & những tác nhân nào tham gia trận đấu? | Người chơi điều khiển `4–6` đơn vị thuộc 5 lớp (`SwordUnit`, `AxeUnit`, `LanceUnit`, `ArcherUnit`, `ShieldUnit`) cùng 2 kỹ năng chiến thuật toàn bàn cờ; hệ thống AI điều khiển quân địch & `BossUnit` qua 3 chiến thuật (`AggressiveAI`, `TriangleHunterAI`, `BossAI`). | **Domain Classes (`HexStrategy.Core/Entities/`, `AI/`):** `Unit`, `SwordUnit`, `AxeUnit`, `LanceUnit`, `ArcherUnit`, `ShieldUnit`, `BossUnit`, `IAIStrategy` (`AggressiveAI`, `TriangleHunterAI`, `BossAI`), `ISkill` / `SkillBase` / `TacticalAoESkillBase` (9 kỹ năng cụ thể). |
-| **WHAT** | Luật chơi, điều kiện thắng/thua và cách tính điểm là gì? | Di chuyển phân hóa `MP` (`3 MP` cho `Sword/Lance/Archer`, `2 MP` cho `Axe/Shield/Boss`, hỗ trợ đi nhiều bước khi còn MP) & chi phí địa hình (`Plain = 1`, `Forest = 2`, `Hill = 2`, `Obstacle = ∞`), Tam giác Vũ khí, phản công cận chiến (`isCounter`), đánh kẹp đôi (`Flanking`), 9 kỹ năng (7 kỹ năng đơn vị + 2 kỹ năng chiến thuật AoE), thắng/thua theo 3 mục tiêu (`Elimination`, `Defense`, `BossKill`) và công thức tính `Score`/`HighScore`. | **RuleEngine (`HexStrategy.Core/Rules/`, `Patterns/`):** `RuleEngine`, `IDamageCalculator` (6 Decorators), `MoveValidator` (`EvaluateMove -> MovePreview`), `Pathfinder`, `SquadSetupValidator`, `VictoryEvaluator`, `ScoreCalculator`, `BattleSession`. |
+| **WHAT** | Luật chơi, điều kiện thắng/thua và cách tính điểm là gì? | Di chuyển phân hóa `MP` (`3 MP` cho `Sword/Lance/Archer`, `2 MP` cho `Axe/Shield/Boss`, hỗ trợ đi nhiều bước khi còn MP) & chi phí địa hình (`Plain = 1`, `Forest = 2`, `Hill = 2`, `Obstacle = ∞`), Tam giác Vũ khí, phản công cận chiến (`isCounter`), đánh kẹp đôi (`Flanking`), 9 kỹ năng (7 kỹ năng đơn vị + 2 kỹ năng chiến thuật AoE), thắng/thua theo 3 mục tiêu (`Elimination`, `Defense`, `BossKill`) và công thức tính `Score`/`HighScore`. | **RuleEngine (`HexStrategy.Core/Rules/`, `Patterns/`):** `RuleEngine`, `IDamageCalculator` (7 Decorators), `MoveValidator` (`EvaluateMove -> MovePreview`), `Pathfinder`, `SquadSetupValidator`, `VictoryEvaluator`, `ScoreCalculator`, `BattleSession`. |
 | **WHERE** | Bối cảnh, luồng màn hình và bản đồ ở đâu? | Luồng màn hình thống nhất gọn sạch: `MainMenu` (Tiếp tục 5 ô lưu / BXH / Âm thanh / Hướng dẫn) → `SquadPrep` (Chọn màn 1–7, xem đội hình địch, lập đội hình theo slot & dàn quân 2 hàng đầu) → `Battle` (Chiến trường Hex-grid 2D nạp động từ 7 tệp màn `11×8` đến `15×11`, kèm Hướng dẫn tương tác Màn 1). | **View & Map (`HexStrategy.App/View/`, `HexStrategy.Core/Entities/`):** `BattleView`, `HudView`, `Level1TutorialView`, `HexCoordinateMapper`, `ProceduralHexSpriteFactory`, `ProceduralUiSpriteFactory`; mô hình bản đồ `HexGrid` chứa tập `HexTile` với `HexCoord`. |
 | **WHEN** | Sự kiện trò chơi diễn ra theo nhịp nào? | Vận hành theo chu kỳ **Vòng lượt (Round)**: `SquadPrep` → `PlayerPhase` → `EnemyPhase` → `RoundResolution` (giảm `Cooldown`, cập nhật `StatusBuff`, kiểm tra Thắng/Thua) → `Victory` / `Defeat`. Không dùng vật lý thời gian thực trong lõi luật. | **Turn Loop & State Machine (`HexStrategy.Core/Rules/`):** `TurnManager`, `TurnPhase`, kiểm soát Guard nghiêm ngặt tại `MoveValidator` & `TurnManager`. |
 | **HOW** | Người chơi tương tác, cấu hình và lưu/nạp dữ liệu như thế nào? | Thao tác chuột + phím tắt Windows được trừu tượng hóa qua `IInputProvider`; thông số cân bằng & 7 màn chơi nạp từ JSON chỉ đọc (`StreamingAssets`); lưu/nạp 100% trạng thái trận qua **5 ô lưu độc lập đặt tên tự do** và BXH Top 10 qua `ISaveStorage` / `ISaveSlotStorage` (`persistentDataPath`). | **Input, Observer & Data (`HexStrategy.App/`, `HexStrategy.Data/`):** `IInputProvider` (`UnityInputAdapter`), `IGameObserver` (`BattleView`, `HudView`, `AudioController`, `GameBootstrap`), `ISaveStorage` / `ISaveSlotStorage` (`JsonSaveStorage`), `JsonLevelLoader`, `JsonBalanceLoader`, `balance.json`, `level_01..07.json`, `save_slot_1..5.json`, `highscores.json`. |
@@ -45,7 +45,7 @@
 
 ## 2. Bảng Luật chơi định danh (`R01`–`R12`) & Vòng lặp theo lượt (Output A)
 
-> Mọi luật chơi từ `R01` đến `R12` đều được định nghĩa toán học rõ ràng, không mơ hồ, khớp 100% với `HexStrategy.Core` và được xác minh bằng **87 ca kiểm thử NUnit EditMode** độc lập (tính `expected` bằng tay).
+> Mọi luật chơi từ `R01` đến `R12` đều được định nghĩa toán học rõ ràng, không mơ hồ, khớp 100% với `HexStrategy.Core` và được xác minh bằng **91 ca kiểm thử NUnit EditMode** độc lập (tính `expected` bằng tay).
 
 ### 2.1. Bảng Đặc tả Luật chơi Định danh (`R01`–`R12`)
 
@@ -77,7 +77,7 @@ flowchart TD
     subgraph CORE ["Tầng Core — Pure C# 100% (HexStrategy.Core, 0 UnityEngine)"]
         V1["2. VALIDATE<br/>MoveValidator & TurnManager<br/>Kiểm tra đúng SquadPrep / PlayerPhase,<br/>đơn vị sống, MovePoints / Cooldown / Tầm đánh / Biên lưới"]
         ERR["Ném InvalidMoveException<br/>(Bảo toàn 100% trạng thái trận)"]
-        A1["3. APPLY<br/>RuleEngine (6 Decorators) / ISkill (9 kỹ năng) / Unit<br/>Thực thi Reposition, Move, Attack (+Flank, +Counter),<br/>Unit Skill hoặc Player Tactical Skill (AoE)"]
+        A1["3. APPLY<br/>RuleEngine (7 Decorators) / ISkill (9 kỹ năng) / Unit<br/>Thực thi Reposition, Move, Attack (+Flank, +Counter),<br/>Unit Skill hoặc Player Tactical Skill (AoE)"]
         R1["4. RESOLVE<br/>VictoryEvaluator & TurnManager<br/>Cập nhật chết/sống, BattleMetrics,<br/>kiểm tra Thắng/Thua (ưu tiên R10),<br/>chuyển pha PlayerPhase <-> EnemyPhase (IAIStrategy)<br/>& Tick Cooldown / Buff"]
         OBS["Phát sự kiện qua IGameObserver<br/>OnUnitMoved, OnUnitDamaged, OnSkillUsed,<br/>OnUnitDefeated, OnBossPhaseChanged,<br/>OnTurnChanged, OnBattleEnded"]
     end
@@ -98,7 +98,7 @@ flowchart TD
 
 **Chứng minh tách biệt Core – Engine (`A ↔ B`):**
 - `HexStrategy.Core.asmdef` bật `"noEngineReferences": true` với **0** tham chiếu Unity/IO/JSON/Audio.
-- Bộ kiểm thử NUnit EditMode gồm **87 test cases** chạy toàn bộ lõi chiến đấu, MP/địa hình, kỹ năng, tiến trình mở khóa màn, AI, Tutorial và Save/Load 5 ô bằng `FakeInputProvider`, `FakeGameObserver`, `FakeSaveStorage`, `FakeAIStrategy`, `TestDataBuilder` mà không cần dựng Unity Scene.
+- Bộ kiểm thử NUnit EditMode gồm **91 test cases** chạy toàn bộ lõi chiến đấu, MP/địa hình, kỹ năng, tiến trình mở khóa màn, AI, Tutorial và Save/Load 5 ô bằng `FakeInputProvider`, `FakeGameObserver`, `FakeSaveStorage`, `FakeAIStrategy`, `TestDataBuilder` mà không cần dựng Unity Scene.
 
 ---
 
@@ -122,8 +122,8 @@ flowchart TD
 
 | Mã UC | Tên Use Case | Tác nhân | Luồng chính & Hành vi cốt lõi | Ánh xạ Bộ điều phối |
 | :--- | :--- | :--- | :--- | :--- |
-| **UC01** | **Điều hướng Menu chính & Cài đặt Hệ thống** | Player | Mở game, chọn Chiến dịch mới, Tiếp tục trận đã lưu (`Continue`), Xem BXH (`High Scores`), chỉnh âm lượng BGM/SFX & Mute, xem hướng dẫn phím tắt, hoặc Thoát game sạch. | `BattleController` (Menu state), `HudView`, `AudioController` |
-| **UC02** | **Chọn Màn chơi, Lập Đội hình & Dàn quân (`SquadPrep`)** | Player, Local Storage | Chọn 1 trong 7 màn chơi (`level_01..07.json`), chọn tổ hợp `1..maxSquadSlots` (`4–6`) binh chủng từ 5 lớp (0 tiền tệ, 0 Berserker), sắp xếp/hoán đổi vị trí trong 2 cột đầu bản đồ ở pha `SquadPrep`, xác nhận `Start Battle`. | `BattleController`, `JsonLevelLoader`, `SquadSetupValidator`, `UnitFactory`, `TurnManager` |
+| **UC01** | **Điều hướng Menu chính, Hồ sơ Chỉ huy & Cài đặt Hệ thống** | Player, Local Storage | Mở game, chọn Chiến dịch mới (nhập tên Chỉ huy `1–20` ký tự ở hộp thoại `"Tên của ngài là:"`, lưu vào `CampaignProfile`), Tiếp tục trận đã lưu (`Continue`), Xem BXH (`High Scores`), chỉnh âm lượng BGM/SFX & Mute, nhập mã mở khóa toàn bộ 7 màn (`"202418848"`) tại `SettingsPanel`, xem hướng dẫn phím tắt, hoặc Thoát game sạch. | `GameBootstrap`, `BattleController`, `HudView`, `AudioController`, `ICampaignProfileStorage` |
+| **UC02** | **Chọn Màn chơi, Lập Đội hình & Dàn quân (`SquadPrep`)** | Player, Local Storage | Chọn 1 trong 7 màn đã mở khóa (`level_01..07.json`), chọn tổ hợp `1..maxSquadSlots` (`4–6`) binh chủng từ 5 lớp (riêng Màn 1 kèm hướng dẫn chọn quân **4 bước** chỉ vào `+ Thêm`, cách bỏ quân, khắc chế theo địch và `BẮT ĐẦU TRẬN ĐẤU`), sau đó sắp xếp/hoán đổi vị trí trong 2 cột đầu bản đồ ở pha `SquadPrep` (Màn 1 giữ nguyên Bước 1 hướng dẫn tới khi xác nhận `BẮT ĐẦU TRẬN`). | `GameBootstrap`, `BattleController`, `JsonLevelLoader`, `SquadSetupValidator`, `UnitFactory`, `TurnManager`, `Level1TutorialView` |
 | **UC03** | **Điều khiển Chiến thuật Theo lượt** | Player, AI System | Trong `PlayerPhase`: chọn quân, xem vùng di chuyển (`Pathfinder`), di chuyển, xem **Combat Preview**, tấn công thường (Tam giác, `Flanking`, `Hill`, phản công), dùng Kỹ năng 1 (`HealSkill` 1 lần/trận), Kỹ năng 2 đặc trưng lớp, hoặc 2 Kỹ năng Chiến thuật AoE (`StoneBarrage`, `FireArrowVolley`), `Wait`, `End Turn`. Sau đó `EnemyPhase` chạy tuần tự các `IAIStrategy`. | `BattleController`, `UnityInputAdapter` (`IInputProvider`), `TurnManager`, `RuleEngine`, `Pathfinder`, `ISkill`, `IAIStrategy`, `BattleView`, `HudView`, `AudioController` |
 | **UC04** | **Tạm dừng, Tiếp tục & Chơi lại Màn** | Player | Nhấn `Esc` hoặc nút Pause để bật Pause Overlay (tự động hạ nhỏ âm lượng BGM — *Pause Ducking*), khóa lệnh bàn cờ, hỗ trợ `Resume`, `Restart Level` (tái lập sạch 100% thực thể, cooldown, buff, metrics), hoặc về Menu chính. | `BattleController`, `HudView`, `AudioController` (`AudioMixState`), `TurnManager` |
 | **UC05** | **Lưu & Nạp Trạng thái Trận đấu (5 Ô lưu đặt tên JSON)** | Player, Local Storage | Từ Pause Menu hoặc phím `F5` ở `PlayerPhase`, mở modal **5 ô lưu** đặt tên tự do (mặc định `"Màn X - Lượt Y"`), lưu trọn vẹn `BattleSnapshot` (gồm trạng thái từng đơn vị, `movePoints`, `remainingMovePoints`, `hasMoved`, `usesUsed`, `activeBuffs`, `playerTacticalSkillStates`, `initialSquadDeployment`, `isEnragedPhase`) xuống `save_slot_1..5.json`; khi đầy cả 5 ô cho phép chọn 1 ô cũ để xóa vĩnh viễn rồi lưu mới. Thoát hẳn `.exe`, mở lại và bấm `Continue`/`F9` mở danh sách 5 ô để nạp hoặc xóa từng ô an toàn; báo lỗi thân thiện khi gặp `SaveCorruptedException`. | `GameBootstrap`, `BattleController`, `HudView`, `JsonSaveStorage` (`ISaveSlotStorage` : `ISaveStorage`), `JsonLevelLoader`, `BattleSession` |
@@ -144,8 +144,8 @@ flowchart TD
 | **Unit Entities (`Entities/`)** | `Unit` (`abstract`), `SwordUnit`, `AxeUnit`, `LanceUnit`, `ArcherUnit`, `ShieldUnit`, `BossUnit` | `0 <= CurrentHp <= MaxHp`, `MovePoints >= 0`, `0 <= RemainingMovePoints <= MovePoints`; đa hình `CanMeleeCounter`, `GetEffectiveMaxRange`, `IsEnragedPhase` (0 downcast `is`/`as`). |
 | **Skill Entities (`Entities/`)** | `SkillBase` (`abstract : ISkill`), `TacticalAoESkillBase` (`abstract : SkillBase`), `HealSkill`, `AttackBuffSkill` (ID `"BladeFocusSkill"`), `WhirlwindSkill`, `PiercingThrustSkill`, `RetreatShotSkill`, `GuardSkill`, `SiegeQuakeSkill`, `StoneBarrageSkill`, `FireArrowVolleySkill` | `0 <= CurrentCooldown <= MaxCooldown`, `UsesUsed >= 0`; 9 kỹ năng khác biệt rõ cơ chế, gom chung logic AoE chiến thuật vào `TacticalAoESkillBase` (DRY). |
 | **Board & Session Entities (`Entities/`)** | `HexTile`, `HexGrid`, `StatusBuff`, `BattleMetrics`, `BattleSession`, `BattleSnapshot` (`UnitSnapshot`, `SkillStateSnapshot`, `BuffStateSnapshot`) | Không bao giờ cho đặt quân lên `Obstacle` hoặc đè ô đã có quân; mọi danh sách nội bộ trả ra `IReadOnlyList<T>` / `IReadOnlyDictionary<K,V>`. |
-| **Rules, Patterns & AI (`Rules/`, `Patterns/`, `AI/`)** | `RuleEngine`, `Pathfinder`, `MoveValidator`, `SquadSetupValidator`, `VictoryEvaluator`, `ScoreCalculator`, `HighScoreService`, `TurnManager`, `UnitFactory`, `BaseDamageCalculator`, `DamageCalculatorDecorator` + 6 Decorators, `AIStrategyBase` + 3 AI (`AggressiveAI`, `TriangleHunterAI`, `BossAI`) | Áp dụng 5 mẫu GoF thực chiến (Strategy, Template Method, Decorator, Observer, Factory); 0 Singleton toàn cục. |
-| **Enum giàu nghĩa ($\ge 3$ giá trị — 13 Enum)** | `UnitClass` (6), `WeaponType` (6), `TerrainType` (4), `ObjectiveType` (3), `TurnPhase` (5), `AIType` (3), `SkillType` (9), `BuffType` (3), `TriangleRelation` (3), `AIActionType` (3), `BattleOutcome` (3), `BattleCommandType` (8), `MoveBlockReason` (9) | Loại trừ `Faction` (2 giá trị) khỏi định mức đếm theo Khóa 1. |
+| **Rules, Patterns & AI (`Rules/`, `Patterns/`, `AI/`)** | `RuleEngine`, `Pathfinder`, `MoveValidator`, `SquadSetupValidator`, `VictoryEvaluator`, `ScoreCalculator`, `HighScoreService`, `TurnManager`, `UnitFactory`, `BaseDamageCalculator`, `DamageCalculatorDecorator` + 7 Decorators, `AIStrategyBase` + 3 AI (`AggressiveAI`, `TriangleHunterAI`, `BossAI`) | Áp dụng 5 mẫu GoF thực chiến (Strategy, Template Method, Decorator, Observer, Factory); 0 Singleton toàn cục. |
+| **Enum giàu nghĩa ($\ge 3$ giá trị — 13 Enum)** | `UnitClass` (6), `WeaponType` (6), `TerrainType` (4), `ObjectiveType` (3), `TurnPhase` (5), `AIType` (3), `SkillType` (9), `BuffType` (4: `Guarding`, `AttackBoost`, `DamageImmunity`, `MovePenalty`), `TriangleRelation` (3), `AIActionType` (3), `BattleOutcome` (3), `BattleCommandType` (8), `MoveBlockReason` (9) | Loại trừ `Faction` (2 giá trị) khỏi định mức đếm theo Khóa 1. |
 
 ### 4.2. Bảng Cân bằng — Balancing Table (Khớp 100% `Assets/StreamingAssets/config/balance.json`)
 
@@ -177,7 +177,7 @@ flowchart TD
 | **`AttackBuffSkill`** (`BladeFocusSkill`) | `AttackBuff` | `SwordUnit` (Skill 2) | `0..0` | `3` | `0` (không giới hạn) | `attackBonusMultiplier = 0.35`, `durationRounds = 1` | `EndsCasterTurn = false`: tự buff `+35% ATK` cho đòn tấn công ngay trong cùng lượt (tiêu hao khi đánh hoặc hết lượt). |
 | **`WhirlwindSkill`** | `Whirlwind` | `AxeUnit` (Skill 2) | `0..0` | `4` | `0` | `damageMultiplier = 0.85`, `healPerTargetHit = 2`, `triggersCounter = false` | Quét sát thương lên toàn bộ quân địch đứng ở 6 ô kề xung quanh (không phản công), đồng thời **hồi `+2 HP` cho mỗi mục tiêu địch trúng chiêu** (kẹp `<= MaxHp`). |
 | **`PiercingThrustSkill`** | `PiercingThrust` | `LanceUnit` (Skill 2) | `1..2` | `4` | `0` | `damageMultiplier = 0.90`, `lineLength = 2`, `movePointsPenalty = 1`, `durationRounds = 1`, `triggersCounter = false` | Đâm xuyên đường thẳng tối đa 2 ô theo 1 trong 6 hướng lục giác (dừng trước `Obstacle`), đồng thời làm **địch trúng chiêu giảm `-1 MP` ở lượt kế tiếp** (bền vững qua lượt và Save/Load). |
-| **`RetreatShotSkill`** | `RetreatShot` | `ArcherUnit` (Skill 2) | `1..2` | `4` | `0` | `damageMultiplier = 0.96`, `retreatDistance = 2`, `triggersCounter = false` | Bắn mục tiêu và lập tức nhảy lùi tối đa 2 ô theo hướng ngược lại, tự dừng ở ô hợp lệ gần nhất trước vật cản/quân/biên bản đồ. |
+| **`RetreatShotSkill`** | `RetreatShot` | `ArcherUnit` (Skill 2) | `1..2` (`1..3` trên `Hill`) | `4` | `0` | `damageMultiplier = 0.96`, `retreatDistance = 2`, `triggersCounter = false` | Bắn mục tiêu (`1..2`, thành `1..3` khi đứng trên `Hill`) và lập tức nhảy lùi tối đa 2 ô theo hướng ngược lại, tự dừng ở ô hợp lệ gần nhất trước vật cản/quân/biên bản đồ. |
 | **`GuardSkill`** | `Guard` | `ShieldUnit` (Skill 2) | `0..0` | `5` | `0` | `aoeRadius = 1`, `damageReduction = 1.00`, `blockHits = 1`, `durationRounds = 0` | Gắn khiên **chặn 100% sát thương của 1 đòn đánh/kỹ năng/phản công kế tiếp** cho bản thân và mọi đồng minh đứng kề. |
 | **`SiegeQuakeSkill`** | `SiegeQuake` | `BossUnit` (Skill 2) | `0..0` | `3` | `0` | `damageMultiplier = 0.95`, `defenseBonus = 4`, `damageReduction = 0.35`, `durationRounds = 1` | Quét AoE 6 ô kề quanh Boss không bị phản công, đồng thời tự cộng `+4 DEF` và giảm `35%` sát thương nhận vào trong `1` vòng. |
 | **`StoneBarrageSkill`** | `StoneBarrage` | Phe Người chơi (Phím `3`) | `1..6` | `5` | `0` | `baseDamage = 26`, `aoeRadius = 1`, `triggersCounter = false` | Kế thừa `TacticalAoESkillBase`: ném đá diện rộng 7 ô (tâm + 6 ô kề), sát thương AoE thuần, không đổi địa hình. |
@@ -202,9 +202,9 @@ flowchart TD
 
 ### 5.1. Schema `Assets/StreamingAssets/config/balance.json`
 
-Tệp cấu hình thực tế đặt tại `Assets/StreamingAssets/config/balance.json` gồm 6 khối gốc:
+Tệp cấu hình thực tế đặt tại `Assets/StreamingAssets/config/balance.json` gồm 7 khối gốc:
 - `schemaVersion`: `"1.0"`
-- `combat`: `triangleAdvantageMultiplier (1.25)`, `triangleDisadvantageMultiplier (0.80)`, `flankingMultiplier (1.20)`, `counterAttackMultiplier (0.75)`, `minFinalDamage (1)`.
+- `combat`: `triangleAdvantageMultiplier (1.25)`, `triangleDisadvantageMultiplier (0.80)`, `flankingMultiplier (1.20)`, `counterAttackMultiplier (0.75)`, `minFinalDamage (1)`, `remainingMpAttackBonusPerPoint (0.08)`.
 - `scoring`: `killBonus (50)`, `survivingUnitBonus (150)`, `parTurnSavedBonus (100)`, `flankHitBonus (30)`.
 - `terrains`: 4 loại `Plain`, `Forest`, `Hill`, `Obstacle` (`moveCost`, `defenseBonus`, `attackMultiplier`, `archerRangeBonus`, `isPassable`).
 - `playerTacticalSkills`: `["StoneBarrageSkill", "FireArrowVolleySkill"]`.
@@ -227,6 +227,7 @@ Mọi tệp màn chơi dùng chung schema chuẩn hóa:
 {
   "schemaVersion": "1.0",
   "saveName": "Thành Cổ - Lượt 6",
+  "playerName": "Tướng Quân",
   "savedAt": "2026-11-20T14:30:00Z",
   "levelId": "level_07",
   "unlockedLevelIndex": 7,
@@ -248,9 +249,9 @@ Mọi tệp màn chơi dùng chung schema chuẩn hóa:
       "unitClass": "Sword",
       "aiType": null,
       "position": { "q": 5, "r": 4 },
-      "maxHp": 100,
+      "maxHp": 105,
       "currentHp": 84,
-      "atk": 26,
+      "atk": 23,
       "def": 8,
       "movePoints": 3,
       "remainingMovePoints": 2,
@@ -267,8 +268,10 @@ Mọi tệp màn chơi dùng chung schema chuẩn hóa:
           "damageReduction": 0.0,
           "defenseBonus": 0,
           "attackBonusMultiplier": 0.35,
+          "movePointsPenalty": 0,
           "remainingRounds": 1,
           "consumeOnAttack": true,
+          "pendingNextTurn": false,
           "remainingBlocks": 0
         }
       ]

@@ -315,7 +315,7 @@ namespace HexStrategy.App.View
                 _notificationText.text = _lastNotification;
                 _notificationText.color = isError
                     ? new Color(1.0f, 0.35f, 0.35f, 1f)
-                    : new Color(0.92f, 0.96f, 1.0f, 1f);
+                    : ColMedievalCreamText;
             }
         }
 
@@ -384,8 +384,9 @@ namespace HexStrategy.App.View
             overlayRt.offsetMin = Vector2.zero;
             overlayRt.offsetMax = Vector2.zero;
             Image backdrop = overlay.GetComponent<Image>();
-            backdrop.color = new Color(0.08f, 0.06f, 0.05f, 0.94f);
+            backdrop.color = new Color(0.54f, 0.44f, 0.38f, 0.94f);
             backdrop.raycastTarget = true;
+            ApplyBackdropTheme(overlay, isOverlay: true);
 
             var card = new GameObject("StartupErrorCard", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup));
             card.transform.SetParent(overlay.transform, worldPositionStays: false);
@@ -395,7 +396,7 @@ namespace HexStrategy.App.View
             cardRt.pivot = new Vector2(0.5f, 0.5f);
             cardRt.sizeDelta = new Vector2(760f, 340f);
             Image cardBg = card.GetComponent<Image>();
-            cardBg.color = new Color(0.24f, 0.14f, 0.13f, 0.98f);
+            cardBg.color = new Color(0.86f, 0.62f, 0.58f, 0.98f);
             ApplySlicedUiSprite(cardBg, ResolveUiSprite(UiSpriteKind.PanelCard));
 
             VerticalLayoutGroup vlg = card.GetComponent<VerticalLayoutGroup>();
@@ -442,7 +443,7 @@ namespace HexStrategy.App.View
                 btnRow.transform,
                 "BtnRetryBootstrap",
                 "THỬ NẠP LẠI",
-                new Color(0.25f, 0.56f, 0.34f, 1.0f),
+                UiSpriteKind.ButtonPrimary,
                 fontSize: 20,
                 preferredWidth: 0f,
                 preferredHeight: 54f,
@@ -453,7 +454,7 @@ namespace HexStrategy.App.View
                 btnRow.transform,
                 "BtnExitOnStartupError",
                 "THOÁT GAME",
-                new Color(0.68f, 0.24f, 0.22f, 1.0f),
+                UiSpriteKind.ButtonCrimson,
                 fontSize: 20,
                 preferredWidth: 0f,
                 preferredHeight: 54f,

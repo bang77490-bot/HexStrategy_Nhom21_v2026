@@ -10,8 +10,8 @@ namespace HexStrategy.App.View
 {
     public sealed partial class HudView
     {
-        private static readonly Color ColLevelLockedBg = new Color(0.20f, 0.18f, 0.17f, 0.92f);
-        private static readonly Color ColLevelLockedText = new Color(0.62f, 0.57f, 0.52f, 0.92f);
+        private static readonly Color ColLevelLockedBg = new Color(0.54f, 0.50f, 0.46f, 0.90f);
+        private static readonly Color ColLevelLockedText = new Color(0.76f, 0.71f, 0.64f, 0.88f);
         private readonly Dictionary<Button, string> _levelButtonDefaultLabels = new Dictionary<Button, string>();
 
         // =====================================================================
@@ -173,6 +173,15 @@ namespace HexStrategy.App.View
                         Text roleTxt = roleTf.GetComponent<Text>();
                         if (roleTxt != null)
                         {
+                            roleTxt.fontSize = 14;
+                            roleTxt.lineSpacing = 1.0f;
+                            LayoutElement roleLe = roleTf.GetComponent<LayoutElement>();
+                            if (roleLe != null)
+                            {
+                                roleLe.preferredHeight = 72f;
+                                roleLe.minHeight = 68f;
+                            }
+
                             string dynamicRole = BuildSquadPrepClassRoleCopy(col.name, balanceConfig);
                             if (!string.IsNullOrEmpty(dynamicRole))
                             {
@@ -209,34 +218,109 @@ namespace HexStrategy.App.View
             }
         }
 
+        private static bool TryGetSkillConfig(BalanceConfig balanceConfig, string skillId, out SkillConfig skillConfig)
+        {
+            if (balanceConfig != null &&
+                !string.IsNullOrEmpty(skillId) &&
+                balanceConfig.Skills != null &&
+                balanceConfig.Skills.TryGetValue(skillId, out skillConfig))
+            {
+                return skillConfig != null;
+            }
+
+            skillConfig = null;
+            return false;
+        }
+
         private static string BuildSquadPrepClassRoleCopy(string cardObjectName, BalanceConfig balanceConfig)
         {
+            int triPct = balanceConfig != null
+                ? Mathf.RoundToInt((balanceConfig.Combat.TriangleAdvantageMultiplier - 1.0f) * 100f)
+                : 25;
+            int healHp = TryGetSkillConfig(balanceConfig, "HealSkill", out SkillConfig healCfg)
+                ? healCfg.HealAmount
+                : 25;
+
             switch (cardObjectName)
             {
                 case "ClassCard_Sword":
                 {
-                    int mp = balanceConfig != null ? balanceConfig.GetUnitClassConfig(UnitClass.Sword).MovePoints : 3;
-                    return $"Khắc Rìu (+25%) | {mp} MP\nS1: Hồi máu | S2: +35% ATK đánh ngay";
+                    UnitClassConfig cfg = balanceConfig != null ? balanceConfig.GetUnitClassConfig(UnitClass.Sword) : null;
+                    int hp = cfg != null ? cfg.MaxHp : 105;
+                    int atk = cfg != null ? cfg.Atk : 23;
+                    int def = cfg != null ? cfg.Def : 8;
+                    int mp = cfg != null ? cfg.MovePoints : 3;
+                    int buffPct = TryGetSkillConfig(balanceConfig, "BladeFocusSkill", out SkillConfig s2)
+                        ? Mathf.RoundToInt(s2.AttackBonusMultiplier * 100f)
+                        : 35;
+                    int cd = s2 != null ? s2.CooldownTurns : 3;
+                    return $"{hp} HP • {atk} ATK • {def} DEF • {mp} MP\n" +
+                           $"Khắc Rìu (+{triPct}%) • S1: +{healHp} HP (1 lần)\n" +
+                           $"S2: +{buffPct}% ATK đánh ngay (CD {cd})";
                 }
                 case "ClassCard_Axe":
                 {
-                    int mp = balanceConfig != null ? balanceConfig.GetUnitClassConfig(UnitClass.Axe).MovePoints : 2;
-                    return $"Khắc Thương (+25%) | {mp} MP\nS1: Hồi máu | S2: Chém quay (+2 HP/địch)";
+                    UnitClassConfig cfg = balanceConfig != null ? balanceConfig.GetUnitClassConfig(UnitClass.Axe) : null;
+                    int hp = cfg != null ? cfg.MaxHp : 115;
+                    int atk = cfg != null ? cfg.Atk : 28;
+                    int def = cfg != null ? cfg.Def : 6;
+                    int mp = cfg != null ? cfg.MovePoints : 2;
+                    int healHit = TryGetSkillConfig(balanceConfig, "WhirlwindSkill", out SkillConfig s2)
+                        ? s2.HealPerTargetHit
+                        : 2;
+                    int cd = s2 != null ? s2.CooldownTurns : 4;
+                    return $"{hp} HP • {atk} ATK • {def} DEF • {mp} MP\n" +
+                           $"Khắc Thương (+{triPct}%) • S1: +{healHp} HP (1 lần)\n" +
+                           $"S2: Chém 6 ô +{healHit} HP/địch (CD {cd})";
                 }
                 case "ClassCard_Lance":
                 {
-                    int mp = balanceConfig != null ? balanceConfig.GetUnitClassConfig(UnitClass.Lance).MovePoints : 3;
-                    return $"Khắc Kiếm (+25%) | {mp} MP\nS1: Hồi máu | S2: Đâm xuyên 2 ô (-1 MP địch)";
+                    UnitClassConfig cfg = balanceConfig != null ? balanceConfig.GetUnitClassConfig(UnitClass.Lance) : null;
+                    int hp = cfg != null ? cfg.MaxHp : 110;
+                    int atk = cfg != null ? cfg.Atk : 24;
+                    int def = cfg != null ? cfg.Def : 9;
+                    int mp = cfg != null ? cfg.MovePoints : 3;
+                    int lineLen = TryGetSkillConfig(balanceConfig, "PiercingThrustSkill", out SkillConfig s2)
+                        ? s2.LineLength
+                        : 2;
+                    int mpPen = s2 != null ? s2.MovePointsPenalty : 1;
+                    int cd = s2 != null ? s2.CooldownTurns : 4;
+                    return $"{hp} HP • {atk} ATK • {def} DEF • {mp} MP\n" +
+                           $"Khắc Kiếm (+{triPct}%) • S1: +{healHp} HP (1 lần)\n" +
+                           $"S2: Đâm {lineLen} ô -{mpPen} MP địch (CD {cd})";
                 }
                 case "ClassCard_Archer":
                 {
-                    int mp = balanceConfig != null ? balanceConfig.GetUnitClassConfig(UnitClass.Archer).MovePoints : 3;
-                    return $"Tầm 2–3 ô (miễn phản) | {mp} MP\nS1: Hồi máu | S2: Bắn & nhảy lùi 2 ô";
+                    UnitClassConfig cfg = balanceConfig != null ? balanceConfig.GetUnitClassConfig(UnitClass.Archer) : null;
+                    int hp = cfg != null ? cfg.MaxHp : 80;
+                    int atk = cfg != null ? cfg.Atk : 22;
+                    int def = cfg != null ? cfg.Def : 4;
+                    int mp = cfg != null ? cfg.MovePoints : 3;
+                    int maxR = cfg != null ? cfg.MaxRange : 2;
+                    int hillBonus = balanceConfig != null ? balanceConfig.GetTerrainConfig(TerrainType.Hill).ArcherRangeBonus : 1;
+                    int retreat = TryGetSkillConfig(balanceConfig, "RetreatShotSkill", out SkillConfig s2)
+                        ? s2.RetreatDistance
+                        : 2;
+                    int cd = s2 != null ? s2.CooldownTurns : 4;
+                    return $"{hp} HP • {atk} ATK • {def} DEF • {mp} MP\n" +
+                           $"Tầm {maxR} (Đồi: {maxR + hillBonus}), miễn phản • S1: +{healHp} HP\n" +
+                           $"S2: Bắn & lùi tối đa {retreat} ô (CD {cd})";
                 }
                 case "ClassCard_Shield":
                 {
-                    int mp = balanceConfig != null ? balanceConfig.GetUnitClassConfig(UnitClass.Shield).MovePoints : 2;
-                    return $"Giữ tuyến DEF cao | {mp} MP\nS1: Hồi máu | S2: Khiên đỡ 1 đòn (6 ô kề)";
+                    UnitClassConfig cfg = balanceConfig != null ? balanceConfig.GetUnitClassConfig(UnitClass.Shield) : null;
+                    int hp = cfg != null ? cfg.MaxHp : 135;
+                    int atk = cfg != null ? cfg.Atk : 17;
+                    int def = cfg != null ? cfg.Def : 14;
+                    int mp = cfg != null ? cfg.MovePoints : 2;
+                    int blocks = TryGetSkillConfig(balanceConfig, "GuardSkill", out SkillConfig s2)
+                        ? s2.BlockHits
+                        : 1;
+                    int radius = s2 != null ? s2.AoeRadius : 1;
+                    int cd = s2 != null ? s2.CooldownTurns : 5;
+                    return $"{hp} HP • {atk} ATK • {def} DEF • {mp} MP\n" +
+                           $"Giữ tuyến DEF cao • S1: +{healHp} HP (1 lần)\n" +
+                           $"S2: Khiên đỡ {blocks} đòn quanh {radius} ô (CD {cd})";
                 }
                 default:
                     return null;
@@ -329,7 +413,7 @@ namespace HexStrategy.App.View
                         if (isUnlocked)
                         {
                             label.text = _levelButtonDefaultLabels[btn];
-                            label.color = Color.white;
+                            label.color = ColMedievalCreamText;
                         }
                         else
                         {
@@ -343,6 +427,10 @@ namespace HexStrategy.App.View
                     Image bg = btn.GetComponent<Image>();
                     if (bg != null)
                     {
+                        UiSpriteKind levelBtnKind = !isUnlocked
+                            ? UiSpriteKind.ButtonStandard
+                            : (isSelected ? UiSpriteKind.ButtonBronze : UiSpriteKind.ButtonIron);
+                        ApplySlicedUiSprite(bg, ResolveUiSprite(levelBtnKind));
                         bg.color = !isUnlocked
                             ? ColLevelLockedBg
                             : (isSelected ? ColLevelSelectedBg : ColLevelNormalBg);
@@ -694,7 +782,7 @@ namespace HexStrategy.App.View
                     txt.text = $"#{i + 1}\n{FormatShortVietnameseClass(uc)}";
                     txt.fontSize = 15;
                     txt.fontStyle = FontStyle.Bold;
-                    txt.color = Color.white;
+                    txt.color = ColMedievalCreamText;
                     txt.alignment = TextAnchor.MiddleLeft;
                     txt.raycastTarget = false;
                 }
@@ -712,7 +800,7 @@ namespace HexStrategy.App.View
                     txt.text = $"Slot #{i + 1}\n(Trống)";
                     txt.fontSize = 14;
                     txt.fontStyle = FontStyle.Italic;
-                    txt.color = new Color(0.55f, 0.62f, 0.72f, 0.85f);
+                    txt.color = new Color(0.76f, 0.70f, 0.60f, 0.85f);
                     txt.alignment = TextAnchor.MiddleCenter;
                     txt.raycastTarget = false;
                 }
@@ -846,7 +934,7 @@ namespace HexStrategy.App.View
                 txt.text = $"{FormatShortVietnameseClass(uc)}\n×{count}";
                 txt.fontSize = 14;
                 txt.fontStyle = FontStyle.Bold;
-                txt.color = isBoss ? new Color(1.0f, 0.88f, 0.42f, 1f) : Color.white;
+                txt.color = isBoss ? new Color(1.0f, 0.88f, 0.42f, 1f) : ColMedievalCreamText;
                 txt.alignment = TextAnchor.MiddleCenter;
                 txt.raycastTarget = false;
             }

@@ -14,7 +14,7 @@ actor "Local Storage\n(Tệp JSON)" as Storage
 rectangle "IronHex: Tactical Siege" {
 
   package "Menu, Cài đặt & Xếp hạng" {
-    usecase "UC01: Điều hướng Menu chính\n& Cài đặt Hệ thống" as UC01
+    usecase "UC01: Điều hướng Menu chính,\nHồ sơ Chỉ huy (1–20 ký tự) & Cài đặt [202418848]" as UC01
     usecase "UC01a: Bật/tắt âm thanh BGM/SFX\n& Xem Bảng Phím tắt [H]" as UC01a
     usecase "UC07: Xem & Đặt lại Bảng Xếp hạng\nĐiểm cao (Top 10 High Scores)" as UC07
   }
@@ -22,7 +22,7 @@ rectangle "IronHex: Tactical Siege" {
   package "Chuẩn bị Chiến dịch & Đội hình" {
     usecase "UC02: Chọn Màn chơi (1–7) &\nLập Đội hình Trước trận (4–6 slot)" as UC02
     usecase "UC02a: Nạp & Kiểm chứng\nDữ liệu Cân bằng / Màn chơi (JSON)" as UC02a
-    usecase "UC02b: Kiểm chứng Slot Quân &\nXếp vị trí Đầu trận (2 hàng đầu)" as UC02b
+    usecase "UC02b: Kiểm chứng Slot Quân,\nXếp 2 hàng đầu & Hướng dẫn Màn 1" as UC02b
   }
 
   package "Chiến trường Theo lượt (Core Loop)" {

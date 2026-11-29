@@ -183,5 +183,260 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             Color cuff = pixels[24 * size + 68];
             Assert.That(cuff.a, Is.EqualTo(1f).Within(0.01f));
         }
+
+        [Test]
+        public void ShouldActivateForSquadPrep_OnlyTrueForLevel1()
+        {
+            // Arrange
+            string streamingRoot = Application.streamingAssetsPath;
+            LevelDefinition level2 = new JsonLevelLoader(streamingRoot).LoadLevel("level_02");
+
+            // Act
+            bool level0 = Level1TutorialView.ShouldActivateForSquadPrep(0);
+            bool level1 = Level1TutorialView.ShouldActivateForSquadPrep(1);
+            bool level2Flag = Level1TutorialView.ShouldActivateForSquadPrep(2);
+            bool level3 = Level1TutorialView.ShouldActivateForSquadPrep(3);
+            bool level7 = Level1TutorialView.ShouldActivateForSquadPrep(7);
+            List<TutorialStepSpec> level2Steps = Level1TutorialView.BuildSquadPrepStepsForLevel(level2);
+
+            // Assert
+            Assert.That(level0, Is.False);
+            Assert.That(level1, Is.True, "Level 1 SquadPrep must activate its tutorial.");
+            Assert.That(level2Flag, Is.False, "Level 2 SquadPrep must never activate the Level 1 tutorial.");
+            Assert.That(level3, Is.False);
+            Assert.That(level7, Is.False);
+            Assert.That(level2Steps.Count, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void BuildSquadPrepStepsForLevel_Level1ContainsAllFourRequiredTopicsAndZeroForbiddenTerms()
+        {
+            // Arrange
+            string streamingRoot = Application.streamingAssetsPath;
+            BalanceConfig balance = new JsonBalanceLoader(streamingRoot).LoadBalanceConfig();
+            LevelDefinition level1 = new JsonLevelLoader(streamingRoot).LoadLevel("level_01");
+
+            // Act
+            List<TutorialStepSpec> steps = Level1TutorialView.BuildSquadPrepStepsForLevel(level1, balance);
+
+            // Assert
+            Assert.That(steps.Count, Is.EqualTo(4));
+
+            Assert.That(steps[0].StepId, Is.EqualTo("squad_add"));
+            Assert.That(steps[0].TargetKind, Is.EqualTo(TutorialTargetKind.SquadPrepAddButton));
+            Assert.That(steps[0].BodyRichText, Does.Contain("+ Thêm").And.Contain("4 slot"));
+
+            Assert.That(steps[1].StepId, Is.EqualTo("squad_remove"));
+            Assert.That(steps[1].TargetKind, Is.EqualTo(TutorialTargetKind.SquadPrepRemoveOrQueue));
+            Assert.That(
+                steps[1].BodyRichText,
+                Does.Contain("- Bỏ")
+                    .And.Contain("logo quân")
+                    .And.Contain("Xóa slot cuối")
+                    .And.Contain("Xóa tất cả slot"));
+
+            Assert.That(steps[2].StepId, Is.EqualTo("squad_counter"));
+            Assert.That(steps[2].TargetKind, Is.EqualTo(TutorialTargetKind.SquadPrepEnemyPreview));
+            Assert.That(
+                steps[2].BodyRichText,
+                Does.Contain("Kiếm (Sword) > Rìu (Axe) > Thương (Lance) > Kiếm")
+                    .And.Contain("Cung thủ")
+                    .And.Contain("không bị cận chiến phản công")
+                    .And.Contain("Đồi")
+                    .And.Contain("Hiệp sĩ Khiên")
+                    .And.Contain("quanh 1 ô")
+                    .And.Contain("đỡ 1 lần sát thương"));
+
+            Assert.That(steps[3].StepId, Is.EqualTo("squad_start"));
+            Assert.That(steps[3].TargetKind, Is.EqualTo(TutorialTargetKind.SquadPrepStartBattleButton));
+            Assert.That(steps[3].BodyRichText, Does.Contain("BẮT ĐẦU TRẬN ĐẤU"));
+
+            for (int i = 0; i < steps.Count; i++)
+            {
+                string combined = $"{steps[i].Title} {steps[i].BodyRichText}";
+                Assert.That(combined, Does.Not.Contain("Berserker").IgnoreCase);
+                Assert.That(combined, Does.Not.Contain("tiền tệ").IgnoreCase);
+            }
+        }
+
+        [Test]
+        public void ResolveBestCardRect_SquadPrepScenariosAvoidTargetHandClassCardsQueueAndFooter()
+        {
+            // Arrange (1920x1080 canvas centered at 0,0 matching SquadPrepCard 1580x1000 layout)
+            var safeArea = Rect.MinMaxRect(-936f, -522f, 936f, 522f);
+            var classPickerRow = Rect.MinMaxRect(-758f, -312f, 758f, 32f);
+            var squadQueueBox = Rect.MinMaxRect(-758f, 76f, 758f, 176f);
+            var enemyPreviewBox = Rect.MinMaxRect(54f, 186f, 758f, 326f);
+            var squadFooterRow = Rect.MinMaxRect(-758f, -478f, 758f, -416f);
+
+            (Rect target, Rect hand, float cardHeight, bool includeEnemyBox)[] scenarios =
+            {
+                // Step 1: + Thêm Sword button inside ClassPickerRow (hand pointing down from above button)
+                (Rect.MinMaxRect(-744f, -248f, -480f, -206f), new Rect(-658f, -196f, 92f, 92f), 236f, true),
+                // Step 2: Queue logo / SquadQueueBox (hand pointing up from below queue)
+                (Rect.MinMaxRect(-742f, 84f, -662f, 144f), new Rect(-748f, -18f, 92f, 92f), 274f, true),
+                // Step 3: EnemyPreviewBox (hand pointing down from above preview box)
+                (enemyPreviewBox, new Rect(360f, 336f, 92f, 92f), 300f, false),
+                // Step 4: Start Battle button in bottom-right footer (hand pointing down from above button)
+                (Rect.MinMaxRect(380f, -478f, 758f, -416f), new Rect(523f, -404f, 92f, 92f), 236f, true)
+            };
+
+            // Act & Assert
+            for (int i = 0; i < scenarios.Length; i++)
+            {
+                var extras = new List<Rect> { classPickerRow, squadQueueBox, squadFooterRow };
+                if (scenarios[i].includeEnemyBox)
+                {
+                    extras.Add(enemyPreviewBox);
+                }
+
+                Rect result = Level1TutorialView.ResolveBestCardRect(
+                    safeArea,
+                    new Vector2(568f, scenarios[i].cardHeight),
+                    scenarios[i].target,
+                    scenarios[i].hand,
+                    extras,
+                    preferAboveTarget: false);
+
+                Assert.That(result.xMin, Is.GreaterThanOrEqualTo(safeArea.xMin - 0.5f), $"SquadPrep scenario {i}: inside left");
+                Assert.That(result.xMax, Is.LessThanOrEqualTo(safeArea.xMax + 0.5f), $"SquadPrep scenario {i}: inside right");
+                Assert.That(result.yMin, Is.GreaterThanOrEqualTo(safeArea.yMin - 0.5f), $"SquadPrep scenario {i}: inside bottom");
+                Assert.That(result.yMax, Is.LessThanOrEqualTo(safeArea.yMax + 0.5f), $"SquadPrep scenario {i}: inside top");
+                Assert.That(result.Overlaps(scenarios[i].target), Is.False, $"SquadPrep scenario {i}: must not overlap target.");
+                Assert.That(result.Overlaps(scenarios[i].hand), Is.False, $"SquadPrep scenario {i}: must not overlap hand pointer.");
+                Assert.That(result.Overlaps(classPickerRow), Is.False, $"SquadPrep scenario {i}: must not overlap class cards.");
+                Assert.That(result.Overlaps(squadQueueBox), Is.False, $"SquadPrep scenario {i}: must not overlap squad queue.");
+                Assert.That(result.Overlaps(squadFooterRow), Is.False, $"SquadPrep scenario {i}: must not overlap footer buttons.");
+                Assert.That(result.Overlaps(enemyPreviewBox), Is.False, $"SquadPrep scenario {i}: must not overlap enemy preview.");
+            }
+        }
+
+        [Test]
+        public void BattleStep1_BlocksManualAdvanceDuringSquadPrep_AndAutoAdvancesOnlyOnPlayerPhase()
+        {
+            // Arrange
+            string streamingRoot = Application.streamingAssetsPath;
+            BalanceConfig balance = new JsonBalanceLoader(streamingRoot).LoadBalanceConfig();
+            LevelDefinition level1 = new JsonLevelLoader(streamingRoot).LoadLevel("level_01");
+            var ruleEngine = new RuleEngine(balance);
+            var unitFactory = new UnitFactory(balance, ruleEngine);
+            var session = new BattleSession(level1, balance, unitFactory.CreatePlayerTacticalSkills(), TurnPhase.SquadPrep);
+            session.RegisterUnit(unitFactory.CreateUnit("P01", Faction.Player, UnitClass.Sword, level1.PlayerSpawnTiles[0]));
+
+            var hostGo = new GameObject("TestLevel1TutorialView");
+            try
+            {
+                var tutorialView = hostGo.AddComponent<Level1TutorialView>();
+                tutorialView.StartForLevel1(session, battleView: null, hudView: null, battleCamera: null);
+
+                // Act & Assert: Step 1 remains locked while arranging units on the grid
+                Assert.That(tutorialView.IsActive, Is.True);
+                Assert.That(tutorialView.ActiveMode, Is.EqualTo(TutorialMode.Battle));
+                Assert.That(tutorialView.CurrentStepIndex, Is.EqualTo(0));
+                Assert.That(tutorialView.IsCurrentStepWaitingForDeploymentConfirm(), Is.True);
+
+                bool manualFirstClick = tutorialView.TryAdvanceFromUserInteraction();
+                bool manualSecondClick = tutorialView.TryAdvanceFromUserInteraction();
+                Assert.That(manualFirstClick, Is.False);
+                Assert.That(manualSecondClick, Is.False);
+                Assert.That(tutorialView.CurrentStepIndex, Is.EqualTo(0));
+
+                // Act & Assert: Confirming deployment advances automatically to Step 2
+                tutorialView.NotifyPhaseChanged(TurnPhase.PlayerPhase);
+                Assert.That(tutorialView.CurrentStepIndex, Is.EqualTo(1));
+                Assert.That(tutorialView.IsCurrentStepWaitingForDeploymentConfirm(), Is.False);
+
+                bool step2Advance = tutorialView.TryAdvanceFromUserInteraction();
+                Assert.That(step2Advance, Is.True);
+                Assert.That(tutorialView.CurrentStepIndex, Is.EqualTo(2));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(hostGo);
+            }
+        }
+
+        [Test]
+        public void BattleStep1_HidesHandAndFocusRingImmediatelyOnFirstFriendlyUnitClick_AndShowsAgainOnStep2()
+        {
+            // Arrange
+            string streamingRoot = Application.streamingAssetsPath;
+            BalanceConfig balance = new JsonBalanceLoader(streamingRoot).LoadBalanceConfig();
+            LevelDefinition level1 = new JsonLevelLoader(streamingRoot).LoadLevel("level_01");
+            var ruleEngine = new RuleEngine(balance);
+            var unitFactory = new UnitFactory(balance, ruleEngine);
+            var session = new BattleSession(level1, balance, unitFactory.CreatePlayerTacticalSkills(), TurnPhase.SquadPrep);
+            session.RegisterUnit(unitFactory.CreateUnit("P01", Faction.Player, UnitClass.Sword, level1.PlayerSpawnTiles[0]));
+
+            var canvasGo = new GameObject("TestTutorialCanvas", typeof(RectTransform), typeof(Canvas));
+            var canvas = canvasGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            var camGo = new GameObject("TestTutorialCamera", typeof(Camera));
+            var cam = camGo.GetComponent<Camera>();
+            cam.orthographic = true;
+            cam.orthographicSize = 7f;
+            camGo.transform.position = new Vector3(0f, 0f, -10f);
+            canvas.worldCamera = cam;
+            canvasGo.GetComponent<RectTransform>().sizeDelta = new Vector2(1920f, 1080f);
+
+            var battleViewGo = new GameObject("TestBattleView", typeof(BattleView));
+            var battleView = battleViewGo.GetComponent<BattleView>();
+            battleView.BindSession(session);
+
+            var hostGo = new GameObject("TestLevel1TutorialView", typeof(Level1TutorialView));
+            try
+            {
+                var tutorialView = hostGo.GetComponent<Level1TutorialView>();
+
+                // Act 1: Activate Step 1 on Level 1 SquadPrep
+                tutorialView.StartForLevel1(session, battleView, hudView: null, battleCamera: cam);
+
+                Transform overlayTf = canvasGo.transform.Find("Level1TutorialOverlay");
+                Assert.That(overlayTf, Is.Not.Null);
+                Transform handTf = overlayTf.Find("HandPointer");
+                Transform ringTf = overlayTf.Find("TargetFocusRing");
+                Assert.That(handTf, Is.Not.Null);
+                Assert.That(ringTf, Is.Not.Null);
+
+                // Assert 1: Hand pointer & focus ring visible before first friendly unit click
+                Assert.That(tutorialView.IsActive, Is.True);
+                Assert.That(tutorialView.CurrentStepIndex, Is.EqualTo(0));
+                Assert.That(tutorialView.IsDeploymentPointerDismissed, Is.False);
+                Assert.That(tutorialView.ShouldShowCurrentStepTargetPointer(), Is.True);
+                Assert.That(handTf.gameObject.activeSelf, Is.True);
+                Assert.That(ringTf.gameObject.activeSelf, Is.True);
+
+                // Act 2: Player clicks a friendly unit for the first time
+                tutorialView.NotifyDeploymentUnitSelected();
+
+                // Assert 2: Hand pointer & focus ring hide immediately, while Step 1 card remains until Start Battle
+                Assert.That(tutorialView.IsDeploymentPointerDismissed, Is.True);
+                Assert.That(tutorialView.ShouldShowCurrentStepTargetPointer(), Is.False);
+                Assert.That(handTf.gameObject.activeSelf, Is.False);
+                Assert.That(ringTf.gameObject.activeSelf, Is.False);
+                Assert.That(tutorialView.IsActive, Is.True);
+                Assert.That(tutorialView.CurrentStepIndex, Is.EqualTo(0));
+                Assert.That(tutorialView.IsCurrentStepWaitingForDeploymentConfirm(), Is.True);
+                Assert.That(tutorialView.TryAdvanceFromUserInteraction(), Is.False);
+
+                // Act 3: Player clicks BẮT ĐẦU TRẬN [Enter] -> PlayerPhase starts -> Step 2
+                tutorialView.NotifyPhaseChanged(TurnPhase.PlayerPhase);
+
+                // Assert 3: Transitions to Step 2 and shows hand pointer & focus ring again
+                Assert.That(tutorialView.CurrentStepIndex, Is.EqualTo(1));
+                Assert.That(tutorialView.IsCurrentStepWaitingForDeploymentConfirm(), Is.False);
+                Assert.That(tutorialView.ShouldShowCurrentStepTargetPointer(), Is.True);
+                Assert.That(handTf.gameObject.activeSelf, Is.True);
+                Assert.That(ringTf.gameObject.activeSelf, Is.True);
+            }
+            finally
+            {
+                battleView.ClearBoard();
+                UnityEngine.Object.DestroyImmediate(hostGo);
+                UnityEngine.Object.DestroyImmediate(battleViewGo);
+                UnityEngine.Object.DestroyImmediate(camGo);
+                UnityEngine.Object.DestroyImmediate(canvasGo);
+            }
+        }
     }
 }

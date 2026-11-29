@@ -47,6 +47,7 @@ namespace HexStrategy.App.Bootstrap
         public string ActiveSkillId => _activeSkillId;
         public string ActiveTacticalSkillId => _activeTacticalSkillId;
         public TurnManager TurnManager => _turnManager;
+        public event Action<string> OnDeploymentUnitSelected;
         private bool IsEnemyTurnPlaying => _battleView != null && _battleView.IsPlayingEnemyTurn;
         private bool IsBattleConcluded =>
             _turnManager != null &&
@@ -810,6 +811,10 @@ namespace HexStrategy.App.Bootstrap
             _selectedUnitId = unitId;
             _activeSkillId = null;
             RefreshSelectionHighlights();
+            if (_turnManager != null && _turnManager.Session.CurrentPhase == TurnPhase.SquadPrep)
+            {
+                OnDeploymentUnitSelected?.Invoke(unitId);
+            }
         }
 
         private void ClearSelection()
@@ -857,6 +862,7 @@ namespace HexStrategy.App.Bootstrap
                     _selectedUnitId = occupant.Id;
                     _audioController?.PlayUiClick();
                     RefreshSelectionHighlights();
+                    OnDeploymentUnitSelected?.Invoke(occupant.Id);
                 }
 
                 return;

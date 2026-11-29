@@ -232,6 +232,7 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       Guarding
       AttackBoost
       DamageImmunity
+      MovePenalty
     }
 
     class StatusBuff {
@@ -239,12 +240,15 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       - _damageReduction : float
       - _defenseBonus : int
       - _attackBonusMultiplier : float
+      - _movePointsPenalty : int
       - _remainingRounds : int
       - _consumeOnAttack : bool
+      - _pendingNextTurn : bool
       - _remainingBlocks : int
       + HasDamageBlock : bool
       + IsExpired : bool
       + GrantsDamageImmunity : bool
+      + MovePointsPenalty : int
       + TickRound() : void
       + TryConsumeHitBlock() : bool
     }
@@ -739,8 +743,19 @@ package "HexStrategy.App (Unity Thin Adapters)" #F5EEF8 {
 
   class HudView {
     - _uiSprites : ProceduralUiSpriteFactory
+    + ShowSquadPrep(level : LevelDefinition, unlockedLevelIndex : int, selectedUnits : IReadOnlyList<SquadSlotSelection>) : void
     + ShowBattleHud(session : BattleSession, levelTitle : string) : void
     + {static} FormatVictorySummary(breakdown : ScoreBreakdown) : string
+  }
+
+  class Level1TutorialView {
+    - _activeMode : TutorialMode
+    + ActiveMode : TutorialMode
+    + {static} ShouldActivateForSquadPrep(levelIndex : int) : bool
+    + {static} ShouldActivateForLevel(levelIndex : int, currentPhase : TurnPhase) : bool
+    + StartForLevel1SquadPrep(level : LevelDefinition, hudView : HudView, balanceConfig : BalanceConfig) : void
+    + StartForLevel1(session : BattleSession, battleView : BattleView, hudView : HudView, battleCamera : Camera) : void
+    + NotifyPhaseChanged(phase : TurnPhase) : void
   }
 
   class AudioController {

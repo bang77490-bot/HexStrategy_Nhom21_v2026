@@ -34,7 +34,7 @@ namespace HexStrategy.App.View
                         topBar,
                         "BtnBattleSquadPrep",
                         "Đổi đội hình",
-                        new Color(0.72f, 0.48f, 0.21f, 1.0f),
+                        UiSpriteKind.ButtonBronze,
                         fontSize: 18,
                         preferredWidth: 148f,
                         preferredHeight: 0f,
@@ -75,7 +75,7 @@ namespace HexStrategy.App.View
                         bottomBar,
                         "BtnTacticalSkill1",
                         "[3] Pháo Bắn Đá\n(Sẵn sàng)",
-                        new Color(0.18f, 0.29f, 0.44f, 1.0f),
+                        UiSpriteKind.ButtonIron,
                         insertIndex);
                     _tacticalSkill1Button.onClick.AddListener(() => TriggerTacticalSkillSlot(0));
                 }
@@ -97,7 +97,7 @@ namespace HexStrategy.App.View
                         bottomBar,
                         "BtnTacticalSkill2",
                         "[4] Mưa Tên Lửa\n(Sẵn sàng)",
-                        new Color(0.58f, 0.18f, 0.20f, 1.0f),
+                        UiSpriteKind.ButtonCrimson,
                         idx2);
                     _tacticalSkill2Button.onClick.AddListener(() => TriggerTacticalSkillSlot(1));
                 }
@@ -142,7 +142,7 @@ namespace HexStrategy.App.View
                 card,
                 "BtnPauseSquadPrep",
                 "Chọn lại đội hình màn này",
-                new Color(0.72f, 0.48f, 0.21f, 1.0f),
+                UiSpriteKind.ButtonBronze,
                 fontSize: 21,
                 preferredWidth: 0f,
                 preferredHeight: 52f,
@@ -154,7 +154,7 @@ namespace HexStrategy.App.View
             Transform parent,
             string name,
             string labelText,
-            Color bgColor,
+            UiSpriteKind buttonKind,
             int fontSize,
             float preferredWidth,
             float preferredHeight,
@@ -165,8 +165,8 @@ namespace HexStrategy.App.View
             btnGo.transform.SetSiblingIndex(Mathf.Clamp(siblingIndex, 0, parent.childCount - 1));
 
             Image img = btnGo.GetComponent<Image>();
-            ApplySlicedUiSprite(img, ResolveUiSprite(UiSpriteKind.ButtonStandard));
-            img.color = bgColor;
+            ApplySlicedUiSprite(img, ResolveUiSprite(buttonKind));
+            img.color = Color.white;
 
             LayoutElement le = btnGo.GetComponent<LayoutElement>();
             if (preferredWidth > 0f)
@@ -184,12 +184,7 @@ namespace HexStrategy.App.View
 
             Button btn = btnGo.GetComponent<Button>();
             btn.targetGraphic = img;
-            ColorBlock colors = btn.colors;
-            colors.normalColor = new Color(0.88f, 0.90f, 0.93f, 1f);
-            colors.highlightedColor = Color.white;
-            colors.pressedColor = new Color(0.72f, 0.74f, 0.78f, 1f);
-            colors.disabledColor = new Color(0.45f, 0.47f, 0.52f, 0.62f);
-            btn.colors = colors;
+            btn.colors = CreateMedievalButtonColorBlock();
 
             var textGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
             textGo.transform.SetParent(btnGo.transform, worldPositionStays: false);
@@ -204,11 +199,12 @@ namespace HexStrategy.App.View
             txt.text = labelText;
             txt.fontSize = fontSize;
             txt.fontStyle = FontStyle.Bold;
-            txt.color = new Color(0.96f, 0.93f, 0.86f, 1.0f);
+            txt.color = ColMedievalCreamText;
             txt.alignment = TextAnchor.MiddleCenter;
             txt.horizontalOverflow = HorizontalWrapMode.Wrap;
             txt.verticalOverflow = VerticalWrapMode.Overflow;
             txt.raycastTarget = false;
+            ApplyMedievalButtonTextStyle(btn);
 
             return btn;
         }
@@ -267,7 +263,7 @@ namespace HexStrategy.App.View
             Transform parent,
             string name,
             string labelText,
-            Color bgColor,
+            UiSpriteKind buttonKind,
             int siblingIndex)
         {
             var btnGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
@@ -275,8 +271,8 @@ namespace HexStrategy.App.View
             btnGo.transform.SetSiblingIndex(Mathf.Clamp(siblingIndex, 0, parent.childCount - 1));
 
             Image img = btnGo.GetComponent<Image>();
-            ApplySlicedUiSprite(img, ResolveUiSprite(UiSpriteKind.ButtonStandard));
-            img.color = bgColor;
+            ApplySlicedUiSprite(img, ResolveUiSprite(buttonKind));
+            img.color = Color.white;
 
             LayoutElement le = btnGo.GetComponent<LayoutElement>();
             le.preferredWidth = 178f;
@@ -284,12 +280,8 @@ namespace HexStrategy.App.View
             le.flexibleWidth = 0f;
 
             Button btn = btnGo.GetComponent<Button>();
-            ColorBlock colors = btn.colors;
-            colors.normalColor = Color.white;
-            colors.highlightedColor = new Color(1.12f, 1.12f, 1.12f, 1f);
-            colors.pressedColor = new Color(0.84f, 0.84f, 0.84f, 1f);
-            colors.disabledColor = new Color(0.48f, 0.48f, 0.48f, 0.72f);
-            btn.colors = colors;
+            btn.targetGraphic = img;
+            btn.colors = CreateMedievalButtonColorBlock();
 
             var textGo = new GameObject("Text", typeof(RectTransform), typeof(Text));
             textGo.transform.SetParent(btnGo.transform, worldPositionStays: false);
@@ -304,11 +296,12 @@ namespace HexStrategy.App.View
             txt.text = labelText;
             txt.fontSize = 15;
             txt.fontStyle = FontStyle.Bold;
-            txt.color = Color.white;
+            txt.color = ColMedievalCreamText;
             txt.alignment = TextAnchor.MiddleCenter;
             txt.horizontalOverflow = HorizontalWrapMode.Wrap;
             txt.verticalOverflow = VerticalWrapMode.Overflow;
             txt.raycastTarget = false;
+            ApplyMedievalButtonTextStyle(btn);
 
             return btn;
         }

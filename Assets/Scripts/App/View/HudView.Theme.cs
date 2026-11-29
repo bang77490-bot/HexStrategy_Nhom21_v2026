@@ -65,17 +65,130 @@ namespace HexStrategy.App.View
             return _uiSprites;
         }
 
+        public static readonly Color ColMedievalCreamText = new Color(0.98f, 0.953f, 0.878f, 1.0f);
+        public static readonly Color ColMedievalTextShadow = new Color(0.09f, 0.06f, 0.04f, 0.85f);
+
+        public static ColorBlock CreateMedievalButtonColorBlock()
+        {
+            return new ColorBlock
+            {
+                colorMultiplier = 1.12f,
+                fadeDuration = 0.1f,
+                normalColor = new Color(0.89f, 0.89f, 0.89f, 1.0f),
+                highlightedColor = new Color(1.00f, 0.98f, 0.92f, 1.0f),
+                pressedColor = new Color(0.72f, 0.69f, 0.65f, 1.0f),
+                selectedColor = new Color(0.94f, 0.92f, 0.88f, 1.0f),
+                disabledColor = new Color(0.52f, 0.48f, 0.44f, 0.68f)
+            };
+        }
+
+        public static void ApplyMedievalButtonTextStyle(Button button)
+        {
+            if (button == null)
+            {
+                return;
+            }
+
+            Text txt = button.GetComponentInChildren<Text>(includeInactive: true);
+            if (txt == null)
+            {
+                return;
+            }
+
+            txt.color = ColMedievalCreamText;
+            Shadow shadow = txt.GetComponent<Shadow>();
+            if (shadow == null)
+            {
+                shadow = txt.gameObject.AddComponent<Shadow>();
+            }
+
+            shadow.effectColor = ColMedievalTextShadow;
+            shadow.effectDistance = new Vector2(1.0f, -1.5f);
+        }
+
+        public static UiSpriteKind ResolveMedievalButtonKind(string buttonName)
+        {
+            if (string.IsNullOrEmpty(buttonName))
+            {
+                return UiSpriteKind.ButtonStandard;
+            }
+
+            if (buttonName == "BtnNewCampaign" ||
+                buttonName == "BtnStartBattle" ||
+                buttonName == "BtnEndTurn" ||
+                buttonName == "BtnResume" ||
+                buttonName == "BtnNextLevel" ||
+                buttonName == "BtnConfirmSave" ||
+                buttonName == "BtnConfirmPlayerName" ||
+                buttonName == "BtnRetryBootstrap" ||
+                buttonName == "BtnNextStep")
+            {
+                return UiSpriteKind.ButtonPrimary;
+            }
+
+            if (buttonName == "BtnExitGame" ||
+                buttonName == "BtnClearSquad" ||
+                buttonName == "BtnPause" ||
+                buttonName == "BtnTacticalSkill2" ||
+                buttonName == "BtnPauseMainMenu" ||
+                buttonName == "BtnResetHighScores" ||
+                buttonName == "BtnSlotSecondary" ||
+                buttonName == "BtnExitOnStartupError" ||
+                buttonName.StartsWith("BtnRemove_", StringComparison.Ordinal))
+            {
+                return UiSpriteKind.ButtonCrimson;
+            }
+
+            if (buttonName == "BtnMainMenuSettings" ||
+                buttonName == "BtnBattleSquadPrep" ||
+                buttonName == "BtnSkill1" ||
+                buttonName == "BtnSkill2" ||
+                buttonName == "BtnPauseRestart" ||
+                buttonName == "BtnPauseSquadPrep" ||
+                buttonName == "BtnReplay" ||
+                buttonName == "BtnConfirmUnlockCode" ||
+                buttonName == "BtnHighScoresBack" ||
+                buttonName.StartsWith("BtnAdd_", StringComparison.Ordinal))
+            {
+                return UiSpriteKind.ButtonBronze;
+            }
+
+            if (buttonName == "BtnContinue" ||
+                buttonName == "BtnMainMenuAudio" ||
+                buttonName == "BtnRemoveLastSlot" ||
+                buttonName == "BtnSave" ||
+                buttonName == "BtnLoad" ||
+                buttonName == "BtnMuteAudio" ||
+                buttonName == "BtnTacticalSkill1" ||
+                buttonName == "BtnWait" ||
+                buttonName == "BtnToggleBgmMute" ||
+                buttonName == "BtnToggleSfxMute" ||
+                buttonName == "BtnPauseSave" ||
+                buttonName == "BtnPauseLoad" ||
+                buttonName == "BtnResultHighScores" ||
+                buttonName.StartsWith("BtnLevel", StringComparison.Ordinal))
+            {
+                return UiSpriteKind.ButtonIron;
+            }
+
+            return UiSpriteKind.ButtonStandard;
+        }
+
         private Sprite GetCustomUiSpriteOverride(UiSpriteKind kind)
         {
             switch (kind)
             {
-                case UiSpriteKind.HexPatternTile: return _customBackdropPatternSprite;
+                case UiSpriteKind.MedievalBackdropPattern: return _customBackdropPatternSprite;
                 case UiSpriteKind.BackdropVignette: return _customBackdropVignetteSprite;
+                case UiSpriteKind.BackdropFrame: return _customBackdropFrameSprite;
                 case UiSpriteKind.PanelCard: return _customPanelCardSprite;
                 case UiSpriteKind.SubPanel: return _customSubPanelSprite;
                 case UiSpriteKind.HudBar: return _customHudBarSprite;
                 case UiSpriteKind.ButtonStandard: return _customButtonStandardSprite;
                 case UiSpriteKind.ButtonPrimary: return _customButtonPrimarySprite;
+                case UiSpriteKind.ButtonIron: return _customButtonIronSprite;
+                case UiSpriteKind.ButtonCrimson: return _customButtonCrimsonSprite;
+                case UiSpriteKind.ButtonBronze: return _customButtonBronzeSprite;
                 case UiSpriteKind.SelectionFrame: return _customSelectionFrameSprite;
                 case UiSpriteKind.DividerLine: return _customDividerLineSprite;
                 default: return null;
@@ -141,12 +254,12 @@ namespace HexStrategy.App.View
                 if (topBar != null)
                 {
                     Image img = topBar.GetComponent<Image>();
-                    if (img != null && (customHudBar != null || img.sprite == null))
+                    if (img != null && (customHudBar != null || img.sprite == null || img.color.r < 0.55f))
                     {
                         ApplySlicedUiSprite(img, ResolveUiSprite(UiSpriteKind.HudBar));
                         if (customHudBar == null)
                         {
-                            img.color = new Color(0.25f, 0.20f, 0.16f, 0.94f);
+                            img.color = new Color(1.0f, 1.0f, 1.0f, 0.96f);
                         }
                     }
                 }
@@ -155,12 +268,12 @@ namespace HexStrategy.App.View
                 if (bottomBar != null)
                 {
                     Image img = bottomBar.GetComponent<Image>();
-                    if (img != null && (customHudBar != null || img.sprite == null))
+                    if (img != null && (customHudBar != null || img.sprite == null || img.color.r < 0.55f))
                     {
                         ApplySlicedUiSprite(img, ResolveUiSprite(UiSpriteKind.HudBar));
                         if (customHudBar == null)
                         {
-                            img.color = new Color(0.25f, 0.20f, 0.16f, 0.94f);
+                            img.color = new Color(1.0f, 1.0f, 1.0f, 0.96f);
                         }
                     }
 
@@ -193,50 +306,82 @@ namespace HexStrategy.App.View
 
             Sprite customBackdrop = GetCustomUiSpriteOverride(UiSpriteKind.BackdropVignette);
             Image bg = panel.GetComponent<Image>();
-            if (bg != null && (customBackdrop != null || bg.sprite == null))
+            if (bg != null && (customBackdrop != null || bg.sprite == null || (!isOverlay && bg.color.r < 0.5f) || (isOverlay && bg.color.r < 0.3f)))
             {
                 bg.sprite = ResolveUiSprite(UiSpriteKind.BackdropVignette);
                 bg.type = Image.Type.Simple;
                 if (customBackdrop == null)
                 {
                     bg.color = isOverlay
-                        ? new Color(0.07f, 0.055f, 0.045f, 0.84f)
-                        : new Color(0.11f, 0.085f, 0.065f, 0.96f);
+                        ? new Color(0.62f, 0.54f, 0.46f, 0.88f)
+                        : Color.white;
                 }
             }
 
-            Sprite customPattern = GetCustomUiSpriteOverride(UiSpriteKind.HexPatternTile);
-            Transform existingPattern = panel.transform.Find("HexPatternOverlay");
+            // Disable any legacy sci-fi hex pattern overlay from older scene snapshots
+            Transform legacyHexPattern = panel.transform.Find("HexPatternOverlay");
+            if (legacyHexPattern != null)
+            {
+                legacyHexPattern.gameObject.SetActive(false);
+            }
+
+            Sprite customPattern = GetCustomUiSpriteOverride(UiSpriteKind.MedievalBackdropPattern);
+            Transform existingPattern = panel.transform.Find("MedievalPatternOverlay");
             if (existingPattern != null)
             {
-                if (customPattern != null)
+                Image patternImg = existingPattern.GetComponent<Image>();
+                if (patternImg != null && (customPattern != null || patternImg.sprite == null))
                 {
-                    Image patternImg = existingPattern.GetComponent<Image>();
-                    if (patternImg != null)
-                    {
-                        patternImg.sprite = customPattern;
-                        patternImg.type = Image.Type.Tiled;
-                    }
+                    patternImg.sprite = ResolveUiSprite(UiSpriteKind.MedievalBackdropPattern);
+                    patternImg.type = Image.Type.Tiled;
                 }
             }
             else
             {
-                var patternGo = new GameObject("HexPatternOverlay", typeof(RectTransform), typeof(Image));
+                var patternGo = new GameObject("MedievalPatternOverlay", typeof(RectTransform), typeof(Image));
                 patternGo.transform.SetParent(panel.transform, worldPositionStays: false);
-                patternGo.transform.SetAsFirstSibling();
+                patternGo.transform.SetSiblingIndex(0);
                 RectTransform rt = patternGo.GetComponent<RectTransform>();
                 rt.anchorMin = Vector2.zero;
                 rt.anchorMax = Vector2.one;
                 rt.offsetMin = Vector2.zero;
                 rt.offsetMax = Vector2.zero;
                 Image patternImg = patternGo.GetComponent<Image>();
-                patternImg.sprite = ResolveUiSprite(UiSpriteKind.HexPatternTile);
+                patternImg.sprite = ResolveUiSprite(UiSpriteKind.MedievalBackdropPattern);
                 patternImg.type = Image.Type.Tiled;
                 patternImg.pixelsPerUnitMultiplier = 1.0f;
                 patternImg.color = isOverlay
-                    ? new Color(0.72f, 0.57f, 0.38f, 0.09f)
-                    : new Color(0.72f, 0.57f, 0.38f, 0.14f);
+                    ? new Color(0.90f, 0.76f, 0.58f, 0.08f)
+                    : new Color(0.95f, 0.82f, 0.62f, 0.18f);
                 patternImg.raycastTarget = false;
+            }
+
+            Sprite customFrame = GetCustomUiSpriteOverride(UiSpriteKind.BackdropFrame);
+            Transform existingFrame = panel.transform.Find("MedievalBackdropFrame");
+            if (existingFrame != null)
+            {
+                Image frameImg = existingFrame.GetComponent<Image>();
+                if (frameImg != null && (customFrame != null || frameImg.sprite == null))
+                {
+                    ApplySlicedUiSprite(frameImg, ResolveUiSprite(UiSpriteKind.BackdropFrame));
+                }
+            }
+            else
+            {
+                var frameGo = new GameObject("MedievalBackdropFrame", typeof(RectTransform), typeof(Image));
+                frameGo.transform.SetParent(panel.transform, worldPositionStays: false);
+                frameGo.transform.SetSiblingIndex(Mathf.Min(1, panel.transform.childCount - 1));
+                RectTransform frt = frameGo.GetComponent<RectTransform>();
+                frt.anchorMin = Vector2.zero;
+                frt.anchorMax = Vector2.one;
+                frt.offsetMin = Vector2.zero;
+                frt.offsetMax = Vector2.zero;
+                Image frameImg = frameGo.GetComponent<Image>();
+                ApplySlicedUiSprite(frameImg, ResolveUiSprite(UiSpriteKind.BackdropFrame));
+                frameImg.color = isOverlay
+                    ? new Color(0.90f, 0.82f, 0.70f, 0.55f)
+                    : Color.white;
+                frameImg.raycastTarget = false;
             }
         }
 
@@ -255,12 +400,12 @@ namespace HexStrategy.App.View
 
             Sprite customCard = GetCustomUiSpriteOverride(UiSpriteKind.PanelCard);
             Image img = card.GetComponent<Image>();
-            if (img != null && (customCard != null || img.sprite == null))
+            if (img != null && (customCard != null || img.sprite == null || img.color.r < 0.55f))
             {
                 ApplySlicedUiSprite(img, ResolveUiSprite(UiSpriteKind.PanelCard));
                 if (customCard == null)
                 {
-                    img.color = new Color(0.35f, 0.27f, 0.20f, 0.97f);
+                    img.color = new Color(1.0f, 1.0f, 1.0f, 0.98f);
                 }
             }
 
@@ -305,8 +450,6 @@ namespace HexStrategy.App.View
                 return;
             }
 
-            Sprite customStd = GetCustomUiSpriteOverride(UiSpriteKind.ButtonStandard);
-            Sprite customPri = GetCustomUiSpriteOverride(UiSpriteKind.ButtonPrimary);
             Button[] buttons = panel.GetComponentsInChildren<Button>(includeInactive: true);
             for (int i = 0; i < buttons.Length; i++)
             {
@@ -316,33 +459,25 @@ namespace HexStrategy.App.View
                     continue;
                 }
 
-                string n = buttons[i].name;
-                bool isPrimary =
-                    n == "BtnNewCampaign" ||
-                    n == "BtnStartBattle" ||
-                    n == "BtnEndTurn" ||
-                    n == "BtnResume" ||
-                    n == "BtnNextLevel" ||
-                    n == "BtnHighScoresBack" ||
-                    n == "BtnCloseHelp" ||
-                    n == "BtnConfirmSave" ||
-                    n == "BtnCloseSettings" ||
-                    n == "BtnConfirmPlayerName";
+                UiSpriteKind kind = ResolveMedievalButtonKind(buttons[i].name);
+                Sprite custom = GetCustomUiSpriteOverride(kind);
+                bool needsMedievalUpgrade =
+                    custom != null ||
+                    img.sprite == null ||
+                    img.color.r < 0.95f ||
+                    img.color.g < 0.95f ||
+                    img.color.b < 0.95f;
 
-                Sprite custom = isPrimary ? customPri : customStd;
-                if (custom != null)
+                if (needsMedievalUpgrade)
                 {
-                    ApplySlicedUiSprite(img, custom);
-                }
-                else if (img.sprite == null)
-                {
-                    ApplySlicedUiSprite(img, ResolveUiSprite(isPrimary ? UiSpriteKind.ButtonPrimary : UiSpriteKind.ButtonStandard));
-                    Color c = img.color;
-                    img.color = new Color(
-                        Mathf.Min(1f, c.r * 1.32f),
-                        Mathf.Min(1f, c.g * 1.32f),
-                        Mathf.Min(1f, c.b * 1.32f),
-                        c.a);
+                    ApplySlicedUiSprite(img, ResolveUiSprite(kind));
+                    if (custom == null)
+                    {
+                        img.color = Color.white;
+                    }
+
+                    buttons[i].colors = CreateMedievalButtonColorBlock();
+                    ApplyMedievalButtonTextStyle(buttons[i]);
                 }
             }
         }

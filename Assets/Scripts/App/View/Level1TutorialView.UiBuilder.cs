@@ -39,7 +39,7 @@ namespace HexStrategy.App.View
         {
             if (_overlayRoot == null)
             {
-                Transform canvasRoot = _hudView != null ? _hudView.BattleHudCanvasRoot : null;
+                Transform canvasRoot = _hudView != null ? _hudView.UiCanvasRoot : null;
                 if (canvasRoot == null)
                 {
                     Canvas canvas = FindAnyObjectByType<Canvas>();
@@ -459,6 +459,7 @@ namespace HexStrategy.App.View
 
             Button btn = go.GetComponent<Button>();
             btn.targetGraphic = img;
+            btn.colors = HudView.CreateMedievalButtonColorBlock();
 
             LayoutElement le = go.GetComponent<LayoutElement>();
             le.preferredWidth = width;
@@ -482,6 +483,7 @@ namespace HexStrategy.App.View
             labelText.color = ColBodyText;
             labelText.alignment = TextAnchor.MiddleCenter;
             labelText.raycastTarget = false;
+            HudView.ApplyMedievalButtonTextStyle(btn);
 
             return btn;
         }

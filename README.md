@@ -27,7 +27,7 @@
   - **Thủ lĩnh (`Boss` — Màn 7, `280 HP` gốc / `294 HP` với `statMultiplier 1.05`, `33 ATK` gốc / `35 ATK`, `12 DEF` gốc / `13 DEF`, `2 MP`):** Tự động chuyển sang **Pha 2 (Cuồng nộ / Cố thủ)** khóa một chiều khi `CurrentHp * 2 <= MaxHp` (`<= 140 HP` gốc / `<= 147 HP` ở Màn 7), sở hữu *Địa Chấn Thiết Giáp (`SiegeQuakeSkill`, CD 3)*.
   - Mọi binh chủng đều có Kỹ năng 1 *Hồi Máu (`HealSkill`)* (`+25 HP`, tầm `0..1`, **tối đa 1 lần/trận**). Người chơi còn có **2 Kỹ năng Chiến thuật Chỉ huy**: *Pháo Bắn Đá (`StoneBarrageSkill`, tầm `1..6`, CD `5`, base `26`)* và *Mưa Tên Lửa (`FireArrowVolleySkill`, tầm `1..7`, CD `4`, base `21`)*.
 - **Đội hình trước trận theo slot cố định & Định danh Chỉ huy:** Khi chọn **"Chiến dịch mới"** ở Menu chính, hộp thoại `"Tên của ngài là:"` yêu cầu nhập tên chỉ huy (`1–20` ký tự sau khi cắt khoảng trắng hai đầu), lưu bền vững trong hồ sơ chiến dịch và hiển thị trên HUD, bảng kết quả, ô lưu và Bảng Xếp hạng Top 10. Trước mỗi màn, người chơi chọn `1..maxSquadSlots` (`4–6` slot) từ 5 binh chủng và tự do xếp/hoán đổi vị trí trong **2 hàng đầu** ở pha `SquadPrep` → `ConfirmDeployment`.
-- **Chiến dịch 7 màn chơi Mở khóa Tuần tự (`level_01.json` .. `level_07.json`) & Cài đặt Menu chính:** Ban đầu mở khóa **Màn 1**; chiến thắng Màn N sẽ mở khóa Màn N+1 (lưu bền vững trong `campaign_profile.json`), kết hợp **Tiêu diệt (`Elimination` — Màn 1–4)**, **Thủ thành (`Defense` — Màn 5–6)**, và **Công thành / Boss (`BossKill` — Màn 7)**. Mục **Cài đặt (`SettingsPanel`)** tại Menu chính cho phép điều chỉnh thanh trượt âm lượng `BGM`, `SFX` (lưu bền vững) và nhập mã mở khóa toàn bộ 7 màn **`202418848`**. Màn 1 tích hợp hướng dẫn tương tác **7 bước** (`Level1TutorialView`) kèm hệ thống **5 ô lưu độc lập đặt tên tự do (`save_slot_1.json` .. `save_slot_5.json`)**.
+- **Chiến dịch 7 màn chơi Mở khóa Tuần tự (`level_01.json` .. `level_07.json`) & Cài đặt Menu chính:** Ban đầu mở khóa **Màn 1**; chiến thắng Màn N sẽ mở khóa Màn N+1 (lưu bền vững trong `campaign_profile.json`), kết hợp **Tiêu diệt (`Elimination` — Màn 1–4)**, **Thủ thành (`Defense` — Màn 5–6)**, và **Công thành / Boss (`BossKill` — Màn 7)**. Mục **Cài đặt (`SettingsPanel`)** tại Menu chính cho phép điều chỉnh thanh trượt âm lượng `BGM`, `SFX` (lưu bền vững) và nhập mã mở khóa toàn bộ 7 màn **`202418848`**. Màn 1 tích hợp hướng dẫn tương tác (`Level1TutorialView` — **4 bước** tại màn Chọn quân + **7 bước** trong trận, trong đó Bước 1 đợi xếp đội hình xong mới tự chuyển bước) kèm hệ thống **5 ô lưu độc lập đặt tên tự do (`save_slot_1.json` .. `save_slot_5.json`)**.
 
 ---
 
@@ -60,7 +60,7 @@ Assets/Scripts/
 
 **5 Mẫu Design Pattern GoF thực chạy trong vòng lặp game (đủ 3 nhóm):**
 1. **Factory** (*Creational*): `IUnitFactory` / `UnitFactory` tạo đơn vị & kỹ năng từ `balance.json` và khôi phục từ `UnitSnapshot`.
-2. **Decorator** (*Structural*): `IDamageCalculator` + `BaseDamageCalculator` + **7 Decorator** (`AttackBuff`, `Triangle`, `RemainingMpAttack`, `Terrain`, `Flanking`, `GuardShield`, `CounterAttack`).
+2. **Decorator** (*Structural*): `IDamageCalculator` + `BaseDamageCalculator` + **7 Decorator** (`RemainingMpAttack`, `AttackBuff`, `Triangle`, `Terrain`, `Flanking`, `GuardShield`, `CounterAttack`).
 3. **Strategy** (*Behavioral*): `IAIStrategy` (`AggressiveAI`, `TriangleHunterAI`, `BossAI`) và đa hình kỹ năng `ISkill`.
 4. **Template Method** (*Behavioral*): `AIStrategyBase.DecideAction(...)` và `TacticalAoESkillBase`.
 5. **Observer** (*Behavioral*): `IGameObserver` + `TurnManager` phát sự kiện tới `BattleView` (ghi & phát hoạt ảnh lượt Địch từng quân một), `HudView`, `AudioController`, `GameBootstrap`.
@@ -108,15 +108,15 @@ Assets/Scripts/
 
 ---
 
-## 5. Hướng dẫn Chạy Bộ Kiểm thử Tự động (87 NUnit EditMode Test Cases)
+## 5. Hướng dẫn Chạy Bộ Kiểm thử Tự động (91 NUnit EditMode Test Cases)
 
-Toàn bộ **87 test cases** (**60 Unit Test cases** + **27 Integration & Regression Test cases**) đặt tại `Assets/Tests/EditMode/` (viết theo chuẩn AAA, dùng 5 Fakes/Builders xác định trong `Assets/Tests/EditMode/Fakes/`).
+Toàn bộ **91 test cases** (**64 Unit Test cases** + **27 Integration & Regression Test cases**) đặt tại `Assets/Tests/EditMode/` (viết theo chuẩn AAA, dùng 5 Fakes/Builders xác định trong `Assets/Tests/EditMode/Fakes/`).
 
 ### Chạy trong Unity Editor (Khuyến nghị)
 1. Mở dự án trong Unity Editor `6000.6.10f1`.
 2. Vào menu **`Window → General → Test Runner`**.
 3. Chọn tab **`EditMode`**, nhấn **`Run All`** (chạy *headless*, không cần bấm Play Scene).
-4. Kỳ vọng: **87 / 87 PASS (100% xanh)** trong vài giây.
+4. Kỳ vọng: **91 / 91 PASS (100% xanh)** trong vài giây.
 
 ### Chạy bằng dòng lệnh (Unity CLI Batchmode — Windows PowerShell)
 *(Đóng Unity Editor trước khi chạy lệnh CLI)*:
@@ -142,5 +142,5 @@ dotnet build HexStrategy.App.Editor.csproj -nologo -v minimal
 - [docs/01_KhaoSat_GDD.md](docs/01_KhaoSat_GDD.md) — Đặc tả trò chơi (GDD), Luật `R01–R12`, 7 màn chơi và Bảng Cân bằng khớp 100% JSON.
 - [docs/02_PhanTich.md](docs/02_PhanTich.md) — Phân tích Use Case, Từ điển Thực thể và Giả mã Thuật toán (Dijkstra, A*, Utility AI).
 - [docs/03_ThietKe_OOP.md](docs/03_ThietKe_OOP.md) — Kiến trúc 3 tầng, DIP/DI, 6 quan hệ UML, 5 mẫu GoF & phân tích Đánh đổi (W).
-- [docs/04_KiemThu_Playtest_BugLog.md](docs/04_KiemThu_Playtest_BugLog.md) — Ma trận Truy vết 87 test cases, Bảng Playtest (10 kịch bản), Bug Log (5 lỗi + Regression Tests) & Kịch bản Kiểm định sống (`G_Epistemic`).
+- [docs/04_KiemThu_Playtest_BugLog.md](docs/04_KiemThu_Playtest_BugLog.md) — Ma trận Truy vết 91 test cases, Bảng Playtest (10 kịch bản), Bug Log (5 lỗi + Regression Tests) & Kịch bản Kiểm định sống (`G_Epistemic`).
 - `docs/uml/` — 4 sơ đồ PlantUML đồng bộ 1-1 với mã nguồn: `usecase.puml`, `class_diagram.puml`, `sequence_turn_action.puml`, `state_machine.puml`.

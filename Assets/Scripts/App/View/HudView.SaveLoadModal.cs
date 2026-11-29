@@ -32,10 +32,7 @@ namespace HexStrategy.App.View
         private static readonly Color ColSlotStatusTarget = new Color(0.62f, 0.92f, 0.72f, 1.0f);
         private static readonly Color ColSlotStatusCorrupted = new Color(0.96f, 0.44f, 0.40f, 1.0f);
 
-        private static readonly Color ColModalBtnPrimary = new Color(0.25f, 0.56f, 0.34f, 1.0f);
-        private static readonly Color ColModalBtnDanger = new Color(0.68f, 0.24f, 0.22f, 1.0f);
-        private static readonly Color ColModalBtnNeutral = new Color(0.42f, 0.35f, 0.28f, 1.0f);
-        private static readonly Color ColModalBtnDisabled = new Color(0.32f, 0.30f, 0.28f, 0.85f);
+        private static readonly Color ColModalBtnDisabled = new Color(0.58f, 0.54f, 0.50f, 0.86f);
 
         private SaveLoadModalMode _saveLoadModalMode = SaveLoadModalMode.Hidden;
         private readonly List<SaveSlotInfo> _displayedSaveSlots = new List<SaveSlotInfo>();
@@ -452,7 +449,8 @@ namespace HexStrategy.App.View
 
                         if (primaryImg != null)
                         {
-                            primaryImg.color = slot.IsLoadable ? ColModalBtnPrimary : ColModalBtnDisabled;
+                            ApplySlicedUiSprite(primaryImg, ResolveUiSprite(slot.IsLoadable ? UiSpriteKind.ButtonPrimary : UiSpriteKind.ButtonIron));
+                            primaryImg.color = slot.IsLoadable ? Color.white : ColModalBtnDisabled;
                         }
                         break;
 
@@ -466,7 +464,8 @@ namespace HexStrategy.App.View
 
                         if (primaryImg != null)
                         {
-                            primaryImg.color = canSaveHere ? ColModalBtnPrimary : ColModalBtnDisabled;
+                            ApplySlicedUiSprite(primaryImg, ResolveUiSprite(canSaveHere ? UiSpriteKind.ButtonPrimary : UiSpriteKind.ButtonIron));
+                            primaryImg.color = canSaveHere ? Color.white : ColModalBtnDisabled;
                         }
                         break;
 
@@ -479,7 +478,8 @@ namespace HexStrategy.App.View
 
                         if (primaryImg != null)
                         {
-                            primaryImg.color = ColModalBtnDanger;
+                            ApplySlicedUiSprite(primaryImg, ResolveUiSprite(UiSpriteKind.ButtonCrimson));
+                            primaryImg.color = Color.white;
                         }
                         break;
                 }
@@ -648,8 +648,9 @@ namespace HexStrategy.App.View
             Image backdrop = overlay.GetComponent<Image>();
             backdrop.sprite = ResolveUiSprite(UiSpriteKind.BackdropVignette);
             backdrop.type = Image.Type.Simple;
-            backdrop.color = new Color(0.07f, 0.055f, 0.045f, 0.86f);
+            backdrop.color = new Color(0.62f, 0.54f, 0.46f, 0.88f);
             backdrop.raycastTarget = true;
+            ApplyBackdropTheme(overlay, isOverlay: true);
 
             var card = new GameObject("SaveLoadCard", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup));
             card.transform.SetParent(overlay.transform, worldPositionStays: false);
@@ -661,7 +662,7 @@ namespace HexStrategy.App.View
 
             Image cardBg = card.GetComponent<Image>();
             ApplySlicedUiSprite(cardBg, ResolveUiSprite(UiSpriteKind.PanelCard));
-            cardBg.color = new Color(0.35f, 0.27f, 0.20f, 0.98f);
+            cardBg.color = new Color(1.0f, 1.0f, 1.0f, 0.98f);
 
             VerticalLayoutGroup cardVlg = card.GetComponent<VerticalLayoutGroup>();
             cardVlg.spacing = 12f;
@@ -810,12 +811,11 @@ namespace HexStrategy.App.View
                 footerGo.transform,
                 "BtnConfirmSave",
                 "LƯU TRẬN ĐẤU",
-                ColModalBtnPrimary,
+                UiSpriteKind.ButtonPrimary,
                 fontSize: 21,
                 preferredWidth: 0f,
                 preferredHeight: 58f,
                 siblingIndex: 0);
-            ApplySlicedUiSprite(_saveLoadConfirmButton.GetComponent<Image>(), ResolveUiSprite(UiSpriteKind.ButtonPrimary));
             _saveLoadConfirmButton.onClick.AddListener(TriggerConfirmSaveToFirstEmptySlot);
             _saveLoadConfirmButtonText = _saveLoadConfirmButton.GetComponentInChildren<Text>();
 
@@ -823,7 +823,7 @@ namespace HexStrategy.App.View
                 footerGo.transform,
                 "BtnCancelSaveLoad",
                 "Hủy",
-                ColModalBtnNeutral,
+                UiSpriteKind.ButtonStandard,
                 fontSize: 21,
                 preferredWidth: 0f,
                 preferredHeight: 58f,
@@ -929,7 +929,7 @@ namespace HexStrategy.App.View
                 rowGo.transform,
                 "BtnSlotPrimary",
                 "Nạp trận",
-                ColModalBtnPrimary,
+                UiSpriteKind.ButtonPrimary,
                 fontSize: 17,
                 preferredWidth: 168f,
                 preferredHeight: 54f,
@@ -941,7 +941,7 @@ namespace HexStrategy.App.View
                 rowGo.transform,
                 "BtnSlotSecondary",
                 "Xóa",
-                ColModalBtnDanger,
+                UiSpriteKind.ButtonCrimson,
                 fontSize: 17,
                 preferredWidth: 82f,
                 preferredHeight: 54f,

@@ -33,8 +33,8 @@ namespace HexStrategy.App.View
             "Ấn vào quân để sắp xếp đội hình (giới hạn 2 hàng đầu), sau đó nhấn BẮT ĐẦU TRẬN [Enter]!";
 
         private static readonly Color ColLevelSelectedBorder = new Color(0.92f, 0.22f, 0.20f, 1.0f);
-        private static readonly Color ColLevelSelectedBg = new Color(0.54f, 0.39f, 0.22f, 1.0f);
-        private static readonly Color ColLevelNormalBg = new Color(0.35f, 0.41f, 0.48f, 1.0f);
+        private static readonly Color ColLevelSelectedBg = Color.white;
+        private static readonly Color ColLevelNormalBg = Color.white;
 
         // Distinct medieval Victory (radiant gold + royal emerald) vs Defeat (deep crimson + somber ash) palettes
         private static readonly Color ColVictoryTitle = new Color(1.0f, 0.87f, 0.34f, 1.0f);
@@ -44,8 +44,8 @@ namespace HexStrategy.App.View
         private static readonly Color ColVictoryBannerBg = new Color(0.13f, 0.30f, 0.23f, 0.96f);
         private static readonly Color ColVictoryBannerBorder = new Color(0.98f, 0.82f, 0.34f, 0.96f);
         private static readonly Color ColVictoryDivider = new Color(0.96f, 0.80f, 0.36f, 0.92f);
-        private static readonly Color ColVictoryCardBg = new Color(0.35f, 0.28f, 0.19f, 0.97f);
-        private static readonly Color ColVictorySummaryText = new Color(0.97f, 0.95f, 0.88f, 1.0f);
+        private static readonly Color ColVictoryCardBg = new Color(1.0f, 0.98f, 0.92f, 0.98f);
+        private static readonly Color ColVictorySummaryText = new Color(0.98f, 0.953f, 0.878f, 1.0f);
 
         private static readonly Color ColDefeatTitle = new Color(0.88f, 0.26f, 0.24f, 1.0f);
         private static readonly Color ColDefeatTitleOutline = new Color(0.14f, 0.04f, 0.05f, 0.96f);
@@ -54,7 +54,7 @@ namespace HexStrategy.App.View
         private static readonly Color ColDefeatBannerBg = new Color(0.24f, 0.11f, 0.12f, 0.96f);
         private static readonly Color ColDefeatBannerBorder = new Color(0.68f, 0.24f, 0.24f, 0.88f);
         private static readonly Color ColDefeatDivider = new Color(0.62f, 0.25f, 0.25f, 0.84f);
-        private static readonly Color ColDefeatCardBg = new Color(0.25f, 0.21f, 0.21f, 0.97f);
+        private static readonly Color ColDefeatCardBg = new Color(0.78f, 0.68f, 0.66f, 0.98f);
         private static readonly Color ColDefeatSummaryText = new Color(0.84f, 0.80f, 0.80f, 1.0f);
 
         [Header("Top-Level Panels (Optional Inspector Bindings)")]
@@ -145,11 +145,15 @@ namespace HexStrategy.App.View
         [Header("Optional Custom Medieval UI Sprites (Để trống sẽ dùng họa tiết Trung cổ 9-slice)")]
         [SerializeField] private Sprite _customBackdropVignetteSprite;
         [SerializeField] private Sprite _customBackdropPatternSprite;
+        [SerializeField] private Sprite _customBackdropFrameSprite;
         [SerializeField] private Sprite _customPanelCardSprite;
         [SerializeField] private Sprite _customSubPanelSprite;
         [SerializeField] private Sprite _customHudBarSprite;
         [SerializeField] private Sprite _customButtonStandardSprite;
         [SerializeField] private Sprite _customButtonPrimarySprite;
+        [SerializeField] private Sprite _customButtonIronSprite;
+        [SerializeField] private Sprite _customButtonCrimsonSprite;
+        [SerializeField] private Sprite _customButtonBronzeSprite;
         [SerializeField] private Sprite _customSelectionFrameSprite;
         [SerializeField] private Sprite _customDividerLineSprite;
 
@@ -224,7 +228,11 @@ namespace HexStrategy.App.View
         public bool IsHelpVisible => _isHelpVisible;
         public IReadOnlyList<UnitClass> PrepDraftClasses => _prepDraftClasses;
 
-        public RectTransform BattleHudCanvasRoot => _battleHudPanel != null ? _battleHudPanel.transform.parent as RectTransform : null;
+        public RectTransform UiCanvasRoot =>
+            _battleHudPanel != null
+                ? _battleHudPanel.transform.parent as RectTransform
+                : (_squadPrepPanel != null ? _squadPrepPanel.transform.parent as RectTransform : null);
+        public RectTransform BattleHudCanvasRoot => UiCanvasRoot;
         public RectTransform TopBarRect => _battleHudPanel != null ? _battleHudPanel.transform.Find("TopBar") as RectTransform : null;
         public RectTransform BottomBarRect => _battleHudPanel != null ? _battleHudPanel.transform.Find("BottomBar") as RectTransform : null;
         public RectTransform Skill1ButtonRect => _skill1Button != null ? _skill1Button.GetComponent<RectTransform>() : null;
@@ -237,6 +245,32 @@ namespace HexStrategy.App.View
         public RectTransform CombatPreviewPanelRect => _combatPreviewPanel != null && _combatPreviewPanel.activeInHierarchy
             ? _combatPreviewPanel.GetComponent<RectTransform>()
             : null;
+
+        public RectTransform SquadPrepClassPickerRowRect => FindSquadPrepChildRect("SquadPrepCard/ClassPickerRow");
+        public RectTransform SquadPrepFooterRowRect => FindSquadPrepChildRect("SquadPrepCard/SquadFooterRow");
+        public RectTransform SquadPrepQueueBoxRect =>
+            _squadQueueContainer != null
+                ? (_squadQueueContainer.parent as RectTransform ?? _squadQueueContainer.GetComponent<RectTransform>())
+                : FindSquadPrepChildRect("SquadPrepCard/SquadQueueBox");
+        public RectTransform SquadPrepQueueSlotsContainer => _squadQueueContainer as RectTransform;
+        public RectTransform SquadPrepEnemyPreviewRect =>
+            _enemyPreviewContainer != null
+                ? (_enemyPreviewContainer.parent as RectTransform ?? _enemyPreviewContainer.GetComponent<RectTransform>())
+                : FindSquadPrepChildRect("SquadPrepCard/InfoAndEnemyRow/EnemyPreviewBox");
+        public RectTransform SquadPrepStartBattleButtonRect => _startBattleButton != null ? _startBattleButton.GetComponent<RectTransform>() : null;
+        public RectTransform SquadPrepAddTargetRect => FindSquadPrepChildRect("SquadPrepCard/ClassPickerRow/ClassCard_Sword/BtnAdd_Sword");
+        public RectTransform SquadPrepRemoveButtonRect => FindSquadPrepChildRect("SquadPrepCard/ClassPickerRow/ClassCard_Sword/BtnRemove_Sword");
+
+        private RectTransform FindSquadPrepChildRect(string relativePath)
+        {
+            if (_squadPrepPanel == null || string.IsNullOrEmpty(relativePath))
+            {
+                return null;
+            }
+
+            Transform tf = _squadPrepPanel.transform.Find(relativePath);
+            return tf != null ? tf.GetComponent<RectTransform>() : null;
+        }
 
         private void Awake()
         {
@@ -400,29 +434,29 @@ namespace HexStrategy.App.View
             bool allMuted = isBgmMuted && isSfxMuted;
             bool partialMuted = isBgmMuted != isSfxMuted;
 
-            Color activeCol = new Color(0.25f, 0.56f, 0.34f, 1.0f);
-            Color partialCol = new Color(0.72f, 0.48f, 0.21f, 1.0f);
-            Color mutedCol = new Color(0.68f, 0.24f, 0.22f, 1.0f);
+            UiSpriteKind activeKind = UiSpriteKind.ButtonIron;
+            UiSpriteKind partialKind = UiSpriteKind.ButtonBronze;
+            UiSpriteKind mutedKind = UiSpriteKind.ButtonCrimson;
 
             UpdateAudioToggleButton(
                 _battleMuteAllButton,
                 allMuted ? "Loa: TẮT" : (partialMuted ? "Loa: 1 PHẦN" : "Loa: BẬT"),
-                allMuted ? mutedCol : (partialMuted ? partialCol : activeCol));
+                allMuted ? mutedKind : (partialMuted ? partialKind : activeKind));
 
             UpdateAudioToggleButton(
                 _mainMenuMuteButton,
                 allMuted ? "Âm thanh: TẮT" : (partialMuted ? "Âm thanh: 1 PHẦN" : "Âm thanh: BẬT"),
-                allMuted ? mutedCol : (partialMuted ? partialCol : activeCol));
+                allMuted ? mutedKind : (partialMuted ? partialKind : activeKind));
 
             UpdateAudioToggleButton(
                 _pauseToggleBgmButton,
                 isBgmMuted ? "BGM: TẮT" : "BGM: BẬT",
-                isBgmMuted ? mutedCol : activeCol);
+                isBgmMuted ? mutedKind : activeKind);
 
             UpdateAudioToggleButton(
                 _pauseToggleSfxButton,
                 isSfxMuted ? "SFX: TẮT" : "SFX: BẬT",
-                isSfxMuted ? mutedCol : activeCol);
+                isSfxMuted ? mutedKind : activeKind);
         }
 
         private void EnsureAudioButtonsBound()
@@ -452,7 +486,7 @@ namespace HexStrategy.App.View
             }
         }
 
-        private static void UpdateAudioToggleButton(Button button, string labelText, Color bgColor)
+        private void UpdateAudioToggleButton(Button button, string labelText, UiSpriteKind spriteKind)
         {
             if (button == null)
             {
@@ -463,12 +497,14 @@ namespace HexStrategy.App.View
             if (txt != null)
             {
                 txt.text = labelText;
+                txt.color = ColMedievalCreamText;
             }
 
             Image img = button.GetComponent<Image>();
             if (img != null)
             {
-                img.color = bgColor;
+                ApplySlicedUiSprite(img, ResolveUiSprite(spriteKind));
+                img.color = Color.white;
             }
         }
 

@@ -133,15 +133,124 @@ namespace HexStrategy.App.View
             Vector2 cardSize = new Vector2(CardWidth, step.CardHeight);
 
             _scratchExtraAvoidRects.Clear();
-            AppendExtraHudAvoidRects(overlayRect, _scratchExtraAvoidRects);
+            AppendExtraHudAvoidRects(overlayRect, step, _scratchExtraAvoidRects);
 
-            if (step.TargetKind == TutorialTargetKind.PlayerUnit || step.TargetKind == TutorialTargetKind.TerrainHex)
+            if (IsSquadPrepTargetKind(step.TargetKind))
+            {
+                PositionForSquadPrepTarget(overlayRect, safePlayArea, step, cardSize);
+            }
+            else if (step.TargetKind == TutorialTargetKind.PlayerUnit || step.TargetKind == TutorialTargetKind.TerrainHex)
             {
                 PositionForWorldTarget(overlayRect, safePlayArea, step, cardSize);
             }
             else
             {
                 PositionForSkillButtonsTarget(overlayRect, safePlayArea, step, cardSize);
+            }
+        }
+
+        private static bool IsSquadPrepTargetKind(TutorialTargetKind kind)
+        {
+            return kind == TutorialTargetKind.SquadPrepAddButton ||
+                   kind == TutorialTargetKind.SquadPrepRemoveOrQueue ||
+                   kind == TutorialTargetKind.SquadPrepEnemyPreview ||
+                   kind == TutorialTargetKind.SquadPrepStartBattleButton;
+        }
+
+        private void PositionForSquadPrepTarget(
+            RectTransform overlayRect,
+            Rect safePlayArea,
+            TutorialStepSpec step,
+            Vector2 cardSize)
+        {
+            RectTransform targetTf = ResolveSquadPrepTargetRect(step.TargetKind);
+            if (targetTf == null || !TryGetLocalRect(overlayRect, targetTf, out Rect targetRect))
+            {
+                SetVisualTargetActive(showRing: false, showBox: false, showHand: false);
+                _tutorialCardRect.anchoredPosition = safePlayArea.center;
+                return;
+            }
+
+            SetVisualTargetActive(showRing: false, showBox: true, showHand: true);
+
+            float pad = 6f + 2f * Mathf.Sin(Time.unscaledTime * 4.2f);
+            if (_targetFocusBoxRect != null)
+            {
+                _targetFocusBoxRect.anchoredPosition = targetRect.center;
+                _targetFocusBoxRect.sizeDelta = new Vector2(targetRect.width + pad * 2f, targetRect.height + pad * 2f);
+            }
+
+            float tipReach = HandSize * 0.44f;
+            float bob = Mathf.Sin(Time.unscaledTime * HandBobSpeed) * HandBobAmplitude;
+            bool pointUp = step.TargetKind == TutorialTargetKind.SquadPrepRemoveOrQueue;
+            float baseY = pointUp
+                ? targetRect.yMin - tipReach - 10f
+                : targetRect.yMax + tipReach + 10f;
+            float animY = pointUp ? baseY + bob : baseY - bob;
+            Vector2 handBaseCenter = new Vector2(targetRect.center.x, baseY);
+
+            if (_handPointerRect != null)
+            {
+                _handPointerRect.anchoredPosition = new Vector2(targetRect.center.x, animY);
+                _handPointerRect.sizeDelta = new Vector2(HandSize, HandSize);
+                _handPointerRect.localRotation = Quaternion.Euler(0f, 0f, pointUp ? 0f : 180f);
+            }
+
+            var handAvoidRect = new Rect(
+                handBaseCenter.x - HandSize * 0.65f,
+                handBaseCenter.y - HandSize * 0.65f,
+                HandSize * 1.30f,
+                HandSize * 1.30f);
+
+            Rect cardRect = ResolveBestCardRect(
+                safePlayArea,
+                cardSize,
+                targetRect,
+                handAvoidRect,
+                _scratchExtraAvoidRects,
+                preferAboveTarget: false);
+
+            _tutorialCardRect.anchoredPosition = cardRect.center;
+        }
+
+        private RectTransform ResolveSquadPrepTargetRect(TutorialTargetKind kind)
+        {
+            if (_hudView == null)
+            {
+                return null;
+            }
+
+            switch (kind)
+            {
+                case TutorialTargetKind.SquadPrepAddButton:
+                    return _hudView.SquadPrepAddTargetRect;
+
+                case TutorialTargetKind.SquadPrepRemoveOrQueue:
+                {
+                    RectTransform queueSlots = _hudView.SquadPrepQueueSlotsContainer;
+                    if (queueSlots != null)
+                    {
+                        for (int i = 0; i < queueSlots.childCount; i++)
+                        {
+                            Transform child = queueSlots.GetChild(i);
+                            if (child != null && child.gameObject.activeInHierarchy)
+                            {
+                                return child as RectTransform;
+                            }
+                        }
+                    }
+
+                    return _hudView.SquadPrepRemoveButtonRect ?? _hudView.SquadPrepQueueBoxRect;
+                }
+
+                case TutorialTargetKind.SquadPrepEnemyPreview:
+                    return _hudView.SquadPrepEnemyPreviewRect;
+
+                case TutorialTargetKind.SquadPrepStartBattleButton:
+                    return _hudView.SquadPrepStartBattleButtonRect;
+
+                default:
+                    return null;
             }
         }
 
@@ -170,35 +279,9 @@ namespace HexStrategy.App.View
             Vector2 edgeLocal = WorldToOverlayLocal(overlayRect, cam, targetWorldPos + new Vector3(hexSize, 0f, 0f));
             float hexRadiusCanvas = Mathf.Clamp(Vector2.Distance(targetLocal, edgeLocal), 44f, 108f);
 
-            // Show pulsing golden focus ring centered on the unit / terrain hex
-            SetVisualTargetActive(showRing: true, showBox: false, showHand: true);
+            bool showTargetPointer = ShouldShowCurrentStepTargetPointer();
+            SetVisualTargetActive(showRing: showTargetPointer, showBox: false, showHand: showTargetPointer);
 
-            float pulse = 1.0f + 0.06f * Mathf.Sin(Time.unscaledTime * 4.2f);
-            if (_targetFocusRingRect != null)
-            {
-                float ringDiameter = hexRadiusCanvas * 2.15f * pulse;
-                _targetFocusRingRect.anchoredPosition = targetLocal;
-                _targetFocusRingRect.sizeDelta = new Vector2(ringDiameter, ringDiameter);
-            }
-
-            // Pick approach direction from outside the hex toward its center (so hand NEVER covers unit/terrain)
-            Vector2 pointDir = ChooseWorldApproachDirection(targetLocal, safePlayArea);
-            float tipReachFromHandCenter = HandSize * 0.44f;
-            float baseDistanceFromHexCenter = hexRadiusCanvas * 0.90f + tipReachFromHandCenter + 8f;
-            float bob = Mathf.Sin(Time.unscaledTime * HandBobSpeed) * HandBobAmplitude;
-
-            Vector2 handBaseCenter = targetLocal - pointDir * baseDistanceFromHexCenter;
-            Vector2 handAnimatedCenter = targetLocal - pointDir * (baseDistanceFromHexCenter - bob);
-
-            if (_handPointerRect != null)
-            {
-                _handPointerRect.anchoredPosition = handAnimatedCenter;
-                _handPointerRect.sizeDelta = new Vector2(HandSize, HandSize);
-                float angleDeg = Mathf.Atan2(pointDir.y, pointDir.x) * Mathf.Rad2Deg - 90f;
-                _handPointerRect.localRotation = Quaternion.Euler(0f, 0f, angleDeg);
-            }
-
-            // Build strict avoid rects around target hex, hand pointer, and (on Step 1) other friendly units
             float targetPad = hexRadiusCanvas * 1.28f;
             var targetAvoidRect = new Rect(
                 targetLocal.x - targetPad,
@@ -206,12 +289,41 @@ namespace HexStrategy.App.View
                 targetPad * 2f,
                 targetPad * 2f);
 
-            float handPad = HandSize * 0.65f;
-            var handAvoidRect = new Rect(
-                handBaseCenter.x - handPad,
-                handBaseCenter.y - handPad,
-                handPad * 2f,
-                handPad * 2f);
+            Rect handAvoidRect = targetAvoidRect;
+            if (showTargetPointer)
+            {
+                float pulse = 1.0f + 0.06f * Mathf.Sin(Time.unscaledTime * 4.2f);
+                if (_targetFocusRingRect != null)
+                {
+                    float ringDiameter = hexRadiusCanvas * 2.15f * pulse;
+                    _targetFocusRingRect.anchoredPosition = targetLocal;
+                    _targetFocusRingRect.sizeDelta = new Vector2(ringDiameter, ringDiameter);
+                }
+
+                // Pick approach direction from outside the hex toward its center (so hand NEVER covers unit/terrain)
+                Vector2 pointDir = ChooseWorldApproachDirection(targetLocal, safePlayArea);
+                float tipReachFromHandCenter = HandSize * 0.44f;
+                float baseDistanceFromHexCenter = hexRadiusCanvas * 0.90f + tipReachFromHandCenter + 8f;
+                float bob = Mathf.Sin(Time.unscaledTime * HandBobSpeed) * HandBobAmplitude;
+
+                Vector2 handBaseCenter = targetLocal - pointDir * baseDistanceFromHexCenter;
+                Vector2 handAnimatedCenter = targetLocal - pointDir * (baseDistanceFromHexCenter - bob);
+
+                if (_handPointerRect != null)
+                {
+                    _handPointerRect.anchoredPosition = handAnimatedCenter;
+                    _handPointerRect.sizeDelta = new Vector2(HandSize, HandSize);
+                    float angleDeg = Mathf.Atan2(pointDir.y, pointDir.x) * Mathf.Rad2Deg - 90f;
+                    _handPointerRect.localRotation = Quaternion.Euler(0f, 0f, angleDeg);
+                }
+
+                float handPad = HandSize * 0.65f;
+                handAvoidRect = new Rect(
+                    handBaseCenter.x - handPad,
+                    handBaseCenter.y - handPad,
+                    handPad * 2f,
+                    handPad * 2f);
+            }
 
             if (step.TargetKind == TutorialTargetKind.PlayerUnit && _boundSession != null)
             {
@@ -224,6 +336,25 @@ namespace HexStrategy.App.View
                     Vector2 allyLocal = WorldToOverlayLocal(overlayRect, cam, allyWorld);
                     float r = hexRadiusCanvas * 0.95f;
                     _scratchExtraAvoidRects.Add(new Rect(allyLocal.x - r, allyLocal.y - r, r * 2f, r * 2f));
+                }
+
+                if (_boundSession.CurrentPhase == TurnPhase.SquadPrep && _battleView != null)
+                {
+                    float deployRadius = hexRadiusCanvas * 0.90f;
+                    foreach (KeyValuePair<HexCoord, HexTile> entry in _boundSession.Grid.Tiles)
+                    {
+                        if (_boundSession.Grid.IsInPlayerDeploymentZone(entry.Key) &&
+                            entry.Value.TerrainType != TerrainType.Obstacle)
+                        {
+                            Vector3 tileWorld = _battleView.Mapper.HexToWorld(entry.Key, 0f);
+                            Vector2 tileLocal = WorldToOverlayLocal(overlayRect, cam, tileWorld);
+                            _scratchExtraAvoidRects.Add(new Rect(
+                                tileLocal.x - deployRadius,
+                                tileLocal.y - deployRadius,
+                                deployRadius * 2f,
+                                deployRadius * 2f));
+                        }
+                    }
                 }
             }
 
@@ -339,6 +470,19 @@ namespace HexStrategy.App.View
 
         private Rect ComputeSafePlayArea(RectTransform overlayRect, Rect canvasBounds)
         {
+            if (_activeMode == TutorialMode.SquadPrep)
+            {
+                float prepMinX = canvasBounds.xMin + SafeEdgePadding;
+                float prepMaxX = canvasBounds.xMax - SafeEdgePadding;
+                float prepMinY = canvasBounds.yMin + 18f;
+                float prepMaxY = canvasBounds.yMax - 18f;
+                return Rect.MinMaxRect(
+                    prepMinX,
+                    prepMinY,
+                    Mathf.Max(prepMinX + 340f, prepMaxX),
+                    Mathf.Max(prepMinY + 280f, prepMaxY));
+            }
+
             float topCut = DefaultTopBarHeight;
             if (_hudView != null && _hudView.TopBarRect != null &&
                 TryGetLocalRect(overlayRect, _hudView.TopBarRect, out Rect topBarRect))
@@ -360,23 +504,37 @@ namespace HexStrategy.App.View
             return Rect.MinMaxRect(minX, minY, Mathf.Max(minX + 320f, maxX), Mathf.Max(minY + 260f, maxY));
         }
 
-        private void AppendExtraHudAvoidRects(RectTransform overlayRect, List<Rect> list)
+        private void AppendExtraHudAvoidRects(RectTransform overlayRect, TutorialStepSpec step, List<Rect> list)
         {
             if (_hudView == null)
             {
                 return;
             }
 
-            if (_hudView.NotificationPanelRect != null &&
-                TryGetLocalRect(overlayRect, _hudView.NotificationPanelRect, out Rect notifRect))
+            if (_activeMode == TutorialMode.SquadPrep)
             {
-                list.Add(ExpandRect(notifRect, 12f));
+                TryAddExpandedAvoidRect(overlayRect, _hudView.SquadPrepClassPickerRowRect, 10f, list);
+                TryAddExpandedAvoidRect(overlayRect, _hudView.SquadPrepFooterRowRect, 10f, list);
+                TryAddExpandedAvoidRect(overlayRect, _hudView.SquadPrepQueueBoxRect, 10f, list);
+
+                if (step.TargetKind != TutorialTargetKind.SquadPrepEnemyPreview)
+                {
+                    TryAddExpandedAvoidRect(overlayRect, _hudView.SquadPrepEnemyPreviewRect, 10f, list);
+                }
+
+                TryAddExpandedAvoidRect(overlayRect, _hudView.NotificationPanelRect, 10f, list);
+                return;
             }
 
-            if (_hudView.CombatPreviewPanelRect != null &&
-                TryGetLocalRect(overlayRect, _hudView.CombatPreviewPanelRect, out Rect previewRect))
+            TryAddExpandedAvoidRect(overlayRect, _hudView.NotificationPanelRect, 12f, list);
+            TryAddExpandedAvoidRect(overlayRect, _hudView.CombatPreviewPanelRect, 12f, list);
+        }
+
+        private void TryAddExpandedAvoidRect(RectTransform overlayRect, RectTransform target, float padding, List<Rect> list)
+        {
+            if (target != null && TryGetLocalRect(overlayRect, target, out Rect rect))
             {
-                list.Add(ExpandRect(previewRect, 12f));
+                list.Add(ExpandRect(rect, padding));
             }
         }
 

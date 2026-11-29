@@ -272,7 +272,7 @@ namespace HexStrategy.App.View
                 utilityRow,
                 "BtnMainMenuSettings",
                 "Cài đặt",
-                new Color(0.72f, 0.48f, 0.21f, 1.0f),
+                UiSpriteKind.ButtonBronze,
                 fontSize: 20,
                 preferredWidth: 0f,
                 preferredHeight: 58f,
@@ -466,8 +466,9 @@ namespace HexStrategy.App.View
             Image backdrop = overlay.GetComponent<Image>();
             backdrop.sprite = ResolveUiSprite(UiSpriteKind.BackdropVignette);
             backdrop.type = Image.Type.Simple;
-            backdrop.color = new Color(0.07f, 0.055f, 0.045f, 0.86f);
+            backdrop.color = new Color(0.62f, 0.54f, 0.46f, 0.88f);
             backdrop.raycastTarget = true;
+            ApplyBackdropTheme(overlay, isOverlay: true);
 
             var card = new GameObject("SettingsCard", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup));
             card.transform.SetParent(overlay.transform, worldPositionStays: false);
@@ -478,7 +479,7 @@ namespace HexStrategy.App.View
             cardRt.sizeDelta = new Vector2(760f, 640f);
             Image cardBg = card.GetComponent<Image>();
             ApplySlicedUiSprite(cardBg, ResolveUiSprite(UiSpriteKind.PanelCard));
-            cardBg.color = new Color(0.35f, 0.27f, 0.20f, 0.98f);
+            cardBg.color = new Color(1.0f, 1.0f, 1.0f, 0.98f);
 
             VerticalLayoutGroup cardVlg = card.GetComponent<VerticalLayoutGroup>();
             cardVlg.spacing = 14f;
@@ -534,7 +535,7 @@ namespace HexStrategy.App.View
                 inputRow.transform,
                 "BtnConfirmUnlockCode",
                 "Xác nhận mã",
-                new Color(0.72f, 0.48f, 0.21f, 1.0f),
+                UiSpriteKind.ButtonBronze,
                 fontSize: 18,
                 preferredWidth: 168f,
                 preferredHeight: 48f,
@@ -547,7 +548,7 @@ namespace HexStrategy.App.View
                 card.transform,
                 "BtnCloseSettings",
                 "Đóng Cài đặt",
-                new Color(0.25f, 0.56f, 0.34f, 1.0f),
+                UiSpriteKind.ButtonStandard,
                 fontSize: 21,
                 preferredWidth: 0f,
                 preferredHeight: 56f,
@@ -652,7 +653,8 @@ namespace HexStrategy.App.View
             RectTransform hRt = handleGo.GetComponent<RectTransform>();
             hRt.sizeDelta = new Vector2(24f, 28f);
             Image hImg = handleGo.GetComponent<Image>();
-            hImg.color = new Color(0.98f, 0.86f, 0.50f, 1.0f);
+            ApplySlicedUiSprite(hImg, ResolveUiSprite(UiSpriteKind.ButtonBronze));
+            hImg.color = Color.white;
 
             Slider s = sliderGo.GetComponent<Slider>();
             s.fillRect = fillRt;
@@ -722,8 +724,9 @@ namespace HexStrategy.App.View
             Image backdrop = overlay.GetComponent<Image>();
             backdrop.sprite = ResolveUiSprite(UiSpriteKind.BackdropVignette);
             backdrop.type = Image.Type.Simple;
-            backdrop.color = new Color(0.07f, 0.055f, 0.045f, 0.86f);
+            backdrop.color = new Color(0.62f, 0.54f, 0.46f, 0.88f);
             backdrop.raycastTarget = true;
+            ApplyBackdropTheme(overlay, isOverlay: true);
 
             var card = new GameObject("PlayerNameCard", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup));
             card.transform.SetParent(overlay.transform, worldPositionStays: false);
@@ -734,7 +737,7 @@ namespace HexStrategy.App.View
             cardRt.sizeDelta = new Vector2(650f, 360f);
             Image cardBg = card.GetComponent<Image>();
             ApplySlicedUiSprite(cardBg, ResolveUiSprite(UiSpriteKind.PanelCard));
-            cardBg.color = new Color(0.35f, 0.27f, 0.20f, 0.98f);
+            cardBg.color = new Color(1.0f, 1.0f, 1.0f, 0.98f);
 
             VerticalLayoutGroup vlg = card.GetComponent<VerticalLayoutGroup>();
             vlg.spacing = 14f;
@@ -765,8 +768,8 @@ namespace HexStrategy.App.View
             _playerNameConfirmButton = CreateRuntimeActionButton(
                 footerRow.transform,
                 "BtnConfirmPlayerName",
-                "Xác nhận",
-                new Color(0.25f, 0.56f, 0.34f, 1.0f),
+                "Bắt đầu Chiến dịch",
+                UiSpriteKind.ButtonPrimary,
                 fontSize: 21,
                 preferredWidth: 0f,
                 preferredHeight: 56f,
@@ -777,7 +780,7 @@ namespace HexStrategy.App.View
                 footerRow.transform,
                 "BtnCancelPlayerName",
                 "Hủy",
-                new Color(0.42f, 0.35f, 0.28f, 1.0f),
+                UiSpriteKind.ButtonStandard,
                 fontSize: 21,
                 preferredWidth: 0f,
                 preferredHeight: 56f,

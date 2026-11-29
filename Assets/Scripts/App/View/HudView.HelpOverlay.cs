@@ -37,7 +37,7 @@ namespace HexStrategy.App.View
                     "I. CHIẾN ĐẤU, KHẮC CHẾ, MP & ĐỊA HÌNH",
                     "<color=#F6C756><b>• Tam giác Vũ khí:</b></color> Kiếm (Sword) > Rìu (Axe) > Thương (Lance) > Kiếm\n" +
                     "  Khắc chế: <b>+25%</b> sát thương  |  Bị khắc: <b>-20%</b> sát thương.\n" +
-                    "<color=#F6C756><b>• MP tỉ lệ thuận sức tấn công:</b></color> Mỗi điểm <b>MP còn lại</b> khi ra đòn chủ động cộng <b>+8% sức tấn công</b> (đứng yên 3 MP: <b>+24%</b>, 2 MP: <b>+16%</b>; vừa chạy hết 0 MP: <b>+0%</b>). Đứng vững chọn thế rồi đánh đau hơn hẳn!\n" +
+                    "<color=#F6C756><b>• MP tỉ lệ thuận sức tấn công:</b></color> Mỗi điểm <b>MP còn lại</b> khi ra đòn chủ động cộng <b>+8% sức tấn công</b> (đứng yên 3 MP: <b>+24%</b>, 2 MP: <b>+16%</b>; chạy hết 0 MP: <b>+0%</b>; phản công giữ mức 75% và không nhận thưởng MP).\n" +
                     "<color=#F6C756><b>• Đánh sườn (Flanking) & Cung thủ:</b></color> Cận chiến chủ động có đồng minh kề địch ở góc 120°/180° được <b>+20% ATK</b>. Cung thủ tầm <b>2 ô</b> (<b>2–3 ô</b> trên Đồi) bắn xa <b>không bị cận chiến phản công</b>.\n" +
                     "<color=#F6C756><b>• Địa hình:</b></color> <b>Đồng bằng</b> (1 MP, +0 DEF)  |  <b>Rừng</b> (2 MP, +3 DEF)  |  <b>Đồi</b> (2 MP, +2 DEF, +10% ATK, +1 tầm Cung)  |  <b>Chướng ngại</b> (chặn đi/đâm xuyên)  |  <b>Chốt Phòng thủ</b> (cờ vàng).",
                     new Color(0.95f, 0.80f, 0.44f, 1.0f),
@@ -45,23 +45,23 @@ namespace HexStrategy.App.View
                 new HelpSectionSpec(
                     "Card_UnitSkills",
                     "II. KỸ NĂNG ĐƠN VỊ (SKILL 1 & SKILL 2)",
-                    "<color=#9AD4EB><b>• Skill 1 [1] — Hồi máu (Heal, mọi binh chủng):</b></color>\n" +
+                    "<color=#F0D9A0><b>• Skill 1 [1] — Hồi máu (Heal, mọi binh chủng):</b></color>\n" +
                     "  Hồi <b>+25 HP</b> cho bản thân hoặc đồng minh kề cận (tầm 0–1), <b>tối đa 1 lần/trận</b>.\n" +
-                    "<color=#9AD4EB><b>• Skill 2 [2] — Kỹ năng riêng từng lớp:</b></color>\n" +
+                    "<color=#F0D9A0><b>• Skill 2 [2] — Kỹ năng riêng từng lớp:</b></color>\n" +
                     "  - <b>Kiếm (Sword, CD 3):</b> Tăng <b>+35% ATK</b> cho đòn kế tiếp và <b>đánh ngay trong lượt</b> (không mất lượt hành động).\n" +
                     "  - <b>Rìu (Axe, CD 4):</b> Chém quay <b>6 ô xung quanh</b> (không phản công), đồng thời <b>hồi +2 HP cho mỗi địch trúng chiêu</b> (không vượt MaxHP).\n" +
-                    "  - <b>Thương (Lance, CD 4):</b> Đâm xuyên thẳng <b>2 ô liên tiếp</b> (không phản công, dừng khi gặp Obstacle) và làm địch trúng chiêu <b>giảm -1 MP ở lượt kế tiếp</b>.\n" +
-                    "  - <b>Khiên (Shield, CD 5):</b> Cấp cho bản thân và đồng minh <b>6 ô kề</b> khiên <b>đỡ 1 đòn (0 ST)</b>.\n" +
-                    "  - <b>Cung (Archer, CD 4):</b> Bắn mục tiêu (không phản công) rồi <b>nhảy lùi tối đa 2 ô</b> ngược hướng bắn.",
-                    new Color(0.60f, 0.83f, 0.92f, 1.0f),
-                    new Color(0.16f, 0.18f, 0.21f, 0.98f)),
+                    "  - <b>Thương (Lance, CD 4):</b> Đâm xuyên thẳng <b>2 ô liên tiếp</b> (không phản công, dừng khi gặp Chướng ngại) và làm địch trúng chiêu <b>giảm -1 MP ở lượt kế tiếp</b>.\n" +
+                    "  - <b>Khiên (Shield, CD 5):</b> Cấp cho bản thân và đồng minh <b>quanh 1 ô</b> khiên <b>đỡ 1 lần sát thương (0 ST)</b>.\n" +
+                    "  - <b>Cung (Archer, CD 4):</b> Bắn mục tiêu tầm <b>1–2 ô</b> (<b>1–3 ô trên Đồi</b>, không phản công) rồi <b>nhảy lùi tối đa 2 ô</b> ngược hướng bắn.",
+                    new Color(0.94f, 0.85f, 0.63f, 1.0f),
+                    new Color(0.22f, 0.19f, 0.17f, 0.98f)),
                 new HelpSectionSpec(
                     "Card_RulesObjectives",
                     "III. XẾP QUÂN, DI CHUYỂN & TIẾN TRÌNH CHIẾN DỊCH",
                     "<color=#8AD89A><b>• Xếp đội hình đầu trận:</b></color> Nhấp quân phe ta rồi chọn ô sáng xanh ngọc để di chuyển hoặc hoán đổi vị trí trong <b>2 hàng đầu</b>, sau đó nhấn <b>BẮT ĐẦU TRẬN [Enter]</b>.\n" +
                     "<color=#8AD89A><b>• Điểm Di chuyển (MP) & Đường vòng:</b></color> <b>Kiếm / Thương / Cung: 3 MP</b> — <b>Rìu / Khiên / Boss: 2 MP</b> mỗi lượt. Đi nhiều bước khi còn MP; càng giữ lại nhiều MP thì đòn tấn công càng mạnh.\n" +
                     "<color=#8AD89A><b>• 2 Kỹ năng Chiến thuật:</b></color> <b>[3] Pháo Bắn Đá</b> (CD 5, tầm 6, 1 vòng)  |  <b>[4] Mưa Tên Lửa</b> (CD 4, tầm 7, 1 vòng).\n" +
-                    "<color=#8AD89A><b>• Tiến trình 7 Màn (Mở khóa tuần tự):</b></color> Khởi đầu mở <b>Màn 1</b>; chiến thắng Màn N sẽ mở khóa Màn N+1 (Tiêu diệt / Thủ thành / Hạ Boss Màn 7). Có thể chỉnh BGM/SFX hoặc nhập mã mở khóa trong <b>Cài đặt</b> tại Menu chính.",
+                    "<color=#8AD89A><b>• Tiến trình 7 Màn (Mở khóa tuần tự):</b></color> Khởi đầu mở <b>Màn 1</b>; chiến thắng Màn N sẽ mở khóa Màn N+1 (Tiêu diệt / Thủ thành / Hạ Boss Màn 7). Hỗ trợ đặt tên Chỉ huy (<b>1–20 ký tự</b>), <b>5 ô lưu</b> độc lập, chỉnh BGM/SFX hoặc nhập mã mở khóa trong <b>Cài đặt</b> tại Menu chính.",
                     new Color(0.54f, 0.85f, 0.60f, 1.0f),
                     new Color(0.14f, 0.20f, 0.14f, 0.98f)),
                 new HelpSectionSpec(
@@ -230,7 +230,9 @@ namespace HexStrategy.App.View
         {
             var cardGo = new GameObject(spec.CardName, typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(LayoutElement));
             cardGo.transform.SetParent(rowParent, worldPositionStays: false);
-            cardGo.GetComponent<Image>().color = new Color(0.08f, 0.11f, 0.18f, 0.96f);
+            Image cardImg = cardGo.GetComponent<Image>();
+            ApplySlicedUiSprite(cardImg, ResolveUiSprite(UiSpriteKind.SubPanel));
+            cardImg.color = new Color(0.28f, 0.22f, 0.17f, 0.96f);
 
             VerticalLayoutGroup vlg = cardGo.GetComponent<VerticalLayoutGroup>();
             vlg.spacing = 0f;
@@ -290,7 +292,7 @@ namespace HexStrategy.App.View
             bodyTxt.fontStyle = FontStyle.Normal;
             bodyTxt.lineSpacing = 1.16f;
             bodyTxt.supportRichText = true;
-            bodyTxt.color = new Color(0.94f, 0.96f, 0.99f, 1.0f);
+            bodyTxt.color = ColMedievalCreamText;
             bodyTxt.alignment = TextAnchor.UpperLeft;
             bodyTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
             bodyTxt.verticalOverflow = VerticalWrapMode.Overflow;

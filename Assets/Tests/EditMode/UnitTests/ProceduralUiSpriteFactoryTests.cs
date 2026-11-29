@@ -27,16 +27,20 @@ namespace HexStrategy.Tests.EditMode.UnitTests
                 Assert.That(spec.Border.y + spec.Border.w, Is.LessThan(spec.Height), $"Kind {kind} vertical 9-slice border must fit inside height.");
                 Assert.That(string.IsNullOrWhiteSpace(spec.AssetFileName), Is.False, $"Kind {kind} must define an asset file name.");
 
-                if (kind == UiSpriteKind.HexPatternTile)
+                if (kind == UiSpriteKind.MedievalBackdropPattern)
                 {
                     Assert.That(spec.WrapMode, Is.EqualTo(TextureWrapMode.Repeat));
                 }
 
-                if (kind == UiSpriteKind.PanelCard ||
+                if (kind == UiSpriteKind.BackdropFrame ||
+                    kind == UiSpriteKind.PanelCard ||
                     kind == UiSpriteKind.SubPanel ||
                     kind == UiSpriteKind.HudBar ||
                     kind == UiSpriteKind.ButtonStandard ||
                     kind == UiSpriteKind.ButtonPrimary ||
+                    kind == UiSpriteKind.ButtonIron ||
+                    kind == UiSpriteKind.ButtonCrimson ||
+                    kind == UiSpriteKind.ButtonBronze ||
                     kind == UiSpriteKind.SelectionFrame)
                 {
                     Assert.That(spec.Border.x, Is.GreaterThan(0f), $"Kind {kind} must have left 9-slice border.");
@@ -46,11 +50,11 @@ namespace HexStrategy.Tests.EditMode.UnitTests
                 }
             }
 
-            Assert.That(checkedCount, Is.EqualTo(9));
+            Assert.That(checkedCount, Is.EqualTo(13));
         }
 
         [Test]
-        public void GeneratePixels_ProducesValidChamferedPanelsButtonsHexPatternAndHollowSelectionFrame()
+        public void GeneratePixels_ProducesMedievalWarriorBackdropsFramesAndDistinctColoredButtons()
         {
             // Arrange
             UiSpriteKind[] framedKinds =
@@ -58,10 +62,13 @@ namespace HexStrategy.Tests.EditMode.UnitTests
                 UiSpriteKind.PanelCard,
                 UiSpriteKind.SubPanel,
                 UiSpriteKind.ButtonStandard,
-                UiSpriteKind.ButtonPrimary
+                UiSpriteKind.ButtonPrimary,
+                UiSpriteKind.ButtonIron,
+                UiSpriteKind.ButtonCrimson,
+                UiSpriteKind.ButtonBronze
             };
 
-            // Act & Assert — 1. Framed chamfered cards & buttons
+            // Act & Assert — 1. Framed notched cards & warrior buttons with burnished bronze/gold rims
             for (int k = 0; k < framedKinds.Length; k++)
             {
                 UiSpriteKind kind = framedKinds[k];
@@ -74,45 +81,84 @@ namespace HexStrategy.Tests.EditMode.UnitTests
                 Color center = pixels[(spec.Height / 2) * spec.Width + (spec.Width / 2)];
                 Color topRim = pixels[(spec.Height - 2) * spec.Width + (spec.Width / 2)];
 
-                Assert.That(corner.a, Is.EqualTo(0f).Within(0.01f), $"Kind {kind} outer chamfer corner should be transparent.");
+                Assert.That(corner.a, Is.EqualTo(0f).Within(0.01f), $"Kind {kind} outer notched corner should be transparent.");
                 Assert.That(center.a, Is.EqualTo(1f).Within(0.01f), $"Kind {kind} center should be fully opaque.");
-                Assert.That(topRim.r, Is.GreaterThan(center.r), $"Kind {kind} rim should be brighter than interior for crisp framing.");
+                Assert.That(topRim.r, Is.GreaterThan(center.r), $"Kind {kind} burnished top rim should be brighter than interior.");
             }
 
-            // 2. SelectionFrame must have hollow transparent center and visible border
+            // 2. Verify distinct medieval warrior button palettes (no cold blue/slate)
+            UiSpriteSpec btnSpec = ProceduralUiSpriteFactory.GetSpec(UiSpriteKind.ButtonStandard);
+            int centerIdx = (btnSpec.Height / 2) * btnSpec.Width + (btnSpec.Width / 2);
+
+            Color[] stdPixels = ProceduralUiSpriteFactory.GeneratePixels(UiSpriteKind.ButtonStandard);
+            Color[] priPixels = ProceduralUiSpriteFactory.GeneratePixels(UiSpriteKind.ButtonPrimary);
+            Color[] ironPixels = ProceduralUiSpriteFactory.GeneratePixels(UiSpriteKind.ButtonIron);
+            Color[] crimsonPixels = ProceduralUiSpriteFactory.GeneratePixels(UiSpriteKind.ButtonCrimson);
+            Color[] bronzePixels = ProceduralUiSpriteFactory.GeneratePixels(UiSpriteKind.ButtonBronze);
+
+            Color stdCenter = stdPixels[centerIdx];
+            Color priCenter = priPixels[centerIdx];
+            Color ironCenter = ironPixels[centerIdx];
+            Color crimsonCenter = crimsonPixels[centerIdx];
+            Color bronzeCenter = bronzePixels[centerIdx];
+
+            Assert.That(stdCenter.r, Is.GreaterThan(stdCenter.g), "ButtonStandard (Dark Oak) must be warm brown.");
+            Assert.That(stdCenter.g, Is.GreaterThan(stdCenter.b), "ButtonStandard (Dark Oak) must be warm brown.");
+            Assert.That(priCenter.g, Is.GreaterThan(priCenter.r), "ButtonPrimary (Moss Green) must have green dominant.");
+            Assert.That(priCenter.g, Is.GreaterThan(priCenter.b), "ButtonPrimary (Moss Green) must not lean blue.");
+            Assert.That(ironCenter.r, Is.GreaterThanOrEqualTo(ironCenter.b), "ButtonIron (Warm Iron) must have zero cold blue cast.");
+            Assert.That(crimsonCenter.r, Is.GreaterThan(crimsonCenter.g + 0.15f), "ButtonCrimson must be wine crimson.");
+            Assert.That(crimsonCenter.r, Is.GreaterThan(crimsonCenter.b + 0.15f), "ButtonCrimson must be wine crimson.");
+            Assert.That(bronzeCenter.r, Is.GreaterThan(bronzeCenter.g), "ButtonBronze must be warm antique bronze.");
+            Assert.That(bronzeCenter.g, Is.GreaterThan(bronzeCenter.b), "ButtonBronze must be warm antique bronze.");
+
+            // Primary heraldic side stud brighter than standard button at flanking stud coordinate
+            int studIndex = (btnSpec.Height / 2) * btnSpec.Width + 13;
+            Assert.That(priPixels[studIndex].r, Is.GreaterThan(stdPixels[studIndex].r + 0.15f));
+
+            // 3. Torchlit medieval backdrop vignette: warm tone & brighter torchlit center than corner
+            UiSpriteSpec bgSpec = ProceduralUiSpriteFactory.GetSpec(UiSpriteKind.BackdropVignette);
+            Color[] bgPixels = ProceduralUiSpriteFactory.GeneratePixels(UiSpriteKind.BackdropVignette);
+            Color bgCenter = bgPixels[(bgSpec.Height / 2) * bgSpec.Width + (bgSpec.Width / 2)];
+            Color bgCorner = bgPixels[0];
+            Assert.That(bgCenter.r, Is.GreaterThan(bgCenter.b), "Backdrop must use warm torchlit stone/oak tones.");
+            Assert.That(bgCenter.r, Is.GreaterThan(bgCorner.r + 0.10f), "Backdrop center must be torchlit relative to vignette corner.");
+
+            // 4. BackdropFrame: hollow center & opaque heraldic shield corner crest
+            UiSpriteSpec bfSpec = ProceduralUiSpriteFactory.GetSpec(UiSpriteKind.BackdropFrame);
+            Color[] bfPixels = ProceduralUiSpriteFactory.GeneratePixels(UiSpriteKind.BackdropFrame);
+            Color bfCenter = bfPixels[(bfSpec.Height / 2) * bfSpec.Width + (bfSpec.Width / 2)];
+            Color bfCornerShield = bfPixels[30 * bfSpec.Width + 30];
+            Assert.That(bfCenter.a, Is.EqualTo(0f).Within(0.01f), "BackdropFrame center must stay hollow.");
+            Assert.That(bfCornerShield.a, Is.GreaterThan(0.95f), "BackdropFrame corners must contain opaque heraldic crests.");
+
+            // 5. MedievalBackdropPattern: stone/oak mortar relief with transparent interiors
+            UiSpriteSpec patSpec = ProceduralUiSpriteFactory.GetSpec(UiSpriteKind.MedievalBackdropPattern);
+            Color[] patPixels = ProceduralUiSpriteFactory.GeneratePixels(UiSpriteKind.MedievalBackdropPattern);
+            int transparentCount = 0;
+            int reliefCount = 0;
+            for (int i = 0; i < patPixels.Length; i++)
+            {
+                if (patPixels[i].a <= 0.01f)
+                {
+                    transparentCount++;
+                }
+                else if (patPixels[i].a >= 0.25f)
+                {
+                    reliefCount++;
+                }
+            }
+
+            Assert.That(transparentCount, Is.GreaterThan(patPixels.Length / 2));
+            Assert.That(reliefCount, Is.GreaterThan(200));
+
+            // 6. SelectionFrame must have hollow transparent center and visible border
             UiSpriteSpec frameSpec = ProceduralUiSpriteFactory.GetSpec(UiSpriteKind.SelectionFrame);
             Color[] framePixels = ProceduralUiSpriteFactory.GeneratePixels(UiSpriteKind.SelectionFrame);
             Color frameCenter = framePixels[(frameSpec.Height / 2) * frameSpec.Width + (frameSpec.Width / 2)];
             Color frameEdge = framePixels[(frameSpec.Height - 2) * frameSpec.Width + (frameSpec.Width / 2)];
             Assert.That(frameCenter.a, Is.EqualTo(0f).Within(0.01f));
             Assert.That(frameEdge.a, Is.GreaterThan(0.75f));
-
-            // 3. HexPatternTile must contain both transparent hex interiors and subtle hex line pixels
-            UiSpriteSpec hexSpec = ProceduralUiSpriteFactory.GetSpec(UiSpriteKind.HexPatternTile);
-            Color[] hexPixels = ProceduralUiSpriteFactory.GeneratePixels(UiSpriteKind.HexPatternTile);
-            int transparentCount = 0;
-            int lineCount = 0;
-            for (int i = 0; i < hexPixels.Length; i++)
-            {
-                if (hexPixels[i].a <= 0.01f)
-                {
-                    transparentCount++;
-                }
-                else if (hexPixels[i].a >= 0.25f)
-                {
-                    lineCount++;
-                }
-            }
-
-            Assert.That(transparentCount, Is.GreaterThan(hexPixels.Length / 2));
-            Assert.That(lineCount, Is.GreaterThan(200));
-
-            // 4. Primary medieval plaque button must feature brighter heraldic side stud vs standard button
-            UiSpriteSpec btnSpec = ProceduralUiSpriteFactory.GetSpec(UiSpriteKind.ButtonPrimary);
-            Color[] stdPixels = ProceduralUiSpriteFactory.GeneratePixels(UiSpriteKind.ButtonStandard);
-            Color[] priPixels = ProceduralUiSpriteFactory.GeneratePixels(UiSpriteKind.ButtonPrimary);
-            int studIndex = (btnSpec.Height / 2) * btnSpec.Width + 12;
-            Assert.That(priPixels[studIndex].r, Is.GreaterThan(stdPixels[studIndex].r + 0.15f));
         }
     }
 }

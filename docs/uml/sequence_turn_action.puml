@@ -57,7 +57,7 @@ activate Rule
 Rule -> Domain : grid.IsFlanking(attacker, attacker.Position, target)
 Domain --> Rule : isFlanking (bool)
 
-Rule -> Calc : BuildDamagePipeline(primaryRequest) -> Evaluate()\n[Base -> AttackBuff -> Triangle -> Terrain -> (Flanking) -> GuardShield]
+Rule -> Calc : BuildDamagePipeline(primaryRequest) -> Evaluate()\n[Base -> RemainingMpAttack -> AttackBuff -> Triangle -> Terrain -> (Flanking) -> GuardShield]
 activate Calc
 Calc --> Rule : DamageCalculation -> primaryDamage (0 nếu 1-hit block, ngược lại >= 1)
 deactivate Calc
@@ -80,7 +80,7 @@ opt Dist(attacker, target) == 1 && target.IsAlive && target.CanMeleeCounter
     và tấn công từ khoảng cách >= 2
     nên KHÔNG bao giờ kích hoạt nhánh này.
   end note
-  Rule -> Calc : BuildDamagePipeline(counterRequest)\n[Base -> AttackBuff -> Triangle -> Terrain -> GuardShield -> Counter(0.75x)]
+  Rule -> Calc : BuildDamagePipeline(counterRequest)\n[Base -> RemainingMpAttack -> AttackBuff -> Triangle -> Terrain -> GuardShield -> Counter(0.75x)]
   activate Calc
   Calc --> Rule : counterDamage (0 nếu attacker có 1-hit block, ngược lại >= 1; không tính Flanking)
   deactivate Calc

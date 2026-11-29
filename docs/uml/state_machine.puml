@@ -11,12 +11,12 @@ state "Vòng đời Trận đấu (Battle Lifecycle)" as BattleSM {
   [*] --> MainMenu
 
   state MainMenu : Màn hình Menu chính\n(UC01 / UC07)
-  state SquadPrepMenu : Chọn màn (1–7) & Lập đội hình\n(4–6 slot từ 5 lớp, không tiền tệ)
+  state SquadPrepMenu : Chọn màn (1–7) & Lập đội hình (4–6 slot từ 5 lớp)\nMàn 1 bật Hướng dẫn Chọn quân 4 bước (Level1TutorialView)\nChiến dịch mới yêu cầu Tên Chỉ huy (1–20 ký tự); Settings hỗ trợ mã "202418848"
 
   state ActiveBattle {
     [*] --> DeploymentPhase
 
-    state DeploymentPhase : TurnPhase.SquadPrep trên bản đồ\nCho phép chọn & hoán đổi vị trí quân\ntrong 2 hàng đầu (MaxPlayerDeploymentDepth = 2)
+    state DeploymentPhase : TurnPhase.SquadPrep trên bản đồ\nCho phép chọn & hoán đổi vị trí quân\ntrong 2 hàng đầu (MaxPlayerDeploymentDepth = 2)\nMàn 1 giữ Hướng dẫn Bước 1 tới khi ConfirmDeployment -> Bước 2
 
     state PlayerPhase {
       [*] --> WaitingSelection
@@ -112,8 +112,8 @@ state "Vòng đời Đơn vị & Pha Boss (Unit & Boss Phase)" as UnitSM {
 
   state "Chuyển pha BossUnit / BossAI (Màn 7)" as BossPhase {
     [*] --> Phase1_Breaker
-    Phase1_Breaker : _isEnragedPhase = false (HP > 135/270 gốc; Màn 7: > 142/284)\nƯu tiên đánh trực diện & SiegeQuakeSkill\nkhi có quân người chơi đứng kề
-    Phase2_EnragedFortress : _isEnragedPhase = true (HP <= 135/270 gốc; Màn 7: <= 142/284)\nƯu tiên HealSkill (HP <= 45%, 1 lần/trận),\nSiegeQuakeSkill (+4 DEF, -35% dmg, +140 điểm),\nchiếm Forest/Hill & kết liễu Archer (!CanMeleeCounter +35)
+    Phase1_Breaker : _isEnragedPhase = false (HP > 140/280 gốc; Màn 7: > 147/294)\nƯu tiên đánh trực diện & SiegeQuakeSkill\nkhi có quân người chơi đứng kề
+    Phase2_EnragedFortress : _isEnragedPhase = true (HP <= 140/280 gốc; Màn 7: <= 147/294)\nƯu tiên HealSkill (HP <= 45%, 1 lần/trận),\nSiegeQuakeSkill (+4 DEF, -35% dmg, +140 điểm),\nchiếm Forest/Hill & kết liễu Archer (!CanMeleeCounter +35)
 
     Phase1_Breaker --> Phase2_EnragedFortress : TakeDamage [CurrentHp > 0 && CurrentHp * 2 <= MaxHp]\n/ _isEnragedPhase = true; Notify(OnBossPhaseChanged)
     Phase2_EnragedFortress --> Phase2_EnragedFortress : Heal [One-Way Lock]\n/ Giữ nguyên _isEnragedPhase = true

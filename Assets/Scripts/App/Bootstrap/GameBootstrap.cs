@@ -237,6 +237,18 @@ namespace HexStrategy.App.Bootstrap
                 _hudView?.SetPlayerName(_campaignProfile.PlayerName);
                 _hudView?.ShowSquadPrep(level, _campaignProfile.UnlockedLevelIndex, _activeInitialSquad);
                 _audioController?.PlayMenuBgm();
+
+                if (_level1TutorialView != null)
+                {
+                    if (Level1TutorialView.ShouldActivateForSquadPrep(level.LevelIndex))
+                    {
+                        _level1TutorialView.StartForLevel1SquadPrep(level, _hudView, _balanceConfig);
+                    }
+                    else
+                    {
+                        _level1TutorialView.ClearAndHide();
+                    }
+                }
             }
             catch (InvalidLevelDataException ex)
             {
@@ -668,6 +680,8 @@ namespace HexStrategy.App.Bootstrap
                 return;
             }
 
+            _level1TutorialView?.ClearAndHide();
+
             try
             {
                 IReadOnlyList<HighScoreEntry> topScores = _highScoreService.GetTopScores();
@@ -964,6 +978,11 @@ namespace HexStrategy.App.Bootstrap
                 _audioController.OnAudioStateChanged += HandleAudioStateChanged;
             }
 
+            if (_battleController != null)
+            {
+                _battleController.OnDeploymentUnitSelected += HandleDeploymentUnitSelected;
+            }
+
             if (_level1TutorialView != null)
             {
                 _level1TutorialView.OnTutorialStepAdvanced += HandleUiFeedbackClicked;
@@ -1026,6 +1045,11 @@ namespace HexStrategy.App.Bootstrap
                 _audioController.OnAudioStateChanged -= HandleAudioStateChanged;
             }
 
+            if (_battleController != null)
+            {
+                _battleController.OnDeploymentUnitSelected -= HandleDeploymentUnitSelected;
+            }
+
             if (_level1TutorialView != null)
             {
                 _level1TutorialView.OnTutorialStepAdvanced -= HandleUiFeedbackClicked;
@@ -1084,6 +1108,11 @@ namespace HexStrategy.App.Bootstrap
         private void HandleUiFeedbackClicked()
         {
             _audioController?.PlayUiClick();
+        }
+
+        private void HandleDeploymentUnitSelected(string unitId)
+        {
+            _level1TutorialView?.NotifyDeploymentUnitSelected();
         }
 
         public void OpenSettingsMenu()

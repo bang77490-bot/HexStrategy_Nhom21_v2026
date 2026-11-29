@@ -9,12 +9,23 @@ using UnityEngine.InputSystem;
 
 namespace HexStrategy.App.View
 {
+    public enum TutorialMode
+    {
+        None = 0,
+        SquadPrep = 1,
+        Battle = 2
+    }
+
     public enum TutorialTargetKind
     {
         PlayerUnit = 0,
         TerrainHex = 1,
         UnitSkillButtons = 2,
-        PlayerTacticalSkillButtons = 3
+        PlayerTacticalSkillButtons = 3,
+        SquadPrepAddButton = 4,
+        SquadPrepRemoveOrQueue = 5,
+        SquadPrepEnemyPreview = 6,
+        SquadPrepStartBattleButton = 7
     }
 
     public readonly struct TutorialStepSpec
@@ -26,6 +37,7 @@ namespace HexStrategy.App.View
         public readonly string Title;
         public readonly string BodyRichText;
         public readonly float CardHeight;
+        public readonly bool WaitForDeploymentConfirm;
 
         public TutorialStepSpec(
             string stepId,
@@ -34,7 +46,8 @@ namespace HexStrategy.App.View
             HexCoord? targetHex,
             string title,
             string bodyRichText,
-            float cardHeight)
+            float cardHeight,
+            bool waitForDeploymentConfirm = false)
         {
             StepId = stepId;
             TargetKind = targetKind;
@@ -43,6 +56,7 @@ namespace HexStrategy.App.View
             Title = title;
             BodyRichText = bodyRichText;
             CardHeight = cardHeight;
+            WaitForDeploymentConfirm = waitForDeploymentConfirm;
         }
     }
 
@@ -63,14 +77,14 @@ namespace HexStrategy.App.View
         private const float DefaultTopBarHeight = 96f;
         private const float DefaultBottomBarHeight = 140f;
 
-        private static readonly Color ColCardBg = new Color(0.24f, 0.18f, 0.13f, 0.97f);
+        private static readonly Color ColCardBg = new Color(1.0f, 1.0f, 1.0f, 0.98f);
         private static readonly Color ColGoldAccent = new Color(0.96f, 0.80f, 0.36f, 1.0f);
         private static readonly Color ColBadgeText = new Color(0.92f, 0.74f, 0.38f, 1.0f);
-        private static readonly Color ColBodyText = new Color(0.97f, 0.94f, 0.87f, 1.0f);
-        private static readonly Color ColHintText = new Color(0.82f, 0.75f, 0.63f, 1.0f);
+        private static readonly Color ColBodyText = HudView.ColMedievalCreamText;
+        private static readonly Color ColHintText = new Color(0.84f, 0.77f, 0.65f, 1.0f);
         private static readonly Color ColDivider = new Color(0.88f, 0.70f, 0.36f, 0.80f);
-        private static readonly Color ColBtnPrimary = new Color(0.25f, 0.56f, 0.34f, 1.0f);
-        private static readonly Color ColBtnSkip = new Color(0.42f, 0.34f, 0.27f, 1.0f);
+        private static readonly Color ColBtnPrimary = Color.white;
+        private static readonly Color ColBtnSkip = Color.white;
 
         [Header("Scene UI Bindings (Wired by IronHexSceneUiBuilder; auto-created if empty)")]
         [SerializeField] private GameObject _overlayRoot;
@@ -95,14 +109,17 @@ namespace HexStrategy.App.View
         private readonly Vector3[] _worldCornersBuffer = new Vector3[4];
 
         private BattleSession _boundSession;
+        private LevelDefinition _boundSquadPrepLevel;
         private BattleView _battleView;
         private HudView _hudView;
         private Camera _battleCamera;
         private ProceduralHexSpriteFactory _fallbackHexSprites;
         private ProceduralUiSpriteFactory _fallbackUiSprites;
 
+        private TutorialMode _activeMode = TutorialMode.None;
         private bool _isActive;
         private bool _isTemporarilyHidden;
+        private bool _hasDismissedDeploymentPointer;
         private bool _uiListenersBound;
         private int _currentStepIndex;
         private int _openedFrame = -1;
@@ -112,13 +129,150 @@ namespace HexStrategy.App.View
         public event Action OnTutorialStepAdvanced;
         public event Action OnTutorialDismissed;
 
+        public TutorialMode ActiveMode => _activeMode;
         public bool IsActive => _isActive;
+        public bool IsDeploymentPointerDismissed => _hasDismissedDeploymentPointer;
         public int CurrentStepIndex => _currentStepIndex;
         public int TotalSteps => _steps.Count;
 
         public static bool ShouldActivateForLevel(int levelIndex, TurnPhase currentPhase)
         {
             return levelIndex == 1 && currentPhase == TurnPhase.SquadPrep;
+        }
+
+        public static bool ShouldActivateForSquadPrep(int levelIndex)
+        {
+            return levelIndex == 1;
+        }
+
+        public static bool ShouldBlockManualAdvanceOnStep(TutorialStepSpec step)
+        {
+            return step.WaitForDeploymentConfirm;
+        }
+
+        public static List<TutorialStepSpec> BuildSquadPrepStepsForLevel(
+            LevelDefinition level,
+            BalanceConfig balanceConfig = null)
+        {
+            var steps = new List<TutorialStepSpec>(4);
+            if (level == null || level.LevelIndex != 1)
+            {
+                return steps;
+            }
+
+            int maxSlots = level.MaxSquadSlots;
+            int triAdvPct = balanceConfig != null
+                ? Mathf.RoundToInt((balanceConfig.Combat.TriangleAdvantageMultiplier - 1.0f) * 100f)
+                : 25;
+            int triDisPct = balanceConfig != null
+                ? Mathf.RoundToInt((1.0f - balanceConfig.Combat.TriangleDisadvantageMultiplier) * 100f)
+                : 20;
+            string enemySummary = FormatEnemyRosterSummary(level.Enemies);
+
+            // Step 1: Adding units into the squad queue
+            steps.Add(new TutorialStepSpec(
+                stepId: "squad_add",
+                targetKind: TutorialTargetKind.SquadPrepAddButton,
+                terrainType: TerrainType.Plain,
+                targetHex: null,
+                title: "THÊM BINH CHỦNG VÀO ĐỘI HÌNH",
+                bodyRichText:
+                    $"Màn 1 cho phép chọn tối đa <b>{maxSlots} slot quân</b> vào đội hình xuất kích.\n" +
+                    "Bấm nút <b>+ Thêm ...</b> trên từng thẻ binh chủng phía dưới để đưa quân vào hàng chờ.",
+                cardHeight: 236f));
+
+            // Step 2: All ways to remove/replace chosen units
+            steps.Add(new TutorialStepSpec(
+                stepId: "squad_remove",
+                targetKind: TutorialTargetKind.SquadPrepRemoveOrQueue,
+                terrainType: TerrainType.Plain,
+                targetHex: null,
+                title: "CÁCH XÓA / BỎ QUÂN ĐÃ CHỌN",
+                bodyRichText:
+                    "Bạn có thể bỏ hoặc thay đổi quân bất kỳ lúc nào bằng <b>3 cách</b>:\n" +
+                    "• Bấm nút <b>- Bỏ ...</b> trên thẻ binh chủng tương ứng.\n" +
+                    "• Bấm <b>trực tiếp vào logo quân</b> trong khung Hàng chờ đội hình.\n" +
+                    "• Dùng nút <b>Xóa slot cuối</b> hoặc <b>Xóa tất cả slot</b> ở thanh dưới cùng.",
+                cardHeight: 274f));
+
+            // Step 3: Countering enemy formation & class roles
+            steps.Add(new TutorialStepSpec(
+                stepId: "squad_counter",
+                targetKind: TutorialTargetKind.SquadPrepEnemyPreview,
+                terrainType: TerrainType.Plain,
+                targetHex: null,
+                title: "XEM ĐỊCH & CHỌN QUÂN KHẮC CHẾ",
+                bodyRichText:
+                    $"Quan sát khung <b>ĐỘI HÌNH ĐỐI THỦ</b> ({enemySummary}) để phối quân khắc chế:\n" +
+                    $"• <b>Tam giác Vũ khí:</b> <b>Kiếm (Sword) > Rìu (Axe) > Thương (Lance) > Kiếm</b> (+{triAdvPct}% / -{triDisPct}% ST).\n" +
+                    "• <b>Cung thủ (Archer):</b> Đánh tầm xa <b>không bị cận chiến phản công</b>; đứng trên <b>Đồi</b> tăng tầm bắn.\n" +
+                    "• <b>Hiệp sĩ Khiên (Shield):</b> DEF cao giữ tuyến; <b>Skill 2</b> giúp đồng minh quanh 1 ô <b>đỡ 1 lần sát thương</b>.",
+                cardHeight: 300f));
+
+            // Step 4: Start battle after filling squad
+            steps.Add(new TutorialStepSpec(
+                stepId: "squad_start",
+                targetKind: TutorialTargetKind.SquadPrepStartBattleButton,
+                terrainType: TerrainType.Plain,
+                targetHex: null,
+                title: "BẮT ĐẦU TRẬN ĐẤU",
+                bodyRichText:
+                    $"Khi đã chọn <b>1–{maxSlots} đơn vị</b> vào hàng chờ đội hình, nhấn nút <b>BẮT ĐẦU TRẬN ĐẤU</b> ở góc dưới bên phải để vào bản đồ và sắp xếp vị trí đứng!",
+                cardHeight: 236f));
+
+            return steps;
+        }
+
+        private static string FormatEnemyRosterSummary(IReadOnlyList<EnemySpawnDefinition> enemies)
+        {
+            if (enemies == null || enemies.Count == 0)
+            {
+                return "chưa có đơn vị";
+            }
+
+            var counts = new Dictionary<UnitClass, int>();
+            for (int i = 0; i < enemies.Count; i++)
+            {
+                UnitClass unitClass = enemies[i].UnitClass;
+                counts.TryGetValue(unitClass, out int count);
+                counts[unitClass] = count + 1;
+            }
+
+            UnitClass[] order =
+            {
+                UnitClass.Sword,
+                UnitClass.Axe,
+                UnitClass.Lance,
+                UnitClass.Archer,
+                UnitClass.Shield,
+                UnitClass.Boss
+            };
+
+            var parts = new List<string>(order.Length);
+            for (int i = 0; i < order.Length; i++)
+            {
+                UnitClass c = order[i];
+                if (counts.TryGetValue(c, out int qty) && qty > 0)
+                {
+                    parts.Add($"{qty} {GetShortVietnameseClassName(c)}");
+                }
+            }
+
+            return string.Join(", ", parts);
+        }
+
+        private static string GetShortVietnameseClassName(UnitClass unitClass)
+        {
+            switch (unitClass)
+            {
+                case UnitClass.Sword: return "Kiếm";
+                case UnitClass.Axe: return "Rìu";
+                case UnitClass.Lance: return "Thương";
+                case UnitClass.Archer: return "Cung";
+                case UnitClass.Shield: return "Khiên";
+                case UnitClass.Boss: return "Boss";
+                default: return unitClass.ToString();
+            }
         }
 
         public static Color[] GenerateHandPointerPixels(int size = 128)
@@ -134,7 +288,7 @@ namespace HexStrategy.App.View
                 return steps;
             }
 
-            // Step 1: Pre-battle Deployment (Xếp quân)
+            // Step 1: Pre-battle Deployment (Xếp quân — giữ nguyên bước cho tới khi người chơi bấm BẮT ĐẦU TRẬN)
             steps.Add(new TutorialStepSpec(
                 stepId: "deployment",
                 targetKind: TutorialTargetKind.PlayerUnit,
@@ -143,8 +297,9 @@ namespace HexStrategy.App.View
                 title: "XẾP ĐỘI HÌNH ĐẦU TRẬN",
                 bodyRichText:
                     "Bấm vào quân cờ phe ta để chọn và sắp xếp vị trí trong <b>2 hàng đầu</b> (ô sáng xanh ngọc).\n" +
-                    "Khi đã sẵn sàng đội hình, nhấn <b>BẮT ĐẦU TRẬN [Enter]</b> để khai chiến.",
-                cardHeight: 236f));
+                    "Thoải mái đổi vị trí toàn đội hình — sau khi bạn nhấn <b>BẮT ĐẦU TRẬN [Enter]</b>, hướng dẫn sẽ tự động chuyển sang bước tiếp theo!",
+                cardHeight: 250f,
+                waitForDeploymentConfirm: true));
 
             // Step 2: MP Movement & Attack Scaling Mechanic (MP càng cao đánh càng đau)
             steps.Add(new TutorialStepSpec(
@@ -221,7 +376,7 @@ namespace HexStrategy.App.View
                 bodyRichText:
                     "Chọn quân phe ta rồi bấm ô kỹ năng (hoặc phím <b>1 / 2</b>):\n" +
                     "• <b>Skill 1 [1] Hồi máu (+25 HP):</b> tối đa <b>1 lần/trận</b> cho bản thân hoặc đồng minh kề.\n" +
-                    "• <b>Skill 2 [2]:</b> Kiếm (+35% ATK đánh ngay), <b>Rìu (Chém quay 6 ô, hồi +2 HP/địch trúng đòn)</b>, <b>Thương (Đâm xuyên 2 ô, trừ 1 MP địch lượt sau)</b>, Khiên (Đỡ 1 đòn 6 ô kề), Cung (Bắn & nhảy lùi 2 ô).",
+                    "• <b>Skill 2 [2]:</b> Kiếm (+35% ATK đánh ngay), <b>Rìu (Chém quay 6 ô, hồi +2 HP/địch trúng đòn)</b>, <b>Thương (Đâm xuyên 2 ô, trừ 1 MP địch lượt sau)</b>, Khiên (Đỡ 1 lần sát thương quanh 1 ô), Cung (Bắn & nhảy lùi 2 ô).",
                 cardHeight: 304f));
 
             // Step 7: Player Tactical Skills (Skill chiến thuật của người chơi [3] & [4])
@@ -303,18 +458,53 @@ namespace HexStrategy.App.View
             }
         }
 
+        public void StartForLevel1SquadPrep(
+            LevelDefinition level,
+            HudView hudView,
+            BalanceConfig balanceConfig = null)
+        {
+            if (level == null || !ShouldActivateForSquadPrep(level.LevelIndex))
+            {
+                ClearAndHide();
+                return;
+            }
+
+            _activeMode = TutorialMode.SquadPrep;
+            _boundSquadPrepLevel = level;
+            _boundSession = null;
+            _battleView = null;
+            _hudView = hudView;
+            _battleCamera = null;
+
+            EnsureUiConstructedAndBound();
+            ApplyProceduralSprites();
+
+            _steps.Clear();
+            _steps.AddRange(BuildSquadPrepStepsForLevel(level, balanceConfig));
+            if (_steps.Count == 0)
+            {
+                ClearAndHide();
+                return;
+            }
+
+            Canvas.ForceUpdateCanvases();
+            ActivateTutorialSteps();
+        }
+
         public void StartForLevel1(
             BattleSession session,
             BattleView battleView,
             HudView hudView,
             Camera battleCamera)
         {
-            if (session == null || session.LevelIndex != 1)
+            if (session == null || !ShouldActivateForLevel(session.LevelIndex, session.CurrentPhase))
             {
                 ClearAndHide();
                 return;
             }
 
+            _activeMode = TutorialMode.Battle;
+            _boundSquadPrepLevel = null;
             _boundSession = session;
             _battleView = battleView;
             _hudView = hudView;
@@ -331,9 +521,15 @@ namespace HexStrategy.App.View
                 return;
             }
 
+            ActivateTutorialSteps();
+        }
+
+        private void ActivateTutorialSteps()
+        {
             _currentStepIndex = 0;
             _isActive = true;
             _isTemporarilyHidden = false;
+            _hasDismissedDeploymentPointer = false;
             _openedFrame = Time.frameCount;
             _clickHandledFrame = Time.frameCount;
             _lastAdvanceUnscaledTime = Time.unscaledTime;
@@ -347,9 +543,58 @@ namespace HexStrategy.App.View
             UpdateVisualPlacement();
         }
 
+        public bool IsCurrentStepWaitingForDeploymentConfirm()
+        {
+            return _isActive &&
+                   _activeMode == TutorialMode.Battle &&
+                   _currentStepIndex >= 0 &&
+                   _currentStepIndex < _steps.Count &&
+                   ShouldBlockManualAdvanceOnStep(_steps[_currentStepIndex]);
+        }
+
+        public bool ShouldShowCurrentStepTargetPointer()
+        {
+            if (!_isActive || _currentStepIndex < 0 || _currentStepIndex >= _steps.Count)
+            {
+                return false;
+            }
+
+            if (_activeMode == TutorialMode.Battle &&
+                _hasDismissedDeploymentPointer &&
+                ShouldBlockManualAdvanceOnStep(_steps[_currentStepIndex]))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        public void NotifyDeploymentUnitSelected()
+        {
+            if (!_isActive || _hasDismissedDeploymentPointer || !IsCurrentStepWaitingForDeploymentConfirm())
+            {
+                return;
+            }
+
+            _hasDismissedDeploymentPointer = true;
+            SetVisualTargetActive(showRing: false, showBox: false, showHand: false);
+            UpdateVisualPlacement();
+        }
+
+        public bool TryAdvanceFromUserInteraction()
+        {
+            if (!_isActive || IsCurrentStepWaitingForDeploymentConfirm())
+            {
+                return false;
+            }
+
+            AdvanceStep(playFeedbackSound: true);
+            return true;
+        }
+
         public void NotifyPhaseChanged(TurnPhase phase)
         {
-            if (!_isActive)
+            if (!_isActive || _activeMode != TutorialMode.Battle)
             {
                 return;
             }
@@ -360,11 +605,8 @@ namespace HexStrategy.App.View
                 return;
             }
 
-            // If player started battle while still reading Step 1 (Deployment), automatically advance to Step 2
-            if (phase == TurnPhase.PlayerPhase &&
-                _currentStepIndex >= 0 &&
-                _currentStepIndex < _steps.Count &&
-                string.Equals(_steps[_currentStepIndex].StepId, "deployment", StringComparison.Ordinal))
+            // Advance Step 1 (Deployment) only after the player explicitly confirms deployment (PlayerPhase starts)
+            if (phase == TurnPhase.PlayerPhase && IsCurrentStepWaitingForDeploymentConfirm())
             {
                 AdvanceStep(playFeedbackSound: false);
             }
@@ -377,9 +619,12 @@ namespace HexStrategy.App.View
 
         public void ClearAndHide()
         {
+            _activeMode = TutorialMode.None;
             _isActive = false;
             _isTemporarilyHidden = false;
+            _hasDismissedDeploymentPointer = false;
             _boundSession = null;
+            _boundSquadPrepLevel = null;
             _steps.Clear();
             _currentStepIndex = 0;
 
@@ -396,6 +641,21 @@ namespace HexStrategy.App.View
                 return;
             }
 
+            if (_activeMode == TutorialMode.SquadPrep)
+            {
+                if (_boundSquadPrepLevel == null ||
+                    _boundSquadPrepLevel.LevelIndex != 1 ||
+                    (_hudView != null && _hudView.CurrentScreen != AppScreenState.SquadPrep))
+                {
+                    ClearAndHide();
+                    return;
+                }
+
+                bool showSquadPrep = _hudView == null || (!_hudView.IsHelpVisible && !_hudView.IsAnyOverlayModalOpen);
+                ApplyVisibilityAndRefresh(showSquadPrep, allowScreenClickAdvance: false);
+                return;
+            }
+
             if (_boundSession == null ||
                 _boundSession.LevelIndex != 1 ||
                 _boundSession.CurrentPhase == TurnPhase.Victory ||
@@ -406,9 +666,15 @@ namespace HexStrategy.App.View
             }
 
             bool shouldBeVisible =
-                (_hudView == null || (_hudView.CurrentScreen == AppScreenState.Battle && !_hudView.IsHelpVisible)) &&
+                (_hudView == null || (_hudView.CurrentScreen == AppScreenState.Battle && !_hudView.IsHelpVisible && !_hudView.IsAnyOverlayModalOpen)) &&
                 (_battleView == null || !_battleView.IsPlayingEnemyTurn);
 
+            bool allowClickAdvance = !IsCurrentStepWaitingForDeploymentConfirm();
+            ApplyVisibilityAndRefresh(shouldBeVisible, allowClickAdvance);
+        }
+
+        private void ApplyVisibilityAndRefresh(bool shouldBeVisible, bool allowScreenClickAdvance)
+        {
             if (!shouldBeVisible)
             {
                 if (!_isTemporarilyHidden)
@@ -434,12 +700,17 @@ namespace HexStrategy.App.View
             }
 
             UpdateVisualPlacement();
-            PollScreenClickToAdvance();
+            if (allowScreenClickAdvance)
+            {
+                PollScreenClickToAdvance();
+            }
         }
 
         private void PollScreenClickToAdvance()
         {
-            if (Time.frameCount == _openedFrame || Time.frameCount == _clickHandledFrame)
+            if (IsCurrentStepWaitingForDeploymentConfirm() ||
+                Time.frameCount == _openedFrame ||
+                Time.frameCount == _clickHandledFrame)
             {
                 return;
             }
@@ -507,7 +778,10 @@ namespace HexStrategy.App.View
                 return;
             }
 
-            AdvanceStep(playFeedbackSound: true);
+            if (!TryAdvanceFromUserInteraction())
+            {
+                _clickHandledFrame = Time.frameCount;
+            }
         }
 
         private void HandleSkipClicked()
@@ -526,10 +800,13 @@ namespace HexStrategy.App.View
 
             TutorialStepSpec step = _steps[_currentStepIndex];
             bool isLastStep = _currentStepIndex == _steps.Count - 1;
+            bool waitConfirm = ShouldBlockManualAdvanceOnStep(step);
 
             if (_stepBadgeText != null)
             {
-                _stepBadgeText.text = $"HƯỚNG DẪN MÀN 1  •  BƯỚC {_currentStepIndex + 1}/{_steps.Count}";
+                _stepBadgeText.text = _activeMode == TutorialMode.SquadPrep
+                    ? $"HƯỚNG DẪN CHỌN QUÂN (MÀN 1)  •  BƯỚC {_currentStepIndex + 1}/{_steps.Count}"
+                    : $"HƯỚNG DẪN MÀN 1  •  BƯỚC {_currentStepIndex + 1}/{_steps.Count}";
             }
 
             if (_titleText != null)
@@ -545,14 +822,44 @@ namespace HexStrategy.App.View
 
             if (_hintText != null)
             {
-                _hintText.text = isLastStep
-                    ? "Nhấp màn hình để đóng hướng dẫn và chiến đấu! (Phím [H] xem lại)"
-                    : "Nhấp màn hình hoặc khung này để sang bước tiếp theo";
+                if (waitConfirm)
+                {
+                    _hintText.text = "Thoải mái xếp quân trên lưới. Nhấn BẮT ĐẦU TRẬN [Enter] để sang bước kế!";
+                }
+                else if (_activeMode == TutorialMode.SquadPrep)
+                {
+                    _hintText.text = isLastStep
+                        ? "Nhấp 'Đã hiểu' hoặc bấm BẮT ĐẦU TRẬN ĐẤU để vào chiến trường!"
+                        : "Thao tác thử ở dưới, hoặc bấm 'Tiếp theo' để sang bước kế";
+                }
+                else
+                {
+                    _hintText.text = isLastStep
+                        ? "Nhấp màn hình để đóng hướng dẫn và chiến đấu! (Phím [H] xem lại)"
+                        : "Nhấp màn hình hoặc khung này để sang bước tiếp theo";
+                }
+            }
+
+            if (_nextStepButton != null)
+            {
+                _nextStepButton.gameObject.SetActive(!waitConfirm);
+            }
+
+            if (_tutorialCardButton != null)
+            {
+                _tutorialCardButton.interactable = !waitConfirm;
             }
 
             if (_nextStepButtonText != null)
             {
-                _nextStepButtonText.text = isLastStep ? "Chiến đấu ✓" : "Tiếp theo ▸";
+                if (_activeMode == TutorialMode.SquadPrep)
+                {
+                    _nextStepButtonText.text = isLastStep ? "Đã hiểu ✓" : "Tiếp theo ▸";
+                }
+                else
+                {
+                    _nextStepButtonText.text = isLastStep ? "Chiến đấu ✓" : "Tiếp theo ▸";
+                }
             }
 
             if (_tutorialCardRect != null)
