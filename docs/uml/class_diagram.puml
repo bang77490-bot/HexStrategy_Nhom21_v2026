@@ -162,13 +162,58 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
     class CampaignProfile {
       - _playerName : string
       - _unlockedLevelIndex : int
+      - _difficulty : DifficultyLevel
+      - _hasCompletedSquadPrepTutorial : bool
+      - _hasCompletedBattleTutorial : bool
       + PlayerName : string
       + UnlockedLevelIndex : int
+      + Difficulty : DifficultyLevel
+      + HasCompletedSquadPrepTutorial : bool
+      + HasCompletedBattleTutorial : bool
+      + HasCompletedLevel1Tutorial : bool
       + {static} TryValidatePlayerName(raw : string, out normalized : string, out error : string) : bool
       + IsLevelUnlocked(levelIndex : int) : bool
       + SetPlayerName(rawName : string) : void
+      + SetDifficulty(difficulty : DifficultyLevel) : void
+      + MarkSquadPrepTutorialCompleted() : void
+      + MarkBattleTutorialCompleted() : void
       + UnlockNextLevelAfterVictory(clearedLevelIndex : int) : bool
       + TryUnlockAllLevelsWithCode(enteredCode : string) : bool
+    }
+
+    enum DifficultyLevel {
+      Easy
+      Normal
+      Hard
+    }
+
+    class DifficultyConfig {
+      - _difficulty : DifficultyLevel
+      - _displayName : string
+      - _enemyStatMultiplier : float
+      - _aiTacticalFocusMultiplier : float
+      - _aiSkillUsageBonus : float
+    }
+
+    class DefenseObjectiveDefinition {
+      - _name : string
+      - _maxHp : int
+      - _def : int
+    }
+
+    class DefenseStructure {
+      + {static} DefaultStructureId : string
+      - _id : string
+      - _displayName : string
+      - _faction : Faction
+      - _position : HexCoord
+      - _maxHp : int
+      - _currentHp : int
+      - _def : int
+      + IsAlive : bool
+      + IsDestroyed : bool
+      + TakeDamage(amount : int) : void
+      + RestoreHp(currentHp : int) : void
     }
 
     enum UnitClass {
@@ -400,6 +445,7 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       + GetTotalAttackMultiplier() : float
       + ConsumeAttackBuffs() : void
       + TickTurnStart() : void
+      + TickTurnStartAndCollectReadySkills() : IReadOnlyList<string>
       + MarkActed() : void
       + RestoreState(...) : void
     }
@@ -432,9 +478,13 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       - _isPassable : bool
       - _isDefensePoint : bool
       - _occupant : Unit
+      - _defenseStructure : DefenseStructure
       + IsOccupied : bool
+      + DefenseStructure : DefenseStructure
+      + HasAliveDefenseStructure : bool
       + CanPassThrough(mover : Unit) : bool
       + CanStopOn() : bool
+      + PlaceDefenseStructure(structure : DefenseStructure) : void
       + PlaceUnit(unit : Unit) : void
       + RemoveUnit() : void
     }
@@ -472,13 +522,21 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       - _currentRound : int
       - _currentPhase : TurnPhase
       - _objectiveType : ObjectiveType
+      - _difficulty : DifficultyLevel
+      - _defenseStructure : DefenseStructure
+      - _recentlyReadySkillKeys : HashSet<string>
       + Units : IReadOnlyList<Unit>
       + PlayerTacticalSkills : IReadOnlyList<ISkill>
+      + Difficulty : DifficultyLevel
+      + DefenseStructure : DefenseStructure
       + RegisterUnit(unit : Unit) : void
       + GetAliveUnits(faction : Faction) : IReadOnlyList<Unit>
       + GetUnitById(id : string) : Unit
       + CaptureCurrentDeployment() : void
-      + TickPlayerTacticalSkillCooldowns() : void
+      + TickPlayerTacticalSkillCooldownsAndCollectReady() : IReadOnlyList<string>
+      + RecordRecentlyReadySkills(ownerId : string, skillIds : IReadOnlyList<string>) : void
+      + IsSkillRecentlyReady(ownerId : string, skillId : string) : bool
+      + ConsumeRecentlyReadySkill(ownerId : string, skillId : string) : void
       + RemoveDefeatedFromGrid() : void
       + CreateSnapshot(...) : BattleSnapshot
       + {static} FromSnapshot(...) : BattleSession
@@ -574,6 +632,8 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       + BuildDamagePipeline(request : DamageRequest) : IDamageCalculator
       + CalculateAttackPreview(...) : CombatPreview
       + ResolveAttack(...) : CombatResolution
+      + CalculateStructureAttackDamage(...) : int
+      + ResolveAttackOnDefenseStructure(session : BattleSession, attacker : Unit, structure : DefenseStructure) : CombatResolution
       + ApplyHitDamage(target : Unit, computedDamage : int) : void
       + CalculateSkillDamage(...) : int
       + CalculateTacticalSkillDamage(session : BattleSession, target : Unit, baseDamage : int) : int
@@ -602,7 +662,7 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
 
     class VictoryEvaluator {
       + Evaluate(session : BattleSession, isEndOfEnemyPhase : bool) : BattleOutcome
-      + {static} IsDefensePointCaptured(session : BattleSession) : bool
+      + {static} IsDefenseObjectiveDestroyed(session : BattleSession) : bool
     }
 
     class ScoreCalculator {
@@ -613,8 +673,12 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
     class HighScoreService {
       - _storage : ISaveStorage
       + GetTopScores() : IReadOnlyList<HighScoreEntry>
+      + GetTopScoresForLevel(levelId : string) : IReadOnlyList<HighScoreEntry>
+      + GetTopScoresByLevel() : IReadOnlyDictionary<string, IReadOnlyList<HighScoreEntry>>
       + SubmitScore(entry : HighScoreEntry) : IReadOnlyList<HighScoreEntry>
       + ResetAndSubmitScore(entry : HighScoreEntry) : IReadOnlyList<HighScoreEntry>
+      + ResetScoresForLevel(levelId : string) : void
+      + ResetAllScores() : void
     }
 
     class TurnManager {
@@ -705,6 +769,8 @@ package "HexStrategy.Data (Persistence & Config JSON)" #FEF5E7 {
 package "HexStrategy.App (Unity Thin Adapters)" #F5EEF8 {
   class GameBootstrap <<CompositionRoot>> {
     + BootstrapDependencies(streamingAssetsRoot : string, persistentDataRoot : string) : void
+    + ContinueFromHighestUnlockedLevel() : void
+    + SetDifficulty(difficulty : DifficultyLevel) : void
     + BuildBattleController(levelId : string, squad : IReadOnlyList<SquadSlotSelection>) : BattleController
     + LoadSavedBattle() : bool
     + RestartCurrentBattle() : void
@@ -718,6 +784,7 @@ package "HexStrategy.App (Unity Thin Adapters)" #F5EEF8 {
     - _moveValidator : MoveValidator
     - _saveStorage : ISaveStorage
     - _isPaused : bool
+    + OnPlayerFirstMoveCompleted : event Action<string, int, int, int>
     + ProcessInputTick() : void
     + TogglePause() : void
     + SaveCurrentBattle() : bool
@@ -736,31 +803,39 @@ package "HexStrategy.App (Unity Thin Adapters)" #F5EEF8 {
 
   class BattleView {
     - _spriteFactory : ProceduralHexSpriteFactory
+    - _defenseStructureSprite : Sprite
     - _downstreamObservers : List<IGameObserver>
     + BindSession(session : BattleSession) : void
+    + SpawnCooldownReadyPulses() : void
     + ClearBoard() : void
   }
 
   class HudView {
     - _uiSprites : ProceduralUiSpriteFactory
+    - _gameLogoSprite : Sprite
     + ShowSquadPrep(level : LevelDefinition, unlockedLevelIndex : int, selectedUnits : IReadOnlyList<SquadSlotSelection>) : void
     + ShowBattleHud(session : BattleSession, levelTitle : string) : void
+    + ShowHighScoresByLevel(scoresByLevel : IReadOnlyDictionary<string, IReadOnlyList<HighScoreEntry>>, initialLevelIndex : int) : void
+    + SelectHighScoreTab(levelIndex : int) : void
     + {static} FormatVictorySummary(breakdown : ScoreBreakdown) : string
   }
 
   class Level1TutorialView {
     - _activeMode : TutorialMode
     + ActiveMode : TutorialMode
+    + OnTutorialCompleted : event Action<TutorialMode>
     + {static} ShouldActivateForSquadPrep(levelIndex : int) : bool
     + {static} ShouldActivateForLevel(levelIndex : int, currentPhase : TurnPhase) : bool
-    + StartForLevel1SquadPrep(level : LevelDefinition, hudView : HudView, balanceConfig : BalanceConfig) : void
-    + StartForLevel1(session : BattleSession, battleView : BattleView, hudView : HudView, battleCamera : Camera) : void
+    + StartForLevel1SquadPrep(level : LevelDefinition, hudView : HudView, balanceConfig : BalanceConfig, isManualReplay : bool) : void
+    + StartForLevel1(session : BattleSession, battleView : BattleView, hudView : HudView, battleCamera : Camera, isManualReplay : bool) : void
     + NotifyPhaseChanged(phase : TurnPhase) : void
+    + NotifyFirstPlayerUnitMoved(unitId : string, mpSpent : int, remainingMp : int, maxMp : int) : void
   }
 
   class AudioController {
     - _mixState : AudioMixState
     - _proceduralFactory : ProceduralAudioClipFactory
+    + PlaySkillReadyChime() : void
     + ToggleBgmMute() : void
     + ToggleSfxMute() : void
     + ToggleAllMute() : bool
@@ -842,6 +917,7 @@ IGameObserver <|.. AudioController
 HexGrid "1" *-- "88..165" HexTile : owns lifecycle
 BattleSession "1" *-- "1" HexGrid : creates & owns
 BattleSession "1" *-- "1" BattleMetrics : creates & owns
+BattleSession "1" *-- "0..1" DefenseStructure : owns keep lifecycle
 Unit "1" *-- "0..*" StatusBuff : owns lifecycle
 AudioController "1" *-- "1" AudioMixState : owns lifecycle
 
@@ -859,6 +935,7 @@ DamageCalculatorDecorator "1" o-- "1" IDamageCalculator : wraps _inner
 ' 5. ASSOCIATION (Liên kết trường không sở hữu: -->)
 ' ============================================================================
 HexTile "1" --> "0..1" Unit : _occupant
+HexTile "1" --> "0..1" DefenseStructure : _defenseStructure
 TurnManager --> BattleSession : _session
 TurnManager --> MoveValidator : _validator
 TurnManager --> RuleEngine : _ruleEngine

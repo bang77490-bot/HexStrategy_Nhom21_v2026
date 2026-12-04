@@ -463,6 +463,92 @@ namespace HexStrategy.Core.Entities
         public float EnrageHpThreshold => _enrageHpThreshold;
     }
 
+    public sealed class DifficultyConfig
+    {
+        private readonly DifficultyLevel _difficulty;
+        private readonly string _displayName;
+        private readonly float _enemyStatMultiplier;
+        private readonly float _aiTacticalFocusMultiplier;
+        private readonly float _aiSkillUsageBonus;
+
+        public DifficultyConfig(
+            DifficultyLevel difficulty,
+            string displayName,
+            float enemyStatMultiplier,
+            float aiTacticalFocusMultiplier,
+            float aiSkillUsageBonus)
+        {
+            if (!Enum.IsDefined(typeof(DifficultyLevel), difficulty))
+            {
+                throw new InvalidLevelDataException($"Unsupported DifficultyLevel: {difficulty}.");
+            }
+
+            if (string.IsNullOrWhiteSpace(displayName))
+            {
+                throw new InvalidLevelDataException($"Difficulty '{difficulty}' displayName cannot be empty.");
+            }
+
+            if (enemyStatMultiplier <= 0f || enemyStatMultiplier > 3f)
+            {
+                throw new InvalidLevelDataException(
+                    $"Difficulty '{difficulty}' enemyStatMultiplier must be in (0, 3], got {enemyStatMultiplier}.");
+            }
+
+            if (aiTacticalFocusMultiplier < 0f || aiTacticalFocusMultiplier > 3f)
+            {
+                throw new InvalidLevelDataException(
+                    $"Difficulty '{difficulty}' aiTacticalFocusMultiplier must be in [0, 3], got {aiTacticalFocusMultiplier}.");
+            }
+
+            _difficulty = difficulty;
+            _displayName = displayName.Trim();
+            _enemyStatMultiplier = enemyStatMultiplier;
+            _aiTacticalFocusMultiplier = aiTacticalFocusMultiplier;
+            _aiSkillUsageBonus = aiSkillUsageBonus;
+        }
+
+        public DifficultyLevel Difficulty => _difficulty;
+        public string DisplayName => _displayName;
+        public float EnemyStatMultiplier => _enemyStatMultiplier;
+        public float AiTacticalFocusMultiplier => _aiTacticalFocusMultiplier;
+        public float AiSkillUsageBonus => _aiSkillUsageBonus;
+    }
+
+    public sealed class DefenseObjectiveDefaultsConfig
+    {
+        private readonly string _defaultName;
+        private readonly int _defaultMaxHp;
+        private readonly int _defaultDef;
+
+        public DefenseObjectiveDefaultsConfig(string defaultName, int defaultMaxHp, int defaultDef)
+        {
+            if (string.IsNullOrWhiteSpace(defaultName))
+            {
+                throw new InvalidLevelDataException("DefenseObjectiveDefaultsConfig defaultName cannot be empty.");
+            }
+
+            if (defaultMaxHp <= 0)
+            {
+                throw new InvalidLevelDataException(
+                    $"DefenseObjectiveDefaultsConfig defaultMaxHp must be > 0, got {defaultMaxHp}.");
+            }
+
+            if (defaultDef < 0)
+            {
+                throw new InvalidLevelDataException(
+                    $"DefenseObjectiveDefaultsConfig defaultDef cannot be negative, got {defaultDef}.");
+            }
+
+            _defaultName = defaultName.Trim();
+            _defaultMaxHp = defaultMaxHp;
+            _defaultDef = defaultDef;
+        }
+
+        public string DefaultName => _defaultName;
+        public int DefaultMaxHp => _defaultMaxHp;
+        public int DefaultDef => _defaultDef;
+    }
+
     public sealed class BalanceConfig
     {
         private readonly string _schemaVersion;
@@ -472,6 +558,8 @@ namespace HexStrategy.Core.Entities
         private readonly Dictionary<string, SkillConfig> _skills;
         private readonly Dictionary<UnitClass, UnitClassConfig> _units;
         private readonly List<string> _playerTacticalSkills;
+        private readonly Dictionary<DifficultyLevel, DifficultyConfig> _difficulties;
+        private readonly DefenseObjectiveDefaultsConfig _defenseObjective;
 
         public BalanceConfig(
             string schemaVersion,
@@ -480,7 +568,9 @@ namespace HexStrategy.Core.Entities
             IReadOnlyDictionary<TerrainType, TerrainConfig> terrains,
             IReadOnlyDictionary<string, SkillConfig> skills,
             IReadOnlyDictionary<UnitClass, UnitClassConfig> units,
-            IReadOnlyList<string> playerTacticalSkills = null)
+            IReadOnlyList<string> playerTacticalSkills = null,
+            IReadOnlyDictionary<DifficultyLevel, DifficultyConfig> difficulties = null,
+            DefenseObjectiveDefaultsConfig defenseObjective = null)
         {
             if (string.IsNullOrWhiteSpace(schemaVersion))
             {
@@ -568,6 +658,28 @@ namespace HexStrategy.Core.Entities
                     }
                 }
             }
+
+            _difficulties = new Dictionary<DifficultyLevel, DifficultyConfig>();
+            if (difficulties != null && difficulties.Count > 0)
+            {
+                foreach (DifficultyLevel level in Enum.GetValues(typeof(DifficultyLevel)))
+                {
+                    if (!difficulties.TryGetValue(level, out DifficultyConfig diffCfg) || diffCfg == null)
+                    {
+                        throw new InvalidLevelDataException($"BalanceConfig is missing difficulty definition: {level}.");
+                    }
+
+                    _difficulties[level] = diffCfg;
+                }
+            }
+            else
+            {
+                _difficulties[DifficultyLevel.Easy] = new DifficultyConfig(DifficultyLevel.Easy, "Dễ", 0.85f, 0.45f, -40f);
+                _difficulties[DifficultyLevel.Normal] = new DifficultyConfig(DifficultyLevel.Normal, "Trung bình", 1.00f, 1.00f, 0f);
+                _difficulties[DifficultyLevel.Hard] = new DifficultyConfig(DifficultyLevel.Hard, "Khó", 1.15f, 1.30f, 25f);
+            }
+
+            _defenseObjective = defenseObjective ?? new DefenseObjectiveDefaultsConfig("Thành Trì IronHex", 250, 10);
         }
 
         public string SchemaVersion => _schemaVersion;
@@ -577,6 +689,18 @@ namespace HexStrategy.Core.Entities
         public IReadOnlyDictionary<string, SkillConfig> Skills => _skills;
         public IReadOnlyDictionary<UnitClass, UnitClassConfig> Units => _units;
         public IReadOnlyList<string> PlayerTacticalSkills => _playerTacticalSkills;
+        public IReadOnlyDictionary<DifficultyLevel, DifficultyConfig> Difficulties => _difficulties;
+        public DefenseObjectiveDefaultsConfig DefenseObjective => _defenseObjective;
+
+        public DifficultyConfig GetDifficultyConfig(DifficultyLevel difficulty)
+        {
+            if (!_difficulties.TryGetValue(difficulty, out DifficultyConfig config))
+            {
+                throw new InvalidLevelDataException($"DifficultyConfig not found for {difficulty}.");
+            }
+
+            return config;
+        }
 
         public TerrainConfig GetTerrainConfig(TerrainType terrainType)
         {

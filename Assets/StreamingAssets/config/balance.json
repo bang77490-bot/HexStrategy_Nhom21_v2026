@@ -14,6 +14,31 @@
     "parTurnSavedBonus": 100,
     "flankHitBonus": 30
   },
+  "difficulties": {
+    "Easy": {
+      "displayName": "Dễ",
+      "enemyStatMultiplier": 0.85,
+      "aiTacticalFocusMultiplier": 0.45,
+      "aiSkillUsageBonus": -40.0
+    },
+    "Normal": {
+      "displayName": "Trung bình",
+      "enemyStatMultiplier": 1.00,
+      "aiTacticalFocusMultiplier": 1.00,
+      "aiSkillUsageBonus": 0.0
+    },
+    "Hard": {
+      "displayName": "Khó",
+      "enemyStatMultiplier": 1.15,
+      "aiTacticalFocusMultiplier": 1.30,
+      "aiSkillUsageBonus": 25.0
+    }
+  },
+  "defenseObjective": {
+    "defaultName": "Thành Trì IronHex",
+    "defaultMaxHp": 250,
+    "defaultDef": 10
+  },
   "terrains": {
     "Plain": {
       "moveCost": 1,

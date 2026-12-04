@@ -8,13 +8,17 @@ namespace HexStrategy.App.View
     public sealed partial class HudView
     {
         private bool _isSettingsModalOpen;
+        private bool _isDifficultyModalOpen;
         private bool _isPlayerNameModalOpen;
         private bool _suppressSliderCallbacks;
         private int _settingsUnlockedLevelIndex = 1;
+        private DifficultyLevel _selectedDifficulty = DifficultyLevel.Normal;
 
         public bool IsSettingsModalOpen => _isSettingsModalOpen;
+        public bool IsDifficultyModalOpen => _isDifficultyModalOpen;
         public bool IsPlayerNameModalOpen => _isPlayerNameModalOpen;
-        public bool IsAnyOverlayModalOpen => IsSaveLoadModalOpen || _isSettingsModalOpen || _isPlayerNameModalOpen;
+        public DifficultyLevel SelectedDifficulty => _selectedDifficulty;
+        public bool IsAnyOverlayModalOpen => IsSaveLoadModalOpen || _isSettingsModalOpen || _isDifficultyModalOpen || _isPlayerNameModalOpen;
 
         public string CurrentUnlockCodeInput
         {
@@ -43,8 +47,19 @@ namespace HexStrategy.App.View
 
         public void ShowSettingsModal(float bgmVolume, float sfxVolume, int unlockedLevelIndex)
         {
+            ShowSettingsModal(bgmVolume, sfxVolume, unlockedLevelIndex, _selectedDifficulty);
+        }
+
+        public void ShowSettingsModal(
+            float bgmVolume,
+            float sfxVolume,
+            int unlockedLevelIndex,
+            DifficultyLevel difficulty)
+        {
+            HideDifficultyModal();
             EnsureSettingsModalReady();
             _settingsUnlockedLevelIndex = Mathf.Clamp(unlockedLevelIndex, CampaignProfile.MinLevelIndex, CampaignProfile.MaxLevelIndex);
+            _selectedDifficulty = Enum.IsDefined(typeof(DifficultyLevel), difficulty) ? difficulty : DifficultyLevel.Normal;
             _isSettingsModalOpen = true;
 
             _suppressSliderCallbacks = true;
@@ -61,6 +76,7 @@ namespace HexStrategy.App.View
             _suppressSliderCallbacks = false;
 
             UpdateSettingsVolumeLabels(bgmVolume, sfxVolume);
+            RefreshDifficultySelectionVisuals();
             UpdateSettingsUnlockStatusText(_settingsUnlockedLevelIndex);
 
             if (_unlockCodeInputField != null)
@@ -144,6 +160,74 @@ namespace HexStrategy.App.View
 
         public void TriggerOpenSettings() => OnOpenSettingsClicked?.Invoke();
         public void TriggerCloseSettings() => OnCloseSettingsClicked?.Invoke();
+
+        public void TriggerSelectDifficulty(int difficultyIndex)
+        {
+            if (Enum.IsDefined(typeof(DifficultyLevel), difficultyIndex))
+            {
+                TriggerSelectDifficulty((DifficultyLevel)difficultyIndex);
+            }
+        }
+
+        public void TriggerSelectDifficulty(DifficultyLevel difficulty)
+        {
+            _selectedDifficulty = Enum.IsDefined(typeof(DifficultyLevel), difficulty) ? difficulty : DifficultyLevel.Normal;
+            RefreshDifficultySelectionVisuals();
+            OnDifficultyChanged?.Invoke(_selectedDifficulty);
+        }
+
+        public void SetSelectedDifficulty(DifficultyLevel difficulty)
+        {
+            _selectedDifficulty = Enum.IsDefined(typeof(DifficultyLevel), difficulty) ? difficulty : DifficultyLevel.Normal;
+            EnsureMainMenuDifficultyButtonBound();
+            RefreshDifficultySelectionVisuals();
+        }
+
+        public void ShowDifficultyModal()
+        {
+            ShowDifficultyModal(_selectedDifficulty);
+        }
+
+        public void ShowDifficultyModal(DifficultyLevel difficulty)
+        {
+            EnsureDifficultyModalReady();
+            _selectedDifficulty = Enum.IsDefined(typeof(DifficultyLevel), difficulty) ? difficulty : DifficultyLevel.Normal;
+            _isDifficultyModalOpen = true;
+            RefreshDifficultySelectionVisuals();
+            SetActiveSafe(_difficultyModalPanel, true);
+        }
+
+        public void HideDifficultyModal()
+        {
+            _isDifficultyModalOpen = false;
+            SetActiveSafe(_difficultyModalPanel, false);
+        }
+
+        public void TriggerOpenDifficultyModal()
+        {
+            OnUiFeedbackClicked?.Invoke();
+            ShowDifficultyModal(_selectedDifficulty);
+        }
+
+        public void TriggerCloseDifficultyModal()
+        {
+            OnUiFeedbackClicked?.Invoke();
+            HideDifficultyModal();
+        }
+
+        public void TriggerSelectDifficultyFromModal(int difficultyIndex)
+        {
+            if (Enum.IsDefined(typeof(DifficultyLevel), difficultyIndex))
+            {
+                TriggerSelectDifficultyFromModal((DifficultyLevel)difficultyIndex);
+            }
+        }
+
+        public void TriggerSelectDifficultyFromModal(DifficultyLevel difficulty)
+        {
+            TriggerSelectDifficulty(difficulty);
+            HideDifficultyModal();
+        }
 
         public void TriggerSubmitUnlockCode()
         {
@@ -329,6 +413,475 @@ namespace HexStrategy.App.View
             if (_unlockCodeInputField == null) _unlockCodeInputField = card.Find("UnlockCodeBox/UnlockCodeInputRow/UnlockCodeInputField")?.GetComponent<InputField>();
             if (_unlockCodeConfirmButton == null) _unlockCodeConfirmButton = card.Find("UnlockCodeBox/UnlockCodeInputRow/BtnConfirmUnlockCode")?.GetComponent<Button>();
             if (_unlockCodeFeedbackText == null) _unlockCodeFeedbackText = card.Find("UnlockCodeBox/UnlockCodeFeedbackText")?.GetComponent<Text>();
+
+            EnsureSettingsDifficultyBoxBound(card);
+        }
+
+        private void EnsureSettingsDifficultyBoxBound(Transform card)
+        {
+            if (card == null)
+            {
+                return;
+            }
+
+            Transform diffBox = card.Find("DifficultyBox");
+            if (diffBox != null)
+            {
+                if (_difficultyButtons == null || _difficultyButtons.Length != 3)
+                {
+                    _difficultyButtons = new[]
+                    {
+                        diffBox.Find("DifficultyButtonsRow/BtnDifficultyEasy")?.GetComponent<Button>(),
+                        diffBox.Find("DifficultyButtonsRow/BtnDifficultyNormal")?.GetComponent<Button>(),
+                        diffBox.Find("DifficultyButtonsRow/BtnDifficultyHard")?.GetComponent<Button>()
+                    };
+                }
+
+                if (_difficultyDescriptionText == null)
+                {
+                    _difficultyDescriptionText = diffBox.Find("DifficultyDescText")?.GetComponent<Text>();
+                }
+
+                return;
+            }
+
+            // Runtime upgrade for scenes not yet rebuilt: insert DifficultyBox above UnlockCodeBox
+            RectTransform cardRt = card.GetComponent<RectTransform>();
+            if (cardRt != null && cardRt.sizeDelta.y < 820f)
+            {
+                cardRt.sizeDelta = new Vector2(cardRt.sizeDelta.x, 820f);
+            }
+
+            Transform codeBox = card.Find("UnlockCodeBox");
+            int insertIdx = codeBox != null ? codeBox.GetSiblingIndex() : Mathf.Max(0, card.childCount - 1);
+            BuildRuntimeDifficultyBox(card, insertIdx);
+        }
+
+        private void BuildRuntimeDifficultyBox(Transform card, int siblingIndex)
+        {
+            var box = new GameObject("DifficultyBox", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(LayoutElement));
+            box.transform.SetParent(card, worldPositionStays: false);
+            box.transform.SetSiblingIndex(Mathf.Clamp(siblingIndex, 0, card.childCount - 1));
+            ApplySlicedUiSprite(box.GetComponent<Image>(), ResolveUiSprite(UiSpriteKind.SubPanel));
+            box.GetComponent<Image>().color = new Color(0.28f, 0.22f, 0.17f, 0.96f);
+
+            LayoutElement boxLe = box.GetComponent<LayoutElement>();
+            boxLe.preferredHeight = 136f;
+            boxLe.minHeight = 136f;
+
+            VerticalLayoutGroup vlg = box.GetComponent<VerticalLayoutGroup>();
+            vlg.spacing = 8f;
+            vlg.padding = new RectOffset(20, 20, 12, 12);
+            vlg.childAlignment = TextAnchor.UpperLeft;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+
+            CreateRuntimeText(
+                "DifficultyTitle",
+                box.transform,
+                "MỨC ĐỘ KHÓ CHIẾN DỊCH",
+                19,
+                FontStyle.Bold,
+                new Color(0.95f, 0.80f, 0.44f, 1.0f),
+                TextAnchor.MiddleLeft,
+                preferredHeight: 26f);
+
+            var rowGo = new GameObject("DifficultyButtonsRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+            rowGo.transform.SetParent(box.transform, worldPositionStays: false);
+            rowGo.GetComponent<LayoutElement>().preferredHeight = 46f;
+            HorizontalLayoutGroup rowHlg = rowGo.GetComponent<HorizontalLayoutGroup>();
+            rowHlg.spacing = 12f;
+            rowHlg.childAlignment = TextAnchor.MiddleCenter;
+            rowHlg.childControlWidth = true;
+            rowHlg.childControlHeight = true;
+            rowHlg.childForceExpandWidth = true;
+            rowHlg.childForceExpandHeight = true;
+
+            (string objName, string label, DifficultyLevel level)[] specs =
+            {
+                ("BtnDifficultyEasy", "Dễ", DifficultyLevel.Easy),
+                ("BtnDifficultyNormal", "Trung bình", DifficultyLevel.Normal),
+                ("BtnDifficultyHard", "Khó", DifficultyLevel.Hard)
+            };
+
+            _difficultyButtons = new Button[specs.Length];
+            for (int i = 0; i < specs.Length; i++)
+            {
+                DifficultyLevel captured = specs[i].level;
+                Button btn = CreateRuntimeActionButton(
+                    rowGo.transform,
+                    specs[i].objName,
+                    specs[i].label,
+                    UiSpriteKind.ButtonStandard,
+                    fontSize: 18,
+                    preferredWidth: 0f,
+                    preferredHeight: 44f,
+                    siblingIndex: i);
+                btn.onClick.AddListener(() => TriggerSelectDifficulty(captured));
+                _difficultyButtons[i] = btn;
+            }
+
+            _difficultyDescriptionText = CreateRuntimeText(
+                "DifficultyDescText",
+                box.transform,
+                string.Empty,
+                15,
+                FontStyle.Normal,
+                new Color(0.88f, 0.82f, 0.70f, 1.0f),
+                TextAnchor.MiddleLeft,
+                preferredHeight: 24f);
+        }
+
+        private void EnsureMainMenuDifficultyButtonBound()
+        {
+            if (_mainMenuPanel == null)
+            {
+                return;
+            }
+
+            Transform menuCard = _mainMenuPanel.transform.Find("MenuCard");
+            if (menuCard == null)
+            {
+                return;
+            }
+
+            // Hide legacy inline 3-button box if opening from an older scene snapshot
+            Transform legacyBox = menuCard.Find("MainMenuDifficultyBox");
+            if (legacyBox != null)
+            {
+                legacyBox.gameObject.SetActive(false);
+            }
+
+            if (_mainMenuDifficultyButton == null)
+            {
+                Transform existing = menuCard.Find("BtnMainMenuDifficulty");
+                if (existing != null)
+                {
+                    _mainMenuDifficultyButton = existing.GetComponent<Button>();
+                }
+                else
+                {
+                    RectTransform cardRt = menuCard.GetComponent<RectTransform>();
+                    if (cardRt != null && cardRt.sizeDelta.y < 780f)
+                    {
+                        cardRt.sizeDelta = new Vector2(cardRt.sizeDelta.x, 780f);
+                    }
+
+                    Transform continueTf = menuCard.Find("BtnContinue");
+                    int insertIdx = continueTf != null ? continueTf.GetSiblingIndex() + 1 : Mathf.Max(0, menuCard.childCount - 2);
+                    _mainMenuDifficultyButton = CreateRuntimeActionButton(
+                        menuCard,
+                        "BtnMainMenuDifficulty",
+                        $"Độ khó: {FormatDifficultyDisplayName(_selectedDifficulty)}",
+                        UiSpriteKind.ButtonBronze,
+                        fontSize: 21,
+                        preferredWidth: 0f,
+                        preferredHeight: 56f,
+                        siblingIndex: insertIdx);
+                    _mainMenuDifficultyButton.onClick.AddListener(TriggerOpenDifficultyModal);
+                }
+            }
+
+            UpdateMainMenuDifficultyButtonLabel();
+        }
+
+        private void EnsureDifficultyModalReady()
+        {
+            if (_difficultyModalPanel != null)
+            {
+                EnsureDifficultyModalChildRefsBound();
+                return;
+            }
+
+            Transform canvasParent = ResolveCanvasParent();
+            if (canvasParent == null)
+            {
+                return;
+            }
+
+            Transform existing = canvasParent.Find("DifficultyModalPanel");
+            if (existing != null)
+            {
+                _difficultyModalPanel = existing.gameObject;
+                EnsureDifficultyModalChildRefsBound();
+                return;
+            }
+
+            BuildRuntimeDifficultyModal(canvasParent);
+        }
+
+        private void EnsureDifficultyModalChildRefsBound()
+        {
+            if (_difficultyModalPanel == null)
+            {
+                return;
+            }
+
+            Transform card = _difficultyModalPanel.transform.Find("DifficultyModalCard");
+            if (card == null)
+            {
+                return;
+            }
+
+            if (_difficultyModalButtons == null || _difficultyModalButtons.Length != 3 ||
+                _difficultyModalButtons[0] == null || _difficultyModalButtons[1] == null || _difficultyModalButtons[2] == null)
+            {
+                _difficultyModalButtons = new[]
+                {
+                    card.Find("BtnDifficultyModalEasy")?.GetComponent<Button>(),
+                    card.Find("BtnDifficultyModalNormal")?.GetComponent<Button>(),
+                    card.Find("BtnDifficultyModalHard")?.GetComponent<Button>()
+                };
+            }
+
+            for (int i = 0; i < _difficultyModalButtons.Length; i++)
+            {
+                EnsureDifficultySelectedFrame(_difficultyModalButtons[i]);
+            }
+        }
+
+        private void BuildRuntimeDifficultyModal(Transform canvasParent)
+        {
+            var overlay = new GameObject("DifficultyModalPanel", typeof(RectTransform), typeof(Image));
+            overlay.transform.SetParent(canvasParent, worldPositionStays: false);
+            PlaceOverlayBelowHelpAndNotif(overlay.transform, canvasParent);
+
+            RectTransform overlayRt = overlay.GetComponent<RectTransform>();
+            overlayRt.anchorMin = Vector2.zero;
+            overlayRt.anchorMax = Vector2.one;
+            overlayRt.offsetMin = Vector2.zero;
+            overlayRt.offsetMax = Vector2.zero;
+
+            Image backdrop = overlay.GetComponent<Image>();
+            backdrop.sprite = ResolveUiSprite(UiSpriteKind.BackdropVignette);
+            backdrop.type = Image.Type.Simple;
+            backdrop.color = new Color(0.62f, 0.54f, 0.46f, 0.90f);
+            backdrop.raycastTarget = true;
+            ApplyBackdropTheme(overlay, isOverlay: true);
+
+            var card = new GameObject("DifficultyModalCard", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup));
+            card.transform.SetParent(overlay.transform, worldPositionStays: false);
+            RectTransform cardRt = card.GetComponent<RectTransform>();
+            cardRt.anchorMin = new Vector2(0.5f, 0.5f);
+            cardRt.anchorMax = new Vector2(0.5f, 0.5f);
+            cardRt.pivot = new Vector2(0.5f, 0.5f);
+            cardRt.sizeDelta = new Vector2(620f, 444f);
+            Image cardBg = card.GetComponent<Image>();
+            ApplySlicedUiSprite(cardBg, ResolveUiSprite(UiSpriteKind.PanelCard));
+            cardBg.color = new Color(1.0f, 1.0f, 1.0f, 0.99f);
+
+            var backingGo = new GameObject("CardOpaqueBacking", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            backingGo.transform.SetParent(card.transform, worldPositionStays: false);
+            backingGo.GetComponent<LayoutElement>().ignoreLayout = true;
+            RectTransform backRt = backingGo.GetComponent<RectTransform>();
+            backRt.anchorMin = Vector2.zero;
+            backRt.anchorMax = Vector2.one;
+            backRt.offsetMin = new Vector2(4f, 4f);
+            backRt.offsetMax = new Vector2(-4f, -4f);
+            Image backImg = backingGo.GetComponent<Image>();
+            backImg.color = new Color(0.11f, 0.08f, 0.06f, 1.0f);
+            backImg.raycastTarget = false;
+
+            VerticalLayoutGroup vlg = card.GetComponent<VerticalLayoutGroup>();
+            vlg.spacing = 12f;
+            vlg.padding = new RectOffset(36, 36, 24, 24);
+            vlg.childAlignment = TextAnchor.UpperCenter;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+
+            CreateRuntimeText("DifficultyModalTitle", card.transform, "CHỌN ĐỘ KHÓ CHIẾN DỊCH", 28, FontStyle.Bold, new Color(0.95f, 0.80f, 0.44f, 1.0f), TextAnchor.MiddleCenter, 38f);
+
+            var divGo = new GameObject("DifficultyModalDivider", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            divGo.transform.SetParent(card.transform, worldPositionStays: false);
+            Image divImg = divGo.GetComponent<Image>();
+            ApplySlicedUiSprite(divImg, ResolveUiSprite(UiSpriteKind.DividerLine));
+            divImg.color = new Color(0.88f, 0.70f, 0.36f, 0.80f);
+            divImg.raycastTarget = false;
+            LayoutElement divLe = divGo.GetComponent<LayoutElement>();
+            divLe.preferredHeight = 10f;
+            divLe.minHeight = 10f;
+
+            (string objName, string label, DifficultyLevel level)[] specs =
+            {
+                ("BtnDifficultyModalEasy", "Dễ  —  Nhẹ nhàng, phù hợp làm quen", DifficultyLevel.Easy),
+                ("BtnDifficultyModalNormal", "Trung bình  —  Cân bằng chuẩn mực", DifficultyLevel.Normal),
+                ("BtnDifficultyModalHard", "Khó  —  Địch mạnh, AI công thành sắc bén", DifficultyLevel.Hard)
+            };
+
+            _difficultyModalButtons = new Button[specs.Length];
+            for (int i = 0; i < specs.Length; i++)
+            {
+                DifficultyLevel captured = specs[i].level;
+                Button btn = CreateRuntimeActionButton(
+                    card.transform,
+                    specs[i].objName,
+                    specs[i].label,
+                    UiSpriteKind.ButtonStandard,
+                    fontSize: 18,
+                    preferredWidth: 0f,
+                    preferredHeight: 62f,
+                    siblingIndex: card.transform.childCount);
+                btn.onClick.AddListener(() => TriggerSelectDifficultyFromModal(captured));
+                EnsureDifficultySelectedFrame(btn);
+                _difficultyModalButtons[i] = btn;
+            }
+
+            var footerGo = new GameObject("DifficultyModalFooterRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+            footerGo.transform.SetParent(card.transform, worldPositionStays: false);
+            footerGo.GetComponent<LayoutElement>().preferredHeight = 52f;
+            HorizontalLayoutGroup footerHlg = footerGo.GetComponent<HorizontalLayoutGroup>();
+            footerHlg.childAlignment = TextAnchor.MiddleCenter;
+            footerHlg.childControlWidth = true;
+            footerHlg.childControlHeight = true;
+            footerHlg.childForceExpandWidth = false;
+            footerHlg.childForceExpandHeight = true;
+
+            Button btnClose = CreateRuntimeActionButton(
+                footerGo.transform,
+                "BtnCloseDifficultyModal",
+                "Đóng",
+                UiSpriteKind.ButtonStandard,
+                fontSize: 19,
+                preferredWidth: 220f,
+                preferredHeight: 50f,
+                siblingIndex: 0);
+            btnClose.onClick.AddListener(TriggerCloseDifficultyModal);
+
+            _difficultyModalPanel = overlay;
+            overlay.SetActive(false);
+        }
+
+        private string FormatDifficultyDisplayName(DifficultyLevel difficulty)
+        {
+            DifficultyConfig cfg = _balanceConfig != null ? _balanceConfig.GetDifficultyConfig(difficulty) : null;
+            if (cfg != null && !string.IsNullOrWhiteSpace(cfg.DisplayName))
+            {
+                return cfg.DisplayName;
+            }
+
+            switch (difficulty)
+            {
+                case DifficultyLevel.Easy: return "Dễ";
+                case DifficultyLevel.Hard: return "Khó";
+                default: return "Trung bình";
+            }
+        }
+
+        private void UpdateMainMenuDifficultyButtonLabel()
+        {
+            if (_mainMenuDifficultyButton == null)
+            {
+                return;
+            }
+
+            Text txt = _mainMenuDifficultyButton.GetComponentInChildren<Text>(includeInactive: true);
+            if (txt != null)
+            {
+                txt.text = $"Độ khó: {FormatDifficultyDisplayName(_selectedDifficulty)}";
+            }
+        }
+
+        private Image EnsureDifficultySelectedFrame(Button button)
+        {
+            if (button == null)
+            {
+                return null;
+            }
+
+            Transform existing = button.transform.Find("DifficultySelectedFrame");
+            Image frameImg;
+            if (existing != null)
+            {
+                frameImg = existing.GetComponent<Image>();
+                if (frameImg == null)
+                {
+                    frameImg = existing.gameObject.AddComponent<Image>();
+                }
+            }
+            else
+            {
+                var frameGo = new GameObject("DifficultySelectedFrame", typeof(RectTransform), typeof(Image));
+                frameGo.transform.SetParent(button.transform, worldPositionStays: false);
+                frameGo.transform.SetAsLastSibling();
+                RectTransform frt = frameGo.GetComponent<RectTransform>();
+                frt.anchorMin = Vector2.zero;
+                frt.anchorMax = Vector2.one;
+                frt.offsetMin = new Vector2(-3f, -3f);
+                frt.offsetMax = new Vector2(3f, 3f);
+                frameImg = frameGo.GetComponent<Image>();
+            }
+
+            ApplySlicedUiSprite(frameImg, ResolveBorderFrameSprite());
+            frameImg.color = new Color(1.0f, 0.84f, 0.28f, 1.0f);
+            frameImg.raycastTarget = false;
+            return frameImg;
+        }
+
+        private void ApplyDifficultyButtonGroupVisuals(Button[] buttons)
+        {
+            if (buttons == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                Button btn = buttons[i];
+                if (btn == null)
+                {
+                    continue;
+                }
+
+                bool isSelected = i == (int)_selectedDifficulty;
+                Image bg = btn.GetComponent<Image>();
+                if (bg != null)
+                {
+                    ApplySlicedUiSprite(bg, ResolveUiSprite(isSelected ? UiSpriteKind.ButtonBronze : UiSpriteKind.ButtonStandard));
+                    bg.color = isSelected ? Color.white : new Color(0.80f, 0.76f, 0.72f, 0.94f);
+                }
+
+                Image selectedFrame = EnsureDifficultySelectedFrame(btn);
+                if (selectedFrame != null)
+                {
+                    selectedFrame.enabled = isSelected;
+                }
+
+                Text txt = btn.GetComponentInChildren<Text>(includeInactive: true);
+                if (txt != null)
+                {
+                    txt.color = isSelected ? new Color(1.0f, 0.94f, 0.56f, 1.0f) : ColMedievalCreamText;
+                    txt.fontStyle = isSelected ? FontStyle.Bold : FontStyle.Normal;
+                }
+            }
+        }
+
+        private void RefreshDifficultySelectionVisuals()
+        {
+            ApplyDifficultyButtonGroupVisuals(_difficultyButtons);
+            ApplyDifficultyButtonGroupVisuals(_difficultyModalButtons);
+            UpdateMainMenuDifficultyButtonLabel();
+
+            if (_difficultyDescriptionText != null)
+            {
+                DifficultyConfig cfg = _balanceConfig != null ? _balanceConfig.GetDifficultyConfig(_selectedDifficulty) : null;
+                int statPct = cfg != null ? Mathf.RoundToInt(cfg.EnemyStatMultiplier * 100f) : (_selectedDifficulty == DifficultyLevel.Easy ? 85 : (_selectedDifficulty == DifficultyLevel.Hard ? 115 : 100));
+                switch (_selectedDifficulty)
+                {
+                    case DifficultyLevel.Easy:
+                        _difficultyDescriptionText.text = $"Dễ: Chỉ số quân địch {statPct}% — AI dàn trải mục tiêu, phù hợp làm quen chiến thuật.";
+                        break;
+                    case DifficultyLevel.Hard:
+                        _difficultyDescriptionText.text = $"Khó: Chỉ số quân địch {statPct}% — AI sắc bén ưu tiên khắc chế, đánh sườn & công thành mạnh mẽ.";
+                        break;
+                    default:
+                        _difficultyDescriptionText.text = $"Trung bình: Chỉ số quân địch {statPct}% — Trải nghiệm cân bằng chuẩn mực theo thiết kế.";
+                        break;
+                }
+            }
         }
 
         private bool _settingsListenersBound;
@@ -497,6 +1050,10 @@ namespace HexStrategy.App.View
 
             // SFX Slider Box
             BuildRuntimeVolumeSliderBox(card.transform, "SfxVolumeBox", "SfxHeaderRow", "SfxSlider", "SfxValueText", "Âm lượng Hiệu ứng âm thanh (SFX)", out _settingsSfxSlider, out _settingsSfxValueText);
+
+            // Difficulty Selector Box
+            cardRt.sizeDelta = new Vector2(820f, 820f);
+            BuildRuntimeDifficultyBox(card.transform, card.transform.childCount);
 
             // Unlock Code Box
             var codeBox = new GameObject("UnlockCodeBox", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(LayoutElement));

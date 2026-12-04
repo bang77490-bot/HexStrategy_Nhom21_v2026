@@ -12,6 +12,11 @@
   "maxTurnLimit": 16,
   "baseClearScore": 1000,
   "defensePoint": { "q": 1, "r": 5 },
+  "defenseObjective": {
+    "name": "Pháo Đài Trung Tâm",
+    "maxHp": 320,
+    "def": 12
+  },
   "playerSpawnTiles": [
     { "q": 0, "r": 2 },
     { "q": -1, "r": 3 },

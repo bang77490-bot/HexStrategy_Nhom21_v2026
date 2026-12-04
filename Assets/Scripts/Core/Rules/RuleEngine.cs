@@ -326,5 +326,93 @@ namespace HexStrategy.Core.Rules
 
             return calc.ComputeFinalDamage(_balance.Combat.MinFinalDamage);
         }
+
+        public int CalculateStructureAttackDamage(
+            BattleSession session,
+            Unit attacker,
+            HexCoord attackerPos,
+            DefenseStructure structure,
+            float skillDamageMultiplier = 1.0f,
+            int? attackerRemainingMpOverride = null)
+        {
+            if (session == null)
+            {
+                throw new ArgumentNullException(nameof(session));
+            }
+
+            if (attacker == null || structure == null)
+            {
+                throw new InvalidMoveException("Cannot calculate structure attack damage for null attacker or structure.");
+            }
+
+            HexTile attackerTile = session.Grid.GetTile(attackerPos);
+            HexTile structureTile = session.Grid.GetTile(structure.Position);
+            int remainingMp = attackerRemainingMpOverride ?? attacker.RemainingMovePoints;
+            if (remainingMp < 0)
+            {
+                remainingMp = 0;
+            }
+
+            double bonusPerMp = _balance.Combat.RemainingMpAttackBonusPerPoint;
+            double mpFactor = remainingMp > 0 && bonusPerMp > 0.0
+                ? 1.0 + Math.Round(bonusPerMp * remainingMp, 6)
+                : 1.0;
+            double attackMultiplier =
+                Math.Round((double)skillDamageMultiplier, 6) *
+                mpFactor *
+                Math.Round((double)attacker.GetTotalAttackMultiplier(), 6) *
+                Math.Round((double)attackerTile.AttackMultiplier, 6);
+
+            var calc = new DamageCalculation(
+                baseAtk: attacker.Atk,
+                baseDef: structure.Def,
+                attackMultiplier: attackMultiplier,
+                defenseBonus: structureTile.DefenseBonus,
+                guardReduction: 0.0,
+                triangleRelation: TriangleRelation.Neutral,
+                isFlanking: false,
+                hasHillAttackBonus: attackerTile.AttackMultiplier > 1.0f,
+                attackerRemainingMp: remainingMp);
+
+            return calc.ComputeFinalDamage(_balance.Combat.MinFinalDamage);
+        }
+
+        public CombatResolution ResolveAttackOnDefenseStructure(
+            BattleSession session,
+            Unit attacker,
+            DefenseStructure structure)
+        {
+            if (session == null)
+            {
+                throw new ArgumentNullException(nameof(session));
+            }
+
+            if (attacker == null || structure == null || !structure.IsAlive)
+            {
+                throw new InvalidMoveException("Cannot resolve attack against null or destroyed DefenseStructure.");
+            }
+
+            int damage = CalculateStructureAttackDamage(
+                session,
+                attacker,
+                attacker.Position,
+                structure,
+                skillDamageMultiplier: 1.0f,
+                attackerRemainingMpOverride: attacker.RemainingMovePoints);
+            structure.TakeDamage(damage);
+            attacker.ConsumeAttackBuffs();
+
+            return new CombatResolution(
+                attacker.Id,
+                structure.Id,
+                primaryDamage: damage,
+                counterDamage: 0,
+                isFlanking: false,
+                bossPhaseChanged: false,
+                bossPhaseChangedUnitId: null,
+                targetDefeated: structure.IsDestroyed,
+                attackerDefeated: false,
+                counterTriggered: false);
+        }
     }
 }

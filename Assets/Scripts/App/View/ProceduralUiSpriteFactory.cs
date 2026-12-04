@@ -18,7 +18,8 @@ namespace HexStrategy.App.View
         ButtonCrimson = 9,
         ButtonBronze = 10,
         SelectionFrame = 11,
-        DividerLine = 12
+        DividerLine = 12,
+        ChromeTab = 13
     }
 
     public readonly struct UiSpriteSpec
@@ -134,6 +135,8 @@ namespace HexStrategy.App.View
                     return new UiSpriteSpec(kind, 64, 64, new Vector4(14f, 14f, 14f, 14f), TextureWrapMode.Clamp, 100f, "ui_medieval_selection_frame.png");
                 case UiSpriteKind.DividerLine:
                     return new UiSpriteSpec(kind, 96, 12, new Vector4(24f, 0f, 24f, 0f), TextureWrapMode.Clamp, 100f, "ui_medieval_divider_line.png");
+                case UiSpriteKind.ChromeTab:
+                    return new UiSpriteSpec(kind, 96, 48, new Vector4(18f, 0f, 18f, 16f), TextureWrapMode.Clamp, 100f, "ui_medieval_chrome_tab.png");
                 default:
                     throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unsupported UiSpriteKind.");
             }
@@ -359,6 +362,8 @@ namespace HexStrategy.App.View
                     return GenerateMedievalBannerFrame(spec.Width, spec.Height, cornerNotchPx: 2.5f, borderThickness: 3.0f);
                 case UiSpriteKind.DividerLine:
                     return GenerateMedievalCrestDivider(spec.Width, spec.Height);
+                case UiSpriteKind.ChromeTab:
+                    return GenerateMedievalChromeTab(spec.Width, spec.Height);
                 default:
                     throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unsupported UiSpriteKind.");
             }
@@ -1018,6 +1023,62 @@ namespace HexStrategy.App.View
                     pixels[y * width + x] = alpha > 0.008f
                         ? new Color(1.0f, 0.98f, 0.92f, alpha)
                         : Color.clear;
+                }
+            }
+
+            return pixels;
+        }
+
+        private static Color[] GenerateMedievalChromeTab(int width, int height)
+        {
+            // Browser-style beveled Chrome tab: chamfered top shoulders, burnished rim, flat open bottom connecting seamlessly downward
+            var pixels = new Color[width * height];
+            float halfW = width * 0.5f;
+            const float bottomSlantWidth = 7.0f;
+            const float rimThickness = 2.6f;
+
+            for (int y = 0; y < height; y++)
+            {
+                float py = y + 0.5f;
+                float tY = py / height;
+                float distFromTop = height - py;
+                // Slant inward near the upper shoulders (like Chrome trapezoidal browser tabs)
+                float shoulderSlope = tY > 0.25f ? ((tY - 0.25f) / 0.75f) * bottomSlantWidth : 0f;
+                float effectiveHalfW = halfW - 1.0f - shoulderSlope;
+                float woodFiber = Mathf.Sin(py * 0.55f) * 0.014f;
+
+                for (int x = 0; x < width; x++)
+                {
+                    float px = x + 0.5f;
+                    float dx = Mathf.Abs(px - halfW);
+                    float distFromSide = effectiveHalfW - dx;
+
+                    if (distFromSide < 0f || distFromTop < 0.4f)
+                    {
+                        pixels[y * width + x] = Color.clear;
+                        continue;
+                    }
+
+                    // Bottom edge intentionally stays open (no bottom stroke) so active tab merges cleanly into panel below
+                    float rimDist = Mathf.Min(distFromSide, distFromTop);
+                    float microNoise = (Hash01(x, y) - 0.5f) * 0.015f;
+                    float baseLum = Mathf.Clamp01(Mathf.Lerp(0.76f, 0.90f, tY) + woodFiber + microNoise);
+
+                    if (rimDist < 0.9f)
+                    {
+                        // Outer wrought-iron contour line
+                        pixels[y * width + x] = new Color(0.16f, 0.12f, 0.09f, 1.0f);
+                    }
+                    else if (rimDist < 0.9f + rimThickness)
+                    {
+                        // Warm bevel rim (bright highlight on top crown)
+                        float bevelLum = distFromTop < distFromSide ? 1.0f : 0.88f;
+                        pixels[y * width + x] = new Color(bevelLum, bevelLum * 0.97f, bevelLum * 0.90f, 1.0f);
+                    }
+                    else
+                    {
+                        pixels[y * width + x] = new Color(baseLum, baseLum * 0.985f, baseLum * 0.955f, 1.0f);
+                    }
                 }
             }
 

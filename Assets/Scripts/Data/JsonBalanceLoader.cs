@@ -67,8 +67,78 @@ namespace HexStrategy.Data
             Dictionary<string, SkillConfig> skills = ParseSkills(root, exFactory);
             Dictionary<UnitClass, UnitClassConfig> units = ParseUnits(root, exFactory);
             List<string> playerTacticalSkills = ParsePlayerTacticalSkills(root, exFactory);
+            Dictionary<DifficultyLevel, DifficultyConfig> difficulties = ParseDifficulties(root, exFactory);
+            DefenseObjectiveDefaultsConfig defenseObjective = ParseDefenseObjectiveDefaults(root, exFactory);
 
-            return new BalanceConfig(schemaVersion, combat, scoring, terrains, skills, units, playerTacticalSkills);
+            return new BalanceConfig(
+                schemaVersion,
+                combat,
+                scoring,
+                terrains,
+                skills,
+                units,
+                playerTacticalSkills,
+                difficulties,
+                defenseObjective);
+        }
+
+        private static Dictionary<DifficultyLevel, DifficultyConfig> ParseDifficulties(
+            JObject root,
+            Func<string, Exception> exFactory)
+        {
+            if (!root.TryGetValue("difficulties", out JToken token) || token.Type == JTokenType.Null)
+            {
+                return null;
+            }
+
+            if (!(token is JObject diffRoot))
+            {
+                throw new InvalidLevelDataException("Property 'difficulties' in balance.json must be an object.");
+            }
+
+            var result = new Dictionary<DifficultyLevel, DifficultyConfig>();
+            foreach (JProperty prop in diffRoot.Properties())
+            {
+                DifficultyLevel difficulty = JsonValidationHelper.ParseStrictEnum<DifficultyLevel>(
+                    prop.Name,
+                    "balance.difficulties",
+                    exFactory);
+                if (!(prop.Value is JObject obj))
+                {
+                    throw new InvalidLevelDataException($"Difficulty entry '{prop.Name}' in balance.json must be an object.");
+                }
+
+                string ctx = $"balance.difficulties.{prop.Name}";
+                result[difficulty] = new DifficultyConfig(
+                    difficulty,
+                    JsonValidationHelper.RequireString(obj, "displayName", ctx, exFactory),
+                    JsonValidationHelper.RequireFloat(obj, "enemyStatMultiplier", ctx, exFactory),
+                    JsonValidationHelper.RequireFloat(obj, "aiTacticalFocusMultiplier", ctx, exFactory),
+                    JsonValidationHelper.RequireFloat(obj, "aiSkillUsageBonus", ctx, exFactory));
+            }
+
+            return result;
+        }
+
+        private static DefenseObjectiveDefaultsConfig ParseDefenseObjectiveDefaults(
+            JObject root,
+            Func<string, Exception> exFactory)
+        {
+            if (!root.TryGetValue("defenseObjective", out JToken token) || token.Type == JTokenType.Null)
+            {
+                return null;
+            }
+
+            if (!(token is JObject obj))
+            {
+                throw new InvalidLevelDataException("Property 'defenseObjective' in balance.json must be an object.");
+            }
+
+            const string ctx = "balance.defenseObjective";
+            return new DefenseObjectiveDefaultsConfig(
+                JsonValidationHelper.RequireString(obj, "defaultName", ctx, exFactory),
+                JsonValidationHelper.RequireInt(obj, "defaultMaxHp", ctx, exFactory),
+                JsonValidationHelper.RequireInt(obj, "defaultDef", ctx, exFactory));
         }
 
         private static CombatBalance ParseCombat(JObject root, Func<string, Exception> exFactory)

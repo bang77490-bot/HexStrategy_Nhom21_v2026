@@ -26,8 +26,8 @@
   - **Khiên (`Shield` — `135 HP`, `17 ATK`, `14 DEF`, `2 MP`):** Giữ tuyến trước; Kỹ năng 2 *Khiên Chắn Đồng Đội (`GuardSkill`, CD 5)* tạo khiên đỡ 1 lần sát thương (`0 ST`) cho bản thân và đồng minh 1 ô xung quanh (6 ô kề).
   - **Thủ lĩnh (`Boss` — Màn 7, `280 HP` gốc / `294 HP` với `statMultiplier 1.05`, `33 ATK` gốc / `35 ATK`, `12 DEF` gốc / `13 DEF`, `2 MP`):** Tự động chuyển sang **Pha 2 (Cuồng nộ / Cố thủ)** khóa một chiều khi `CurrentHp * 2 <= MaxHp` (`<= 140 HP` gốc / `<= 147 HP` ở Màn 7), sở hữu *Địa Chấn Thiết Giáp (`SiegeQuakeSkill`, CD 3)*.
   - Mọi binh chủng đều có Kỹ năng 1 *Hồi Máu (`HealSkill`)* (`+25 HP`, tầm `0..1`, **tối đa 1 lần/trận**). Người chơi còn có **2 Kỹ năng Chiến thuật Chỉ huy**: *Pháo Bắn Đá (`StoneBarrageSkill`, tầm `1..6`, CD `5`, base `26`)* và *Mưa Tên Lửa (`FireArrowVolleySkill`, tầm `1..7`, CD `4`, base `21`)*.
-- **Đội hình trước trận theo slot cố định & Định danh Chỉ huy:** Khi chọn **"Chiến dịch mới"** ở Menu chính, hộp thoại `"Tên của ngài là:"` yêu cầu nhập tên chỉ huy (`1–20` ký tự sau khi cắt khoảng trắng hai đầu), lưu bền vững trong hồ sơ chiến dịch và hiển thị trên HUD, bảng kết quả, ô lưu và Bảng Xếp hạng Top 10. Trước mỗi màn, người chơi chọn `1..maxSquadSlots` (`4–6` slot) từ 5 binh chủng và tự do xếp/hoán đổi vị trí trong **2 hàng đầu** ở pha `SquadPrep` → `ConfirmDeployment`.
-- **Chiến dịch 7 màn chơi Mở khóa Tuần tự (`level_01.json` .. `level_07.json`) & Cài đặt Menu chính:** Ban đầu mở khóa **Màn 1**; chiến thắng Màn N sẽ mở khóa Màn N+1 (lưu bền vững trong `campaign_profile.json`), kết hợp **Tiêu diệt (`Elimination` — Màn 1–4)**, **Thủ thành (`Defense` — Màn 5–6)**, và **Công thành / Boss (`BossKill` — Màn 7)**. Mục **Cài đặt (`SettingsPanel`)** tại Menu chính cho phép điều chỉnh thanh trượt âm lượng `BGM`, `SFX` (lưu bền vững) và nhập mã mở khóa toàn bộ 7 màn **`202418848`**. Màn 1 tích hợp hướng dẫn tương tác (`Level1TutorialView` — **4 bước** tại màn Chọn quân + **7 bước** trong trận, trong đó Bước 1 đợi xếp đội hình xong mới tự chuyển bước) kèm hệ thống **5 ô lưu độc lập đặt tên tự do (`save_slot_1.json` .. `save_slot_5.json`)**.
+- **Đội hình trước trận theo slot cố định & Định danh Chỉ huy:** Khi chọn **"Chiến dịch mới"** ở Menu chính, hộp thoại `"Tên của ngài là:"` yêu cầu nhập tên chỉ huy (`1–20` ký tự sau khi cắt khoảng trắng hai đầu), lưu bền vững trong hồ sơ chiến dịch và hiển thị trên HUD, bảng kết quả, ô lưu và Bảng Xếp hạng Top 10 riêng cho từng màn. Từ Menu chính có thể bấm **"Tiếp tục (Màn X)"** để vào thẳng màn cao nhất đã mở khóa (phân biệt rõ với **"Tải trận đã lưu"** cho **5 ô lưu độc lập**). Khi vào `SquadPrepPanel` mới, hàng chờ đội hình bắt đầu ở trạng thái **trống (`0/N` slot)** để người chơi chủ động chọn `1..maxSquadSlots` (`4–6` slot) từ 5 binh chủng rồi tự do xếp/hoán đổi vị trí trong **2 hàng đầu** ở pha `SquadPrep` → `ConfirmDeployment`.
+- **Chiến dịch 7 màn chơi Mở khóa Tuần tự, Thủ thành Thành trì, Độ khó & Hướng dẫn Lần đầu:** Ban đầu mở khóa **Màn 1**; chiến thắng Màn N sẽ mở khóa Màn N+1 (lưu bền vững trong `campaign_profile.json`), kết hợp **Tiêu diệt (`Elimination` — Màn 1–4)**, **Thủ thành có Thành trì/Cổng thành cố định (`Defense` — Màn 5–6 với HP/DEF riêng; `HP == 0` → Thua, bảo vệ trụ vững hết lượt hoặc diệt hết địch → Thắng)**, và **Công thành / Boss (`BossKill` — Màn 7)**. Menu chính hiển thị **Logo `IronHex: Tactical Siege`** phong cách chiến tranh trung cổ cùng mục **Cài đặt (`SettingsPanel`)** cho phép chọn **3 mức độ khó (`Dễ`, `Trung bình`, `Khó`)** ảnh hưởng trực tiếp tới chỉ số địch (`0.85×` / `1.00×` / `1.15×`) và độ sắc bén/ưu tiên kỹ năng của AI (đọc từ `balance.json`), thanh trượt `BGM`/`SFX`, và ô nhập mã mở khóa **`202418848`**. Màn 1 tích hợp hướng dẫn tương tác nền đặc trên cùng (`Level1TutorialView` — **4 bước** tại Chọn quân + **8 bước** trong trận gồm bước di chuyển đầu tiên và thẻ nhấn mạnh chỉ số **MP bị trừ & +8% ATK/MP**) chỉ tự chạy ở **lần chơi đầu tiên** kèm nút nhỏ `? Hướng dẫn` / `? HD` để xem lại bất kỳ lúc nào; khi kỹ năng có hồi chiêu vừa hồi xong ở đầu lượt, HUD và quân cờ sẽ phát sáng viền vàng, hiện huy hiệu sẵn sàng và phát âm thanh thông báo.
 
 ---
 
@@ -39,23 +39,24 @@ Dự án tách biệt nghiêm ngặt thành 3 tầng thông qua `.asmdef`, **kh�
 Assets/Scripts/
 ├── Core/  (HexStrategy.Core.asmdef — noEngineReferences: true, 0 UnityEngine, 0 System.IO)
 │   ├── Entities/    # Unit, SwordUnit, AxeUnit, LanceUnit, ArcherUnit, ShieldUnit, BossUnit,
-│   │                # CampaignProfile, HexCoord, HexGrid, HexTile, BattleSession, BattleSnapshot, MovePreview,
-│   │                # CombatPreview, SkillPreview, SkillBase, TacticalAoESkillBase, 9 kỹ năng, StatusBuff...
+│   │                # DefenseStructure, DifficultyLevel/Config, CampaignProfile, HexCoord, HexGrid,
+│   │                # HexTile, BattleSession, BattleSnapshot, MovePreview, CombatPreview, SkillPreview,
+│   │                # SkillBase, TacticalAoESkillBase, 9 kỹ năng, StatusBuff...
 │   ├── Rules/       # TurnManager, RuleEngine, Pathfinder (Dijkstra + A* + MinHeap), MoveValidator,
-│   │                # VictoryEvaluator, ScoreCalculator, SquadSetupValidator, HighScoreService
-│   ├── AI/          # AIStrategyBase (Template Method), AggressiveAI, TriangleHunterAI, BossAI
+│   │                # VictoryEvaluator, ScoreCalculator, SquadSetupValidator, HighScoreService (Top 10/màn)
+│   ├── AI/          # AIStrategyBase (Template Method + theo dõi Độ khó), AggressiveAI, TriangleHunterAI, BossAI
 │   ├── Patterns/    # UnitFactory, BaseDamageCalculator, DamageCalculatorDecorator + 7 Concrete Decorators
 │   ├── Interfaces/  # IInputProvider, ISaveStorage, ICampaignProfileStorage, IGameObserver, IPathfinder,
 │   │                # IAIStrategy, ISkill, IDamageCalculator, IUnitFactory, IBalanceRepository, ILevelRepository
 │   └── Exceptions/  # GameException -> InvalidMoveException, InvalidLevelDataException, SaveCorruptedException
 ├── Data/  (HexStrategy.Data.asmdef -> chỉ tham chiếu HexStrategy.Core)
-│   └── JsonBalanceLoader, JsonLevelLoader, JsonSaveStorage (5 ô lưu nguyên tử .tmp + campaign_profile.json), SaveSlotModels (ISaveSlotStorage), JsonValidationHelper
+│   └── JsonBalanceLoader, JsonLevelLoader, JsonSaveStorage (5 ô lưu nguyên tử .tmp, campaign_profile.json, highscores.json v2.0), SaveSlotModels (ISaveSlotStorage), JsonValidationHelper
 └── App/   (HexStrategy.App.asmdef -> tham chiếu Core, Data, Unity.InputSystem)
     ├── Bootstrap/   # GameBootstrap (Composition Root), BattleController, UserFacingErrorFormatter
     ├── Input/       # UnityInputAdapter (: IInputProvider), HexCoordinateMapper
-    ├── View/        # BattleView*, HudView* (gồm SettingsPanel & PlayerNameModalPanel), Level1TutorialView*, ProceduralHexSpriteFactory*, ProceduralUiSpriteFactory
-    ├── Audio/       # AudioController (: IGameObserver), AudioMixState (chứa AudioCueResolver), ProceduralAudioClipFactory
-    └── Editor/      # IronHexSceneUiBuilder (Editor-only, không đóng gói vào bản .exe)
+    ├── View/        # BattleView*, HudView* (Settings Độ khó, Chrome-tab HighScores, SquadPrep 0/N...), Level1TutorialView*, ProceduralHexSpriteFactory* (gồm GameLogo & Keep), ProceduralUiSpriteFactory
+    ├── Audio/       # AudioController (: IGameObserver, gồm SkillReady chime), AudioMixState, ProceduralAudioClipFactory
+    └── Editor/      # IronHexSceneUiBuilder (Editor-only, sinh PNG/UI, không đóng gói vào bản .exe)
 ```
 
 **5 Mẫu Design Pattern GoF thực chạy trong vòng lặp game (đủ 3 nhóm):**
@@ -76,9 +77,9 @@ Assets/Scripts/
    - Cân bằng đơn vị / địa hình / kỹ năng: `HexStrategy_Nhom21_v2026_Data/StreamingAssets/config/balance.json`
    - 7 màn chơi chiến dịch: `HexStrategy_Nhom21_v2026_Data/StreamingAssets/levels/level_01.json` .. `level_07.json`
 4. **Tệp lưu bền vững (tự động tạo khi chơi trên Windows):**
-   - Hồ sơ chiến dịch (tên chỉ huy & tiến trình mở khóa màn): `%USERPROFILE%\AppData\LocalLow\<CompanyName>\HexStrategy_Nhom21_v2026\campaign_profile.json`
-   - 5 ô lưu trạng thái trận đấu: `%USERPROFILE%\AppData\LocalLow\<CompanyName>\HexStrategy_Nhom21_v2026\saves\save_slot_1.json` .. `save_slot_5.json`
-   - Bảng điểm cao Top 10: `%USERPROFILE%\AppData\LocalLow\<CompanyName>\HexStrategy_Nhom21_v2026\highscores.json`
+   - Hồ sơ chiến dịch (tên chỉ huy, tiến trình mở khóa màn, **mức độ khó** & **cờ đã hoàn thành hướng dẫn lần đầu**): `%USERPROFILE%\AppData\LocalLow\<CompanyName>\HexStrategy_Nhom21_v2026\campaign_profile.json`
+   - 5 ô lưu trạng thái trận đấu (gồm cả HP Thành trì & độ khó): `%USERPROFILE%\AppData\LocalLow\<CompanyName>\HexStrategy_Nhom21_v2026\saves\save_slot_1.json` .. `save_slot_5.json`
+   - Bảng điểm cao Top 10 riêng cho từng màn 1..7 (`schemaVersion: "2.0"`): `%USERPROFILE%\AppData\LocalLow\<CompanyName>\HexStrategy_Nhom21_v2026\highscores.json`
 
 ### Cách 2: Mở & Build từ mã nguồn bằng Unity Editor
 1. Cài đặt **Unity Hub** và **Unity Editor `6000.6.10f1`** (module *Windows Build Support*).
@@ -108,15 +109,15 @@ Assets/Scripts/
 
 ---
 
-## 5. Hướng dẫn Chạy Bộ Kiểm thử Tự động (91 NUnit EditMode Test Cases)
+## 5. Hướng dẫn Chạy Bộ Kiểm thử Tự động (103 NUnit EditMode Test Cases)
 
-Toàn bộ **91 test cases** (**64 Unit Test cases** + **27 Integration & Regression Test cases**) đặt tại `Assets/Tests/EditMode/` (viết theo chuẩn AAA, dùng 5 Fakes/Builders xác định trong `Assets/Tests/EditMode/Fakes/`).
+Toàn bộ **103 test cases** (**72 Unit Test cases** + **31 Integration & Regression Test cases**) đặt tại `Assets/Tests/EditMode/` (viết theo chuẩn AAA, dùng 5 Fakes/Builders xác định trong `Assets/Tests/EditMode/Fakes/`).
 
 ### Chạy trong Unity Editor (Khuyến nghị)
 1. Mở dự án trong Unity Editor `6000.6.10f1`.
 2. Vào menu **`Window → General → Test Runner`**.
 3. Chọn tab **`EditMode`**, nhấn **`Run All`** (chạy *headless*, không cần bấm Play Scene).
-4. Kỳ vọng: **91 / 91 PASS (100% xanh)** trong vài giây.
+4. Kỳ vọng: **103 / 103 PASS (100% xanh)** trong vài giây.
 
 ### Chạy bằng dòng lệnh (Unity CLI Batchmode — Windows PowerShell)
 *(Đóng Unity Editor trước khi chạy lệnh CLI)*:
@@ -142,5 +143,5 @@ dotnet build HexStrategy.App.Editor.csproj -nologo -v minimal
 - [docs/01_KhaoSat_GDD.md](docs/01_KhaoSat_GDD.md) — Đặc tả trò chơi (GDD), Luật `R01–R12`, 7 màn chơi và Bảng Cân bằng khớp 100% JSON.
 - [docs/02_PhanTich.md](docs/02_PhanTich.md) — Phân tích Use Case, Từ điển Thực thể và Giả mã Thuật toán (Dijkstra, A*, Utility AI).
 - [docs/03_ThietKe_OOP.md](docs/03_ThietKe_OOP.md) — Kiến trúc 3 tầng, DIP/DI, 6 quan hệ UML, 5 mẫu GoF & phân tích Đánh đổi (W).
-- [docs/04_KiemThu_Playtest_BugLog.md](docs/04_KiemThu_Playtest_BugLog.md) — Ma trận Truy vết 91 test cases, Bảng Playtest (10 kịch bản), Bug Log (5 lỗi + Regression Tests) & Kịch bản Kiểm định sống (`G_Epistemic`).
+- [docs/04_KiemThu_Playtest_BugLog.md](docs/04_KiemThu_Playtest_BugLog.md) — Ma trận Truy vết **103 test cases** (**72 Unit + 31 Integration & Regression**), Bảng Playtest (10 kịch bản), Bug Log (5 lỗi + Regression Tests) & Kịch bản Kiểm định sống (`G_Epistemic`).
 - `docs/uml/` — 4 sơ đồ PlantUML đồng bộ 1-1 với mã nguồn: `usecase.puml`, `class_diagram.puml`, `sequence_turn_action.puml`, `state_machine.puml`.

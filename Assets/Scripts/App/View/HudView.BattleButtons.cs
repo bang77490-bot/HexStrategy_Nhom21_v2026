@@ -43,6 +43,30 @@ namespace HexStrategy.App.View
                 }
             }
 
+            if (topBar != null && _replayBattleTutorialButton == null)
+            {
+                Transform existingReplay = topBar.Find("BtnReplayBattleTutorial");
+                if (existingReplay != null)
+                {
+                    _replayBattleTutorialButton = existingReplay.GetComponent<Button>();
+                }
+                else
+                {
+                    Transform btnHelp = topBar.Find("BtnHelp");
+                    int hdIdx = btnHelp != null ? btnHelp.GetSiblingIndex() : Mathf.Max(1, topBar.childCount - 2);
+                    _replayBattleTutorialButton = CreateRuntimeActionButton(
+                        topBar,
+                        "BtnReplayBattleTutorial",
+                        "? HD",
+                        UiSpriteKind.ButtonBronze,
+                        fontSize: 16,
+                        preferredWidth: 74f,
+                        preferredHeight: 0f,
+                        siblingIndex: hdIdx);
+                    _replayBattleTutorialButton.onClick.AddListener(TriggerReplayBattleTutorial);
+                }
+            }
+
             Transform bottomBar = _battleHudPanel.transform.Find("BottomBar");
             if (bottomBar == null)
             {
@@ -215,6 +239,81 @@ namespace HexStrategy.App.View
             EnsureSingleSkillButtonIcon(_skill2Button, ref _skill2Icon);
             EnsureSingleSkillButtonIcon(_tacticalSkill1Button, ref _tacticalSkill1Icon);
             EnsureSingleSkillButtonIcon(_tacticalSkill2Button, ref _tacticalSkill2Icon);
+
+            EnsureSingleSkillReadyGlow(_skill2Button, ref _skill2ReadyGlow);
+            EnsureSingleSkillReadyGlow(_tacticalSkill1Button, ref _tacticalSkill1ReadyGlow);
+            EnsureSingleSkillReadyGlow(_tacticalSkill2Button, ref _tacticalSkill2ReadyGlow);
+        }
+
+        private void EnsureSingleSkillReadyGlow(Button button, ref Image glowRef)
+        {
+            if (button == null)
+            {
+                return;
+            }
+
+            if (glowRef == null)
+            {
+                Transform existing = button.transform.Find("SkillReadyGlow");
+                if (existing != null)
+                {
+                    glowRef = existing.GetComponent<Image>();
+                }
+                else
+                {
+                    var glowGo = new GameObject("SkillReadyGlow", typeof(RectTransform), typeof(Image));
+                    glowGo.transform.SetParent(button.transform, worldPositionStays: false);
+                    glowGo.transform.SetAsLastSibling();
+                    RectTransform grt = glowGo.GetComponent<RectTransform>();
+                    grt.anchorMin = Vector2.zero;
+                    grt.anchorMax = Vector2.one;
+                    grt.offsetMin = new Vector2(-3f, -3f);
+                    grt.offsetMax = new Vector2(3f, 3f);
+
+                    glowRef = glowGo.GetComponent<Image>();
+                    ApplySlicedUiSprite(glowRef, ResolveBorderFrameSprite());
+                    glowRef.color = new Color(1.0f, 0.84f, 0.24f, 0.92f);
+                    glowRef.raycastTarget = false;
+                    glowRef.enabled = false;
+                }
+            }
+        }
+
+        public void TriggerSkillReadyFlash(float duration = 1.6f)
+        {
+            _skillReadyFlashTimer = Mathf.Max(_skillReadyFlashTimer, Mathf.Max(0.4f, duration));
+            if (_activeSession != null)
+            {
+                RefreshTacticalSkillButtons(_activeSession);
+            }
+        }
+
+        private void UpdateSkillReadyGlowVisuals()
+        {
+            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6.5f);
+            float flashBoost = _skillReadyFlashTimer > 0f ? Mathf.Clamp01(_skillReadyFlashTimer / 0.8f) : 0f;
+            Color glowColor = Color.Lerp(
+                new Color(0.95f, 0.72f, 0.20f, 0.72f + 0.24f * pulse),
+                new Color(1.0f, 0.97f, 0.68f, 1.0f),
+                Mathf.Max(pulse * 0.55f, flashBoost));
+
+            ApplyGlowState(_skill2ReadyGlow, _isSkill2RecentlyReady, glowColor);
+            ApplyGlowState(_tacticalSkill1ReadyGlow, _isTactical1RecentlyReady, glowColor);
+            ApplyGlowState(_tacticalSkill2ReadyGlow, _isTactical2RecentlyReady, glowColor);
+        }
+
+        private static void ApplyGlowState(Image glow, bool visible, Color glowColor)
+        {
+            if (glow == null)
+            {
+                return;
+            }
+
+            glow.enabled = visible;
+            if (visible)
+            {
+                glow.color = glowColor;
+            }
         }
 
         private static void EnsureSingleSkillButtonIcon(Button button, ref Image iconRef)
@@ -306,9 +405,10 @@ namespace HexStrategy.App.View
             return btn;
         }
 
-        private void UpdateTacticalButton(
+        private bool UpdateTacticalButton(
             Button button,
             Image icon,
+            Image readyGlow,
             IReadOnlyList<ISkill> tacticalSkills,
             int index,
             string displayTitle,
@@ -318,9 +418,10 @@ namespace HexStrategy.App.View
         {
             if (button == null)
             {
-                return;
+                return false;
             }
 
+            bool isRecentlyReady = false;
             Text label = button.GetComponentInChildren<Text>();
             if (tacticalSkills != null && index < tacticalSkills.Count)
             {
@@ -329,9 +430,15 @@ namespace HexStrategy.App.View
                 button.interactable = readyNow;
                 bool isArmed = !string.IsNullOrEmpty(activeTacticalSkillId) &&
                                string.Equals(activeTacticalSkillId, skill.SkillId, StringComparison.Ordinal);
+                isRecentlyReady = readyNow &&
+                                  !isArmed &&
+                                  _activeSession != null &&
+                                  _activeSession.IsTacticalSkillRecentlyReady(skill.SkillId);
                 if (label != null)
                 {
-                    string statusText = isArmed ? "Đang chọn..." : FormatSkillStatus(skill);
+                    string statusText = isArmed
+                        ? "Đang chọn..."
+                        : (isRecentlyReady ? "Sẵn sàng ★" : FormatSkillStatus(skill));
                     label.text = $"{displayTitle}\n({statusText})";
                 }
 
@@ -357,6 +464,13 @@ namespace HexStrategy.App.View
                     icon.color = new Color(0.50f, 0.50f, 0.55f, 0.50f);
                 }
             }
+
+            if (readyGlow != null)
+            {
+                readyGlow.enabled = isRecentlyReady;
+            }
+
+            return isRecentlyReady;
         }
     }
 }

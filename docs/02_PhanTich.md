@@ -22,13 +22,13 @@ flowchart TD
     ROOT --> M3["3. Điều hành Chiến trường Theo lượt"]
     ROOT --> M4["4. Phiên chơi, Lưu/Nạp & Tổng kết"]
 
-    M1 --> M1_1["1.1 Điều hướng Menu chính (UC01)"]
-    M1 --> M1_2["1.2 Cài đặt Âm thanh BGM/SFX & Bảng Phím tắt (UC01a)"]
-    M1 --> M1_3["1.3 Xem Bảng Xếp hạng Top 10 (UC07)"]
+    M1 --> M1_1["1.1 Menu chính: Logo, Tiếp tục Màn cao nhất, Chiến dịch mới (UC01)"]
+    M1 --> M1_2["1.2 Cài đặt BGM/SFX, 3 Mức Độ khó & Bảng Phím tắt (UC01a)"]
+    M1 --> M1_3["1.3 Xem Bảng Xếp hạng Top 10 theo 7 Tab Màn (UC07)"]
 
     M2 --> M2_1["2.1 Chọn Màn trong Chiến dịch 7 Màn (UC02)"]
-    M2 --> M2_2["2.2 Nạp & Kiểm chứng Màn chơi JSON (UC02a)"]
-    M2 --> M2_3["2.3 Chọn Quân 4-6 Slot & Dàn quân 2 cột đầu (UC02b)"]
+    M2 --> M2_2["2.2 Nạp & Kiểm chứng Màn chơi & Thành trì JSON (UC02a)"]
+    M2 --> M2_3["2.3 Chọn Quân (trống 0/N slot -> 4-6 quân) & Dàn quân 2 cột đầu (UC02b)"]
 
     M3 --> M3_1["3.1 Di chuyển & Hex Pathfinding (UC03a)"]
     M3 --> M3_2["3.2 Tấn công, Tam giác, Flanking & Phản công (UC03b)"]
@@ -48,19 +48,19 @@ flowchart TD
 #### `UC01` — Điều hướng Menu chính & Cài đặt Hệ thống
 - **Tác nhân:** `Player`
 - **Tiền điều kiện:** Ứng dụng khởi chạy thành công trên Windows, `GameBootstrap` đã nạp xong `balance.json` và 7 màn chơi qua `JsonBalanceLoader` / `JsonLevelLoader`.
-- **Hậu điều kiện:** Chuyển đúng sang màn chọn chiến dịch, mở danh sách 5 ô lưu để nạp trận, mở bảng điểm cao, bật/tắt âm thanh hoặc thoát ứng dụng sạch (hủy toàn bộ Observer).
-- **Luồng chính:** Hiển thị Menu với `Chiến dịch mới (Chọn màn 1..7)`, `Tiếp tục trận đã lưu` (mở modal 5 ô lưu), `Bảng Xếp Hạng (Top 10)`, `Cài đặt` (`SettingsPanel`), `Hướng dẫn [H]`, `Âm thanh: BẬT/TẮT`, `Thoát trò chơi`; `AudioController` phát BGM Menu procedural; người chơi chọn `Chiến dịch mới` → hộp thoại đặt tên `"Tên của ngài là:"` (`1–20` ký tự sau trim, lưu vào `CampaignProfile` / `campaign_profile.json`) → `UC02`.
-- **Luồng phụ:** `A1 (UC01a)` mở `SettingsPanel` chỉnh thanh trượt `BGM`/`SFX` (lưu bền vững qua `AudioController`) hoặc nhập mã mở khóa toàn bộ 7 màn **`202418848`** (`GameBootstrap.TryRedeemUnlockCode`), xem bảng hướng dẫn/phím tắt `[H]`; `A2` nạp/xóa từ 5 ô lưu (`UC05`); `A3` xem/đặt lại BXH (`UC07`); `A4` thoát sạch.
+- **Hậu điều kiện:** Chuyển đúng sang màn chọn chiến dịch, mở thẳng màn cao nhất đã mở qua **"Tiếp tục (Màn X)"**, mở danh sách 5 ô lưu để nạp trận, mở bảng điểm cao 7 tab, chỉnh âm thanh/mức độ khó hoặc thoát ứng dụng sạch (hủy toàn bộ Observer).
+- **Luồng chính:** Hiển thị Menu kèm **Logo `IronHex: Tactical Siege`** với **`Tiếp tục (Màn X)`** (vào thẳng `SquadPrepPanel` với màn cao nhất đã mở khóa), `Chiến dịch mới (Chọn màn 1..7)`, `Tải trận đã lưu` (mở modal 5 ô lưu), `Bảng Xếp Hạng (Top 10)`, `Cài đặt` (`SettingsPanel`), `Hướng dẫn [H]`, `Âm thanh: BẬT/TẮT`, `Thoát trò chơi`; `AudioController` phát BGM Menu procedural; người chơi chọn `Chiến dịch mới` → hộp thoại đặt tên `"Tên của ngài là:"` (`1–20` ký tự sau trim, lưu vào `CampaignProfile` / `campaign_profile.json`) → `UC02`.
+- **Luồng phụ:** `A1 (UC01a)` mở `SettingsPanel` chỉnh thanh trượt `BGM`/`SFX`, chọn **3 mức độ khó (`Dễ`, `Trung bình`, `Khó`)** (lưu bền vững trong `campaign_profile.json`), hoặc nhập mã mở khóa toàn bộ 7 màn **`202418848`** (`GameBootstrap.TryRedeemUnlockCode`), xem bảng hướng dẫn/phím tắt `[H]`; `A2` nạp/xóa từ 5 ô lưu (`UC05`); `A3` xem/đặt lại BXH từng màn (`UC07`); `A4` thoát sạch.
 - **Luồng ngoại lệ:** `E1` thiếu/hỏng `balance.json` → `JsonBalanceLoader` ném `InvalidLevelDataException`, `GameBootstrap` chuyển sang màn `StartupError` thân thiện (hỗ trợ `THỬ NẠP LẠI` / `THOÁT GAME`, 0 `catch {}` rỗng).
 
 #### `UC02` — Chọn Màn chơi, Lập Đội hình & Dàn quân (`SquadPrep`)
 - **Tác nhân:** `Player`, `Local Storage`
 - **Tiền điều kiện:** Danh sách 7 tệp `level_01.json`..`level_07.json` hợp lệ trong `Assets/StreamingAssets/levels/`.
-- **Hậu điều kiện:** `BattleSession` được khởi tạo trong pha `TurnPhase.SquadPrep`, cho phép người chơi di chuyển/hoán đổi vị trí đội hình trong 2 cột xuất quân đầu tiên (`col ∈ {0, 1}`), sau đó gọi `ConfirmDeployment()` chuyển sang `TurnPhase.PlayerPhase`, `Round = 1`.
+- **Hậu điều kiện:** `BattleSession` được khởi tạo trong pha `TurnPhase.SquadPrep` (áp dụng hệ số Độ khó cho quân địch và Thành trì cho màn `Defense`), cho phép người chơi di chuyển/hoán đổi vị trí đội hình trong 2 cột xuất quân đầu tiên (`col ∈ {0, 1}`), sau đó gọi `ConfirmDeployment()` chuyển sang `TurnPhase.PlayerPhase`, `Round = 1`.
 - **Luồng chính:**
-  1. Chọn màn chơi đã mở khóa (`1..UnlockedLevelIndex`, ban đầu chỉ mở Màn 1, thắng Màn N mở Màn N+1 hoặc dùng mã `"202418848"` trong Cài đặt; màn chưa mở bị khóa rõ ràng và chặn bắt đầu trận) → **`<<include>> UC02a`**: `JsonLevelLoader` nạp và kiểm chứng biên lưới, địa hình, tọa độ quân địch (`R12`), hiển thị đội hình đối thủ dự kiến.
-  2. Chọn `1..maxSquadSlots` (`4–6`) đơn vị từ 5 lớp (`Sword`, `Axe`, `Lance`, `Archer`, `Shield` — kèm hiển thị chỉ số & `3 MP` / `2 MP` trực quan) → **`<<include>> UC02b`**: `SquadSetupValidator` xác thực theo `R08`. Riêng Màn 1 tự động hiển thị chuỗi hướng dẫn Chọn quân **4 bước** (`Level1TutorialView`: cách `+ Thêm`, 3 cách bỏ quân, xem đội hình địch & khắc chế Tam giác/Cung/Khiên, và nút `BẮT ĐẦU TRẬN ĐẤU`).
-  3. Trong pha `SquadPrep`, người chơi có thể gọi `TurnManager.RepositionDeploymentUnit()` để di chuyển hoặc hoán đổi vị trí quân trong 2 cột đầu bản đồ (`HexGrid.IsInPlayerDeploymentZone`). Riêng Màn 1 tự động bật hướng dẫn tương tác **7 bước** trong trận (`Level1TutorialView`, trong đó Bước 1 giữ nguyên để người chơi xếp xong đội hình và bấm `BẮT ĐẦU TRẬN` mới tự chuyển sang Bước 2–7 giải thích cơ chế MP tỉ lệ thuận ATK, Đồi/Rừng/Đá và kỹ năng).
+  1. Chọn màn chơi đã mở khóa (`1..UnlockedLevelIndex`, ban đầu chỉ mở Màn 1, thắng Màn N mở Màn N+1 hoặc dùng mã `"202418848"` trong Cài đặt; màn chưa mở bị khóa rõ ràng và chặn bắt đầu trận) → **`<<include>> UC02a`**: `JsonLevelLoader` nạp và kiểm chứng biên lưới, địa hình, thông số Thành trì (`defenseObjective`) & tọa độ quân địch (`R12`), hiển thị đội hình đối thủ dự kiến.
+  2. Khi mở `SquadPrepPanel` mới, hàng chờ đội hình bắt đầu ở trạng thái **trống (`0/N` slot)** để người chơi tự tay bấm `+ Thêm` chọn `1..maxSquadSlots` (`4–6`) đơn vị từ 5 lớp (`Sword`, `Axe`, `Lance`, `Archer`, `Shield`) → **`<<include>> UC02b`**: `SquadSetupValidator` xác thực theo `R08`. Riêng Màn 1 tự động hiển thị chuỗi hướng dẫn Chọn quân **4 bước** chỉ trong **lần chơi đầu tiên** (`!HasCompletedSquadPrepTutorial`; luôn có nút nhỏ `? Hướng dẫn` để xem lại).
+  3. Trong pha `SquadPrep`, người chơi gọi `TurnManager.RepositionDeploymentUnit()` để di chuyển hoặc hoán đổi vị trí quân trong 2 cột đầu bản đồ (`HexGrid.IsInPlayerDeploymentZone`). Lần đầu chơi Màn 1 (`!HasCompletedBattleTutorial`) tự bật hướng dẫn tương tác **8 bước** trong trận (nền đặc trên khungsortingOrder `50` + dim scrim: Bước 1 đợi xác nhận `BẮT ĐẦU TRẬN`, **Bước 2 đợi di chuyển đầu tiên**, **Bước 3 nhấn mạnh huy hiệu MP bị trừ & +8% ATK/MP**, Bước 4–8 hướng dẫn địa hình & kỹ năng; TopBar luôn có nút `? HD` nhỏ để xem lại).
   4. Nhấn `BẮT ĐẦU TRẬN` (`Enter`) → `TurnManager.ConfirmDeployment()` chuyển sang `TurnPhase.PlayerPhase` (`UC03`).
 - **Luồng ngoại lệ:** `E1` dữ liệu màn lỗi → ném `InvalidLevelDataException`; `E2` chọn `0` quân, vượt `maxSquadSlots`, trùng ô hoặc đặt quân ngoài 2 cột đầu / lên `Obstacle` → ném `InvalidMoveException`.
 
@@ -69,9 +69,9 @@ flowchart TD
 - **Tiền điều kiện:** `BattleSession` đang ở `TurnPhase.PlayerPhase` hoặc `TurnPhase.EnemyPhase`.
 - **Hậu điều kiện:** Mọi lệnh hợp lệ cập nhật đồng bộ `HexGrid`, `Unit`, `BattleMetrics`, phát sự kiện tới `IGameObserver` và chuyển pha đúng chu trình `R09`.
 - **Luồng chính (Turn Loop `Input → Validate → Apply → Resolve → Render`):**
-  1. Đầu `PlayerPhase`: `TurnManager` gọi `TickTurnStart()` trên mọi quân `Player` còn sống (khôi phục đầy `MP`) và `TickPlayerTacticalSkillCooldowns()` trên 2 kỹ năng chiến thuật phe Người chơi.
-  2. **`<<include>> UC03a` (Di chuyển theo MP):** `Pathfinder.GetReachableTiles()` tính tập ô đi được theo `RemainingMovePoints` (`3 MP` cho `Sword/Lance/Archer`, `2 MP` cho `Axe/Shield/Boss`; `Plain = 1`, `Forest = 2`, `Hill = 2`, không xuyên qua `Obstacle` hay bất kỳ đơn vị nào). `MoveValidator.EvaluateMove()` / `ValidateMove()` xác thực; `Unit.MoveTo()` trừ `moveCost` và phát `OnUnitMoved`. Khi `CanMoveMore == true` (`!HasActed && RemainingMovePoints > 0`), đơn vị có thể tiếp tục di chuyển thêm bước trong cùng lượt; nếu không đủ MP hoặc bị chặn lối sẽ hiển thị rõ lý do qua `UserFacingErrorFormatter.FormatMoveBlockedReason()`.
-  3. **`<<include>> UC03b` (Tấn công):** `RuleEngine.ResolveAttack()` lắp chuỗi **7 Decorator** theo đúng thứ tự (`Base → RemainingMpAttack (+8%/MP còn lại) → AttackBuff → Triangle → Terrain → [Flanking] → GuardShield → [CounterAttack]`). Nếu mục tiêu có khiên `GuardSkill` (`RemainingBlocks > 0`), đòn đánh bị chặn (`0 dmg`, tiêu hao 1 lượt chặn qua `TryConsumeDamageBlock()`). Phản công cận chiến kích hoạt khi thỏa 4 điều kiện `R04` (`ArcherUnit` miễn phản công tầm xa; phản công không nhận bonus MP).
+  1. Đầu `PlayerPhase`: `TurnManager` gọi `TickTurnStartAndCollectReadySkills()` trên mọi quân `Player` còn sống (khôi phục đầy `MP`) và `TickPlayerTacticalSkillCooldownsAndCollectReady()` trên 2 kỹ năng chiến thuật, ghi `RecentlyReadySkillKeys` để `HudView` & `BattleView` làm nổi bật nút/quân có kỹ năng vừa hồi xong kèm âm thanh `SkillReady`.
+  2. **`<<include>> UC03a` (Di chuyển theo MP):** `Pathfinder.GetReachableTiles()` tính tập ô đi được theo `RemainingMovePoints` (`3 MP` cho `Sword/Lance/Archer`, `2 MP` cho `Axe/Shield/Boss`; `Plain = 1`, `Forest = 2`, `Hill = 2`, không xuyên qua `Obstacle`, đơn vị khác hay Thành trì Thủ thành còn sống). `MoveValidator.EvaluateMove()` / `ValidateMove()` xác thực; `Unit.MoveTo()` trừ `moveCost` và phát `OnUnitMoved`. Khi `CanMoveMore == true` (`!HasActed && RemainingMovePoints > 0`), đơn vị có thể tiếp tục di chuyển thêm bước trong cùng lượt; nếu không đủ MP hoặc bị chặn lối sẽ hiển thị rõ lý do qua `UserFacingErrorFormatter.FormatMoveBlockedReason()`.
+  3. **`<<include>> UC03b` (Tấn công):** `RuleEngine.ResolveAttack()` lắp chuỗi **7 Decorator** theo đúng thứ tự (`Base → RemainingMpAttack (+8%/MP còn lại) → AttackBuff → Triangle → Terrain → [Flanking] → GuardShield → [CounterAttack]`). Nếu mục tiêu có khiên `GuardSkill` (`RemainingBlocks > 0`), đòn đánh bị chặn (`0 dmg`, tiêu hao 1 lượt chặn qua `TryConsumeDamageBlock()`). Phản công cận chiến kích hoạt khi thỏa 4 điều kiện `R04` (`ArcherUnit` miễn phản công tầm xa; phản công không nhận bonus MP). Ở màn `Defense`, địch có thể đánh `DefenseStructure` qua `RuleEngine.ResolveAttackOnDefenseStructure()`.
   4. **`<<include>> UC03c` (Kỹ năng Chủ động & Chiến thuật):**
      - Phím `1`: `HealSkill` (tầm `0..1`, `+25 HP`, tối đa `1` lần/trận cho mọi lớp).
      - Phím `2`: Kỹ năng 2 đặc trưng lớp (`AttackBuffSkill` / `"BladeFocusSkill"` không kết thúc lượt, `WhirlwindSkill`, `PiercingThrustSkill`, `RetreatShotSkill`, `GuardSkill`, `SiegeQuakeSkill`).
@@ -88,16 +88,16 @@ flowchart TD
 - Cho phép `Resume`, bật/tắt độc lập `BGM`/`SFX`, `Save Game` (`UC05`, chỉ cho phép ở `PlayerPhase`), `Restart Level` (khởi tạo mới hoàn toàn `BattleSession` từ `initialSquadDeployment`, 0 rò rỉ trạng thái cũ), `Chọn lại đội hình màn này` (`ReturnToCurrentLevelSquadPrep`), hoặc `Return to Main Menu`.
 
 #### `UC05` — Lưu & Nạp Trạng thái Trận đấu (5 Ô lưu đặt tên — JSON)
-- Lưu ở `PlayerPhase` (`F5` / nút `Lưu` / Pause → Save): mở `SaveLoadModalPanel` hiển thị đủ **5 ô lưu độc lập (`save_slot_1.json` .. `save_slot_5.json`)**, cho nhập tên tùy chỉnh (mặc định `"Màn X - Lượt Y"`). `BattleSession.CreateSnapshot()` đóng gói đầy đủ `levelId`, `unlockedLevelIndex`, `campaignTotalScore`, `currentRound`, `battleMetrics`, `playerTacticalSkillStates`, `initialSquadDeployment`, và toàn bộ `units[]` (kèm `movePoints`, `remainingMovePoints`, `hasMoved`, `hasActed`, `isEnragedPhase`, `skillStates` gồm `usesUsed`, `activeBuffs` gồm `remainingBlocks`/`consumeOnAttack`) rồi ghi nguyên tử `.tmp` qua `JsonSaveStorage.SaveBattleToSlot()`. Khi cả 5 ô đều đầy, modal cho phép chọn 1 ô cũ để xóa vĩnh viễn rồi lưu mới (`DeleteAndSaveBattleToSlot()`).
-- Nạp lại (`Continue` / `F9` / nút `Nạp`): `JsonSaveStorage.GetSaveSlots()` quét an toàn cả 5 ô (một ô hỏng đánh dấu `SaveSlotStatus.Corrupted` không ảnh hưởng các ô hợp lệ khác); chọn ô hợp lệ gọi `LoadBattleFromSlot()` kiểm chứng schema & bất biến miền; nếu tệp hỏng/bị sửa sai ném `SaveCorruptedException` và thông báo thân thiện mà không crash ứng dụng.
+- Lưu ở `PlayerPhase` (`F5` / nút `Lưu` / Pause → Save): mở `SaveLoadModalPanel` hiển thị đủ **5 ô lưu độc lập (`save_slot_1.json` .. `save_slot_5.json`)**, cho nhập tên tùy chỉnh (mặc định `"Màn X - Lượt Y"`). `BattleSession.CreateSnapshot()` đóng gói đầy đủ `levelId`, `unlockedLevelIndex`, `campaignTotalScore`, `currentRound`, **`difficulty`**, **`defenseStructure`** (`id`, `displayName`, `q`, `r`, `maxHp`, `currentHp`, `def`), `battleMetrics`, `playerTacticalSkillStates`, `initialSquadDeployment`, và toàn bộ `units[]` (kèm `movePoints`, `remainingMovePoints`, `hasMoved`, `hasActed`, `isEnragedPhase`, `skillStates` gồm `usesUsed`, `activeBuffs` gồm `remainingBlocks`/`consumeOnAttack`) rồi ghi nguyên tử `.tmp` qua `JsonSaveStorage.SaveBattleToSlot()`. Khi cả 5 ô đều đầy, modal cho phép chọn 1 ô cũ để xóa vĩnh viễn rồi lưu mới (`DeleteAndSaveBattleToSlot()`).
+- Nạp lại (`Tải trận đã lưu` / `F9` / nút `Nạp`): `JsonSaveStorage.GetSaveSlots()` quét an toàn cả 5 ô (một ô hỏng đánh dấu `SaveSlotStatus.Corrupted` không ảnh hưởng các ô hợp lệ khác); chọn ô hợp lệ gọi `LoadBattleFromSlot()` kiểm chứng schema & bất biến miền; nếu tệp hỏng/bị sửa sai ném `SaveCorruptedException` và thông báo thân thiện mà không crash ứng dụng.
 
 #### `UC06` — Tổng kết Thắng / Thua & Chuyển màn
 - `VictoryEvaluator` chuyển pha sang `TurnPhase.Victory` hoặc `TurnPhase.Defeat`, phát `OnBattleEnded(outcome, breakdown)`.
 - `HudView.FormatVictorySummary(breakdown)` hiển thị chi tiết 5 hạng mục điểm (`BaseClearScore`, `Kills`, `Survivors`, `ParTurnSaved`, `Flank`).
-- Khi `Victory`: mở khóa màn kế tiếp và ghi Top 10 qua `HighScoreService.SubmitScore()`.
+- Khi `Victory`: mở khóa màn kế tiếp và ghi Top 10 riêng cho màn vừa thắng qua `HighScoreService.SubmitScore()`.
 
-#### `UC07` — Xem Bảng Xếp hạng Điểm cao (High Scores)
-- Đọc tối đa 10 bản ghi từ `highscores.json`, sắp xếp chuẩn `R11` (`score` giảm → `turnsUsed` tăng → `achievedAt` mới). Xử lý an toàn cả khi chưa có tệp lẫn khi tệp hỏng (`SaveCorruptedException`).
+#### `UC07` — Xem Bảng Xếp hạng 7 Tab Kiểu Chrome (High Scores)
+- Đọc Top 10 bản ghi độc lập từng màn (`level_01..level_07`) từ `highscores.json` (`schemaVersion: "2.0"`, tự di trú `v1.0`), sắp xếp chuẩn `R11` (`score` giảm → `turnsUsed` tăng → `achievedAt` mới). `HighScoresPanel` hiển thị thanh **7 Tab kiểu Google Chrome (`Màn 1`..`Màn 7`)** nối liền khung danh sách; hỗ trợ đặt lại riêng từng màn (`ResetScoresForLevel`). Xử lý an toàn cả khi chưa có tệp lẫn khi tệp hỏng (`SaveCorruptedException`).
 
 ---
 
@@ -107,11 +107,11 @@ flowchart TD
 
 | Mã UC | Tầng `App` (Thin Adapters) | Tầng `Data` (JSON I/O) | Tầng `Core` (Pure C# — 0 `UnityEngine`) |
 | :--- | :--- | :--- | :--- |
-| **UC01** | `BattleController`, `HudView`, `AudioController`, `AudioMixState` | `JsonBalanceLoader` | `BalanceConfig` |
-| **UC02** | `BattleController`, `BattleView`, `HudView`, `UnityInputAdapter` | `JsonLevelLoader`, `JsonBalanceLoader` | `LevelDefinition`, `SquadSetupValidator`, `UnitFactory`, `BattleSession`, `TurnManager` |
-| **UC03** | `BattleController`, `UnityInputAdapter` (`IInputProvider`), `BattleView`, `HudView`, `AudioController` (`IGameObserver`) | *(Không I/O trong lượt)* | `TurnManager`, `BattleSession`, `HexGrid`, `Unit` (6 lớp), `RuleEngine` (7 Decorators), `Pathfinder`, `MoveValidator`, `ISkill` (9 lớp), `IAIStrategy` (3 lớp) |
+| **UC01** | `BattleController`, `HudView`, `AudioController`, `AudioMixState` | `JsonBalanceLoader`, `JsonSaveStorage` (`campaign_profile.json`) | `BalanceConfig`, `CampaignProfile`, `DifficultyLevel`, `DifficultyConfig` |
+| **UC02** | `BattleController`, `BattleView`, `HudView`, `Level1TutorialView`, `UnityInputAdapter` | `JsonLevelLoader`, `JsonBalanceLoader` | `LevelDefinition`, `DefenseObjectiveDefinition`, `SquadSetupValidator`, `UnitFactory`, `BattleSession`, `TurnManager` |
+| **UC03** | `BattleController`, `UnityInputAdapter` (`IInputProvider`), `BattleView`, `HudView`, `AudioController` (`IGameObserver`) | *(Không I/O trong lượt)* | `TurnManager`, `BattleSession`, `HexGrid`, `Unit` (6 lớp), `DefenseStructure`, `RuleEngine` (7 Decorators), `Pathfinder`, `MoveValidator`, `ISkill` (9 lớp), `IAIStrategy` (3 lớp) |
 | **UC04** | `BattleController`, `HudView`, `AudioController` | `JsonLevelLoader` (khi `Restart`) | `TurnManager`, `BattleSession` |
-| **UC05** | `BattleController`, `HudView` | `JsonSaveStorage` (`ISaveStorage`), `JsonLevelLoader` | `BattleSnapshot`, `BattleSession`, `SaveCorruptedException` |
+| **UC05** | `BattleController`, `HudView` | `JsonSaveStorage` (`ISaveStorage`), `JsonLevelLoader` | `BattleSnapshot`, `DefenseStructureSnapshot`, `BattleSession`, `SaveCorruptedException` |
 | **UC06** | `BattleController`, `HudView`, `AudioController` | `JsonSaveStorage` (`ISaveStorage`) | `VictoryEvaluator`, `ScoreCalculator`, `HighScoreService`, `ScoreBreakdown` |
 | **UC07** | `BattleController`, `HudView` | `JsonSaveStorage` (`ISaveStorage`) | `HighScoreService`, `HighScoreEntry` |
 
@@ -123,8 +123,8 @@ flowchart TD
 | **Màn 2** | `12×8` (`96` ô) | `4 : 5` (`0.98×`) | `Elimination` (`14 / 26`) | `80%` (`4 TH`) | Rừng `Forest` dày (`+3 DEF`, `2 MP`), `Archer` trên đồi + `RetreatShot`, chống lao mù vào rừng. |
 | **Màn 3** | `12×9` (`108` ô) | `5 : 6` (`1.00×`) | `Elimination` (`16 / 30`) | `83%` (`5 TH`) | Cụm 7 `Hill` + 2 `Archer` + 2 `Shield` địch; cần `PiercingThrust (-1 MP)` xuyên tuyến & AoE phá cụm. |
 | **Màn 4** | `13×9` (`117` ô) | `5 : 7` (`1.02×`) | `Elimination` (`18 / 32`) | `86%` (`6 TH`) | Hẻm `Obstacle` kẹp gọng kìm, địch đủ 5 lớp; chống tuyệt đối đội hình đơn sắc. |
-| **Màn 5** | `13×10` (`130` ô) | `5 : 7` (`1.02×`) | **`Defense`** `(0,4)` `10` lượt (`10 / 14`) | `57%` (`4 TH`) | Đảo chiều sang Thủ thành: AI chấm `+500` cho `defensePoint`, buộc dùng `Shield` + `GuardSkill` chặn cổng. |
-| **Màn 6** | `14×10` (`140` ô) | `6 : 9` (`1.05×`) | **`Defense`** `(1,5)` `12` lượt (`12 / 16`) | `67%` (`6 TH`) | Pháo đài 2 cánh Bắc–Nam (9 địch), ép tách 6 quân giữ 2 hướng & xoay trục hỏa lực. |
+| **Màn 5** | `13×10` (`130` ô) | `5 : 7` (`1.02×`) | **`Defense`** `Cổng Thành Phía Bắc (0,4)` `260 HP / 10 DEF`, `10` lượt (`10 / 14`) | `57%` (`4 TH`) | Thủ thành công trình cố định có HP/DEF: AI công thành (`ScoreDefenseStructureAttack`), buộc dùng `Shield` + `GuardSkill` bảo vệ Cổng thành. |
+| **Màn 6** | `14×10` (`140` ô) | `6 : 9` (`1.05×`) | **`Defense`** `Pháo Đài Trung Tâm (1,5)` `320 HP / 12 DEF`, `12` lượt (`12 / 16`) | `67%` (`6 TH`) | Pháo đài 2 cánh Bắc–Nam (9 địch), ép tách 6 quân giữ 2 hướng & triệt xạ thủ bắn Pháo đài. |
 | **Màn 7** | `15×11` (`165` ô) | `6 : 7` (`1.05×` Boss / `1.03×` hộ vệ) | **`BossKill`** `B01` (`22 / 38`) | `86%` (`5 TH + 1 Boss`) | Thành 2 lớp, `BossUnit` (`294 HP`) + `BossAI` đổi Pha 2 tại `HP <= 50%` (`<= 147 HP`, `HealSkill`, `SiegeQuake`, săn `Archer`). |
 
 ---
@@ -158,15 +158,16 @@ flowchart TD
 | **`HexTile`** | `sealed class` | `CanPassThrough(Unit mover)` (chặn `Obstacle` và mọi đơn vị khác kể cả đồng minh), `CanStopOn()`, `PlaceUnit(Unit)`, `RemoveUnit()`. | Không bao giờ cho đặt quân lên `Obstacle` hoặc đè lên `_occupant != null`. |
 | **`HexGrid`** | `sealed class` | `IsInBounds`, `IsInPlayerDeploymentZone` (2 cột đầu `0 <= col < 2`), `GetTile`, `GetNeighborTiles`, `PlaceUnit`, `MoveUnit`, `RemoveUnit`, `IsFlanking`. | `_width > 0`, `_height > 0`; phơi bày `Tiles` dạng `IReadOnlyDictionary<HexCoord, HexTile>`. |
 | **`StatusBuff`** | `sealed class` | Hỗ trợ 4 loại `BuffType` (`Guarding`, `AttackBoost`, `DamageImmunity`, `MovePenalty`): `TickRound()` (hỗ trợ `IsPendingNextTurn` kích hoạt ở lượt kế tiếp cho `PiercingThrust`), `TryConsumeHitBlock()`, `HasDamageBlock`, `GrantsDamageImmunity`, `MovePointsPenalty`, `IsActiveThisTurn`, `IsExpired`. | `_remainingRounds >= 0`, `_remainingBlocks >= 0`, `_movePointsPenalty >= 0`, `0 <= _damageReduction <= 1`. |
-| **`CampaignProfile`** | `sealed class` | Quản lý định danh chỉ huy (`TryValidatePlayerName` 1..20 ký tự sau trim, `SetPlayerName`) và tiến trình mở khóa tuần tự (`IsLevelUnlocked`, `UnlockNextLevelAfterVictory`, `TryUnlockAllLevelsWithCode("202418848")`, `EnsureUnlockedAtLeast`). | `1 <= _playerName.Length <= 20`, `1 <= _unlockedLevelIndex <= 7`. |
+| **`CampaignProfile`** | `sealed class` | Quản lý định danh chỉ huy (`TryValidatePlayerName` 1..20 ký tự sau trim, `SetPlayerName`), tiến trình mở khóa tuần tự (`IsLevelUnlocked`, `UnlockNextLevelAfterVictory`, `TryUnlockAllLevelsWithCode("202418848")`), **Độ khó (`Difficulty`, `SetDifficulty`)** và **cờ hoàn thành hướng dẫn lần đầu (`HasCompletedSquadPrepTutorial`, `HasCompletedBattleTutorial`)**. | `1 <= _playerName.Length <= 20`, `1 <= _unlockedLevelIndex <= 7`, `Enum.IsDefined(DifficultyLevel)`. |
+| **`DefenseStructure` & `DefenseObjectiveDefinition`** | `sealed class` | Công trình Thành trì / Cổng thành cố định trong màn Thủ thành (`DisplayName`, `Position`, `MaxHp`, `CurrentHp`, `Def`, `TakeDamage(int)`, `RestoreHp(int)`, `IsAlive`, `IsDestroyed`). | `MaxHp > 0`, `Def >= 0`, `0 <= CurrentHp <= MaxHp`. |
 | **`SkillBase`** | `abstract class : ISkill` | Quản lý `Cooldown`, `MaxUsesPerBattle` (`UsesUsed`), `EndsCasterTurn`, `ConsumeUseAndTriggerCooldown()`, `TickCooldown()`, `RestoreState(int cooldown, int usesUsed)`. | `0 <= _currentCooldown <= _maxCooldown`, `_usesUsed >= 0`. |
 | **`TacticalAoESkillBase`** | `abstract class : SkillBase` | Lớp cơ sở DRY cho các kỹ năng AoE tầm xa toàn bàn cờ (`StoneBarrageSkill`, `FireArrowVolleySkill`): kiểm tra tầm, gom ô trong `aoeRadius`, tính `PreviewEffect` & thực thi `Execute` thuần sát thương không biến đổi địa hình. | `_baseDamage > 0`, `_aoeRadius >= 0`. |
 | **7 Kỹ năng Đơn vị + 2 Kỹ năng Chiến thuật** | `sealed class` | `HealSkill`, `AttackBuffSkill` (`"BladeFocusSkill"`), `WhirlwindSkill`, `PiercingThrustSkill`, `RetreatShotSkill`, `GuardSkill`, `SiegeQuakeSkill`, `StoneBarrageSkill`, `FireArrowVolleySkill`. | Mỗi lớp cài đặt 1 cơ chế chiến thuật riêng biệt, không có `override` rỗng. |
-| **`BattleMetrics`**, **`BattleSession`**, **`BattleSnapshot`** | `sealed class` | Quản lý toàn vẹn trạng thái trận đấu, tập quân sống/chết, kỹ năng chiến thuật, pha `SquadPrep` và đóng gói/khôi phục snapshot 100% (bao gồm `movePoints`, `remainingMovePoints`, `hasMoved`). | `_currentRound >= 1`, không trùng `instanceId`, không trùng tọa độ quân còn sống. |
+| **`BattleMetrics`**, **`BattleSession`**, **`BattleSnapshot`** | `sealed class` | Quản lý toàn vẹn trạng thái trận đấu, tập quân sống/chết, Thành trì Thủ thành (`DefenseStructure`), Độ khó (`Difficulty`), kỹ năng vừa hồi chiêu (`RecentlyReadySkillKeys`), kỹ năng chiến thuật, pha `SquadPrep` và đóng gói/khôi phục snapshot 100% (`DefenseStructureSnapshot`, `Difficulty`, `RemainingMovePoints`). | `_currentRound >= 1`, không trùng `instanceId`, không trùng tọa độ quân còn sống hay Thành trì còn sống. |
 
-### 2.3. Enum giàu nghĩa ($\ge 3$ giá trị — 13 Enum) & Cây Ngoại lệ (4 lớp)
+### 2.3. Enum giàu nghĩa ($\ge 3$ giá trị — 14 Enum) & Cây Ngoại lệ (4 lớp)
 
-- **13 Enum giàu nghĩa:** `UnitClass` (6), `WeaponType` (6), `TerrainType` (4), `ObjectiveType` (3), `TurnPhase` (5), `AIType` (3), `SkillType` (9), `BuffType` (4), `TriangleRelation` (3), `AIActionType` (3), `BattleOutcome` (3), `BattleCommandType` (8), `MoveBlockReason` (9). *(Loại `Faction` 2 giá trị khỏi định mức Khóa 1).*
+- **14 Enum giàu nghĩa:** `UnitClass` (6), `WeaponType` (6), `TerrainType` (4), `ObjectiveType` (3), `TurnPhase` (5), `AIType` (3), **`DifficultyLevel` (3: `Easy`, `Normal`, `Hard`)**, `SkillType` (9), `BuffType` (4), `TriangleRelation` (3), `AIActionType` (3), `BattleOutcome` (3), `BattleCommandType` (8), `MoveBlockReason` (9). *(Loại `Faction` 2 giá trị khỏi định mức Khóa 1).*
 - **Cây Ngoại lệ (`Core/Exceptions/`):** `GameException` (`abstract`) → `InvalidMoveException`, `InvalidLevelDataException`, `SaveCorruptedException`.
 
 ---
@@ -266,23 +267,23 @@ FUNCTION FindShortestPathFrom(grid: HexGrid, unit: Unit, start: HexCoord, goal: 
 ### 3.2. Thuật toán 2: Tactical AI Decision & Target Scoring (`AIStrategyBase` + 3 AI)
 
 #### a) Khung Template Method (`AIStrategyBase.DecideAction`)
-1. Bảo vệ biên: nếu `!unit.IsAlive || unit.HasActed || enemies.Count == 0` → trả `AIAction.CreateWait(unit.Position)`.
+1. Bảo vệ biên: nếu `!unit.IsAlive || unit.HasActed || (enemies.Count == 0 && !hasAliveDefenseObjective)` → trả `AIAction.CreateWait(unit.Position)`.
 2. Tập vị trí ứng viên $V_{\text{move}} = \{\text{unit.Position}\} \cup \text{SortDeterministic}(\text{Pathfinder.GetReachableTiles}(grid, unit))$.
 3. Với mỗi `pos ∈ V_move`:
-   - Tính `posScore = ScorePosition(session, unit, pos, tile, enemies)`.
-   - Duyệt mọi `target ∈ enemies` nằm trong `[MinRange, unit.GetEffectiveMaxRange(tile.TerrainType)]`: gọi `RuleEngine.CalculateAttackPreview(...)`, chấm `posScore + ScoreAttack(...)`.
-   - Duyệt mọi `skill ∈ unit.Skills` đang `IsReady`: thu thập tọa độ mục tiêu hợp lệ theo `SkillType` (`Self`, `Ally`, `Enemy`, `Line`), gọi `skill.PreviewEffect(...)`, chấm `posScore + ScoreSkill(...)` (chỉ xét nếu `skillScore > 0`).
+   - Tính `posScore = ScorePosition(session, unit, pos, tile, enemies)` (gồm định hướng tiếp cận `DefenseStructure` ở màn `Defense`).
+   - Duyệt mọi `target ∈ enemies` (và `session.DefenseStructure` nếu còn sống ở màn `Defense` trong tầm `[MinRange, effectiveMaxRange]`): gọi `RuleEngine.CalculateAttackPreview(...)` / `CalculateStructureAttackDamage(...)`, chấm `posScore + ScoreAttack(...)` (hoặc `ScoreDefenseStructureAttack(...)`, nhân hệ số `DifficultyConfig.AiTacticalFocusMultiplier`).
+   - Duyệt mọi `skill ∈ unit.Skills` đang `IsReady`: thu thập tọa độ mục tiêu hợp lệ theo `SkillType` (`Self`, `Ally`, `Enemy`, `Line`), gọi `skill.PreviewEffect(...)`, chấm `posScore + ScoreSkill(...) + DifficultyConfig.AiSkillUsageBonus` (chỉ xét nếu `skillScore > 0`).
    - Cập nhật `bestAction` bằng phá hòa tất định (`totalScore` → `Attack > UseSkill > Wait` → `targetCoord (R, Q)` → `pos (R, Q)`).
-4. Nếu `bestAction != null` → trả `bestAction`; ngược lại gọi `DecideFallbackMove(...)` tiến sát mục tiêu ưu tiên (hoặc `defensePoint` ở màn `Defense`).
+4. Nếu `bestAction != null` → trả `bestAction`; ngược lại gọi `DecideFallbackMove(...)` tiến sát mục tiêu ưu tiên (hoặc các ô trong tầm công phá `DefenseStructure` ở màn `Defense`).
 
 #### b) Bảng Trọng số Khớp 100% Mã nguồn (`AggressiveAI.cs`, `TriangleHunterAI.cs`, `BossAI.cs`)
 
 | Hàm chấm điểm | `AggressiveAI` | `TriangleHunterAI` | `BossAI` (Pha 1 vs Pha 2 `HP <= 50%`) |
 | :--- | :--- | :--- | :--- |
-| **`ScorePosition`** | `DefensePoint`: **`+500`** (`-2.5×dist`); `Hill`: `+3` | `DefensePoint`: **`+500`** (`-2.5×dist`); `Hill`: `+25` (nếu tăng tầm như `Archer`) / `+15`; `Forest`: `+15`; `!CanMeleeCounter`: `-25/địch kề` | Pha 1: `Hill +10`.<br/>Pha 2: `Forest +25`, `Hill +20`. |
-| **`ScoreAttack`** | `dmg×1.5`, `Lethal +100`, `Flank +10`, `-0.25×counter` | `dmg×1.5`, `Advantage +35`, `Disadvantage -30`, `Flank +20`, `Lethal +120`, `-0.80×counter` | Pha 1: `dmg×1.5`, `Flank +20`, `Lethal +110`, `-0.35×counter`.<br/>Pha 2: `Lethal +160`, `missingHpRatio×45`, `!CanMeleeCounter +35`, `-0.70×counter`. |
-| **`ScoreSkill`** | `Whirlwind`: `dmg×1.45 + 1.2×heal` (`+25` nếu >= 2 mục tiêu); `Piercing`: `dmg×1.45 + 6×targets` (`+30` nếu >= 2 mục tiêu); `Heal`: `+55` khi `HP <= 40%`; `Guard`: `+42 + 14×(count-1)`; `AttackBuff`: `+105`; `RetreatShot`: `dmg×1.45 + 12` | `Whirlwind`: `dmg×1.4 + 1.5×heal` (`+40` khi $\ge 2$ mục tiêu); `Piercing`: `dmg×1.4 + 8×targets` (`+45` khi $\ge 2$ mục tiêu); `Heal`: `65 + missing×40` (đồng minh `<= 50% HP`); `Guard`: `55 + 20×(count-1)`; `AttackBuff`: `+110`; `RetreatShot`: `dmg×1.45 + 22 + 6×retreatDist` | Pha 2: **`Heal +150`** (`HP <= 45%`), **`SiegeQuake +140 + dmg×1.3`** (nếu chưa có buff giảm sát thương).<br/>Chung: `SiegeQuake` $\ge 2$ mục tiêu `dmg×1.5 + 45`; Pha 1 $\ge 1$ mục tiêu `dmg×1.4 + 15`. |
-| **`DecideFallbackMove`** | Tiến về địch gần nhất (hoặc `defensePoint` nếu `distToDef <= distToEnemy + 3`), `preferCover = false`. | Ưu tiên mục tiêu có lợi thế Tam giác (`+35/-25 - 8×dist`) hoặc `defensePoint` nếu `distToDef <= bestTargetDist + 2`, `preferCover = true`. | Pha 1: địch gần nhất (`preferCover = false`).<br/>Pha 2: mục tiêu `!CanMeleeCounter (+30)` & thấp máu (`+40×missingRatio - 10×dist`), `preferCover = true`. |
+| **`ScorePosition`** | Khoảng cách `DefenseStructure`: `-2.5×dist×focus`; `Hill`: `+3` | Khoảng cách `DefenseStructure`: `-2.5×dist×focus`; `Hill`: `+25` (tăng tầm `Archer`) / `+15`; `Forest`: `+15`; `!CanMeleeCounter`: `-25/địch kề` | Pha 1: `Hill +10`.<br/>Pha 2: `Forest +25`, `Hill +20`. |
+| **`ScoreAttack`** | `dmg×1.5`, `Lethal +100`, `Flank +10`, `-0.25×counter`; đánh Thành trì: `(145 + dmg×3.2)×focus` (`+650` nếu phá hủy) | `(dmg×1.5 + Advantage +35/-30 + Flank +20 + Lethal +120) × focus`, `-0.80×counter`; đánh Thành trì qua `ScoreDefenseStructureAttack` | Pha 1: `dmg×1.5`, `Flank +20`, `Lethal +110`, `-0.35×counter`.<br/>Pha 2: `Lethal +160`, `missingHpRatio×45`, `!CanMeleeCounter +35`, `-0.70×counter`. |
+| **`ScoreSkill`** | Cộng `aiSkillUsageBonus` (`Easy -40`, `Normal 0`, `Hard +25`); `Whirlwind`, `Piercing`, `Heal`, `Guard`, `AttackBuff`, `RetreatShot` | Cộng `aiSkillUsageBonus` (`Easy -40`, `Normal 0`, `Hard +25`); ưu tiên `Whirlwind +40`, `Piercing +45`, `Heal` đồng minh, `Guard`, `AttackBuff`, `RetreatShot` | Pha 2: **`Heal +150`** (`HP <= 45%`), **`SiegeQuake +140 + dmg×1.3`** (nếu chưa có buff giảm sát thương).<br/>Chung: `SiegeQuake` $\ge 2$ mục tiêu `dmg×1.5 + 45`; Pha 1 $\ge 1$ mục tiêu `dmg×1.4 + 15`. |
+| **`DecideFallbackMove`** | Tiến về địch gần nhất hoặc ô kề công thành (`FindBestDefenseStructureApproachGoal`), `preferCover = false`. | Ưu tiên mục tiêu có lợi thế Tam giác (`+35/-25 - 8×dist`) hoặc tiến vào tầm công phá `DefenseStructure` (`stepOntoGoalAllowed = false`), `preferCover = true`. | Pha 1: địch gần nhất (`preferCover = false`).<br/>Pha 2: mục tiêu `!CanMeleeCounter (+30)` & thấp máu (`+40×missingRatio - 10×dist`), `preferCover = true`. |
 
 #### c) Độ phức tạp Thời gian & Không gian
 - Với $V \le 165$, $R = \lvert V_{\text{move}} \rvert \le 37$ (`MovePoints <= 3`), $U_P \le 6$, $U_E \le 9$, $S = 2$:

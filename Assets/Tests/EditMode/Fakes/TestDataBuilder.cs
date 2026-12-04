@@ -152,7 +152,8 @@ namespace HexStrategy.Tests.EditMode.Fakes
             int baseClearScore = 500,
             HexCoord? defensePoint = null,
             IReadOnlyList<SpecialTileDefinition> specialTiles = null,
-            TurnPhase initialPhase = TurnPhase.PlayerPhase)
+            TurnPhase initialPhase = TurnPhase.PlayerPhase,
+            DifficultyLevel difficulty = DifficultyLevel.Normal)
         {
             LevelDefinition level = CreateCustomLevel(
                 width,
@@ -165,7 +166,7 @@ namespace HexStrategy.Tests.EditMode.Fakes
                 defensePoint,
                 specialTiles);
             var factory = new UnitFactory(balance, new RuleEngine(balance));
-            return new BattleSession(level, balance, factory.CreatePlayerTacticalSkills(), initialPhase);
+            return new BattleSession(level, balance, factory.CreatePlayerTacticalSkills(), initialPhase, difficulty);
         }
 
         public static TurnManager CreateTurnManager(

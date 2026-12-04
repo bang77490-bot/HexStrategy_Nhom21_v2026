@@ -50,7 +50,7 @@ namespace HexStrategy.Tests.EditMode.UnitTests
                 }
             }
 
-            Assert.That(checkedCount, Is.EqualTo(13));
+            Assert.That(checkedCount, Is.EqualTo(14));
         }
 
         [Test]
@@ -159,6 +159,32 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             Color frameEdge = framePixels[(frameSpec.Height - 2) * frameSpec.Width + (frameSpec.Width / 2)];
             Assert.That(frameCenter.a, Is.EqualTo(0f).Within(0.01f));
             Assert.That(frameEdge.a, Is.GreaterThan(0.75f));
+
+            // 7. ChromeTab must have rounded transparent upper shoulders and seamless bottom edge
+            UiSpriteSpec tabSpec = ProceduralUiSpriteFactory.GetSpec(UiSpriteKind.ChromeTab);
+            Color[] tabPixels = ProceduralUiSpriteFactory.GeneratePixels(UiSpriteKind.ChromeTab);
+            Color tabTopLeft = tabPixels[(tabSpec.Height - 1) * tabSpec.Width];
+            Color tabCenter = tabPixels[(tabSpec.Height / 2) * tabSpec.Width + (tabSpec.Width / 2)];
+            Color tabBottomCenter = tabPixels[2 * tabSpec.Width + (tabSpec.Width / 2)];
+            Assert.That(tabTopLeft.a, Is.EqualTo(0f).Within(0.01f), "ChromeTab top-left corner must be transparent.");
+            Assert.That(tabCenter.a, Is.GreaterThan(0.95f), "ChromeTab interior must be opaque.");
+            Assert.That(tabBottomCenter.a, Is.GreaterThan(0.95f), "ChromeTab bottom center connects flush with panel.");
+
+            // 8. Medieval GameLogo, Defense Keep structure, and Cooldown Ready star sprites
+            Color[] logoPixels = ProceduralHexSpriteFactory.GenerateGameLogoPixels(256);
+            Assert.That(logoPixels.Length, Is.EqualTo(256 * 256));
+            Assert.That(logoPixels[0].a, Is.EqualTo(0f).Within(0.01f), "GameLogo outer corner must stay transparent.");
+            Assert.That(logoPixels[128 * 256 + 128].a, Is.GreaterThan(0.95f), "GameLogo central crest must be opaque.");
+
+            Color[] keepPixels = ProceduralHexSpriteFactory.GenerateDefenseStructurePixels(192);
+            Assert.That(keepPixels.Length, Is.EqualTo(192 * 192));
+            Assert.That(keepPixels[0].a, Is.EqualTo(0f).Within(0.01f));
+            Assert.That(keepPixels[96 * 192 + 96].a, Is.GreaterThan(0.95f));
+
+            Color[] starPixels = ProceduralHexSpriteFactory.GenerateReadyStarPixels(64);
+            Assert.That(starPixels.Length, Is.EqualTo(64 * 64));
+            Assert.That(starPixels[0].a, Is.EqualTo(0f).Within(0.01f));
+            Assert.That(starPixels[32 * 64 + 32].a, Is.GreaterThan(0.95f));
         }
     }
 }

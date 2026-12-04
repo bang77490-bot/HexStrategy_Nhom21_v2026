@@ -86,6 +86,8 @@ namespace HexStrategy.App.View
         [SerializeField] private Sprite _obstacleTileSprite;
         [Tooltip("Ảnh cờ Điểm Phòng thủ (Defense Point).")]
         [SerializeField] private Sprite _defenseFlagSprite;
+        [Tooltip("Ảnh công trình Thành trì / Cổng thành ở các màn Thủ thành (mục tiêu cần bảo vệ).")]
+        [SerializeField] private Sprite _defenseStructureSprite;
 
         [Header("Optional Unit Sprites")]
         [Tooltip("Ảnh quân Kiếm (Sword). Tự căn theo tỉ lệ NormalUnitHexRatio (~75% ô).")]
@@ -124,6 +126,8 @@ namespace HexStrategy.App.View
         private BattleSession _boundSession;
         private Transform _boardRoot;
         private Transform _vfxRoot;
+        private DefenseStructureVisualHandle _defenseStructureVisual;
+        private int _defenseStructurePlaybackHp;
         private Action<string> _onEnemyActionStatusChanged;
 
         private int _lastFloatingTextFrame = -1;
@@ -183,6 +187,20 @@ namespace HexStrategy.App.View
         {
             EnsureSpriteFactory();
             return _spriteFactory.GetRingSprite();
+        }
+
+        public Sprite GetGameLogoSprite()
+        {
+            EnsureSpriteFactory();
+            return _spriteFactory.GetGameLogoSprite();
+        }
+
+        public Sprite GetDefenseStructureDisplaySprite()
+        {
+            EnsureSpriteFactory();
+            return _defenseStructureSprite != null
+                ? _defenseStructureSprite
+                : _spriteFactory.GetDefenseStructureSprite();
         }
 
         public bool TryGetUnitWorldPosition(string unitId, out Vector3 worldPos)
@@ -304,6 +322,7 @@ namespace HexStrategy.App.View
 
             BuildTiles(session.Grid);
             BuildUnits(session.Units);
+            BuildDefenseStructure(session.DefenseStructure);
         }
 
         public void ClearBoard()
@@ -324,6 +343,8 @@ namespace HexStrategy.App.View
             _reachableMoveCosts.Clear();
             _activeHoverPreviewCoords.Clear();
             _unitVisuals.Clear();
+            _defenseStructureVisual = null;
+            _defenseStructurePlaybackHp = 0;
             _boundSession = null;
             _lastSkillFrame = -1;
             _lastSkillCasterId = null;
@@ -339,9 +360,26 @@ namespace HexStrategy.App.View
 
             if (_boardRoot != null)
             {
-                Destroy(_boardRoot.gameObject);
+                DestroySafe(_boardRoot.gameObject);
                 _boardRoot = null;
                 _vfxRoot = null;
+            }
+        }
+
+        private static void DestroySafe(UnityEngine.Object obj)
+        {
+            if (obj == null)
+            {
+                return;
+            }
+
+            if (Application.isPlaying)
+            {
+                Destroy(obj);
+            }
+            else
+            {
+                DestroyImmediate(obj);
             }
         }
 
@@ -542,6 +580,8 @@ namespace HexStrategy.App.View
             {
                 RefreshUnitVisual(units[i]);
             }
+
+            RefreshDefenseStructureVisual();
         }
 
         public void OnUnitMoved(string unitId, IReadOnlyList<HexCoord> path)
@@ -634,6 +674,11 @@ namespace HexStrategy.App.View
 
             ClearHighlights();
             RefreshAllUnits();
+            if (phase == TurnPhase.PlayerPhase)
+            {
+                SpawnCooldownReadyPulses();
+            }
+
             _onEnemyActionStatusChanged?.Invoke(null);
             ForwardTurnChanged(round, phase);
         }
@@ -717,13 +762,47 @@ namespace HexStrategy.App.View
                 return;
             }
 
+            Unit attacker = !string.IsNullOrEmpty(attackerId) ? _boundSession.GetUnitById(attackerId) : null;
+            if (_boundSession.DefenseStructure != null &&
+                string.Equals(targetId, _boundSession.DefenseStructure.Id, StringComparison.Ordinal))
+            {
+                DefenseStructure structure = _boundSession.DefenseStructure;
+                HexCoord structureCoord = structure.Position;
+                if (isPlayback)
+                {
+                    _defenseStructurePlaybackHp = Mathf.Max(0, _defenseStructurePlaybackHp - damage);
+                    RefreshDefenseStructureVisual(_defenseStructurePlaybackHp);
+                }
+                else
+                {
+                    RefreshDefenseStructureVisual();
+                }
+
+                if (attacker != null)
+                {
+                    HexCoord atkCoord = ResolveVisualCoord(attackerId, attacker.Position, isPlayback);
+                    PlayDirectAttackVfx(attacker, atkCoord, structureCoord, isCounter: false, isFlanking: false);
+                }
+                else
+                {
+                    FlashTile(structureCoord, new Color(1.0f, 0.28f, 0.24f, 0.65f), 0.45f);
+                }
+
+                TriggerDefenseStructureHitShake(0.11f, 0.28f);
+                SpawnFloatingText(
+                    structureCoord,
+                    $"-{damage} THÀNH TRÌ!",
+                    new Color(1.0f, 0.34f, 0.22f, 1f),
+                    0.90f,
+                    scaleMultiplier: 1.08f);
+                return;
+            }
+
             Unit target = _boundSession.GetUnitById(targetId);
             if (target == null)
             {
                 return;
             }
-
-            Unit attacker = !string.IsNullOrEmpty(attackerId) ? _boundSession.GetUnitById(attackerId) : null;
             HexCoord targetCoord = ResolveVisualCoord(targetId, target.Position, isPlayback);
             HexCoord attackerCoord = attacker != null
                 ? ResolveVisualCoord(attackerId, attacker.Position, isPlayback)
@@ -864,6 +943,24 @@ namespace HexStrategy.App.View
 
         private void PlayUnitDefeatedVisual(string unitId)
         {
+            if (_boundSession != null &&
+                _boundSession.DefenseStructure != null &&
+                string.Equals(unitId, _boundSession.DefenseStructure.Id, StringComparison.Ordinal) &&
+                _defenseStructureVisual != null)
+            {
+                RefreshDefenseStructureVisual(0);
+                if (_defenseStructureVisual.Root != null)
+                {
+                    Vector3 deathPos = new Vector3(
+                        _defenseStructureVisual.Root.position.x,
+                        _defenseStructureVisual.Root.position.y,
+                        -0.25f);
+                    SpawnRingBurst(deathPos, 0.45f, 1.95f, new Color(0.95f, 0.24f, 0.18f, 0.92f), 0.58f);
+                }
+
+                return;
+            }
+
             if (_unitVisuals.TryGetValue(unitId, out UnitVisualHandle handle))
             {
                 _activeMoveAnimations.RemoveAll(anim => anim.UnitId == unitId);

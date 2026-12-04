@@ -26,7 +26,7 @@ namespace HexStrategy.Core.Rules
             }
 
             int aliveEnemies = session.GetAliveUnits(Faction.Enemy).Count;
-            bool defensePointCaptured = IsDefensePointCaptured(session);
+            bool defenseObjectiveDestroyed = IsDefenseObjectiveDestroyed(session);
 
             switch (session.ObjectiveType)
             {
@@ -39,14 +39,17 @@ namespace HexStrategy.Core.Rules
                     break;
 
                 case ObjectiveType.Defense:
+                    if (defenseObjectiveDestroyed)
+                    {
+                        return BattleOutcome.Defeat;
+                    }
+
                     if (aliveEnemies == 0)
                     {
                         return BattleOutcome.Victory;
                     }
 
-                    if (isEndOfEnemyPhase &&
-                        session.CurrentRound >= session.TargetTurns &&
-                        !defensePointCaptured)
+                    if (isEndOfEnemyPhase && session.CurrentRound >= session.TargetTurns)
                     {
                         return BattleOutcome.Victory;
                     }
@@ -63,11 +66,6 @@ namespace HexStrategy.Core.Rules
                     break;
             }
 
-            if (session.ObjectiveType == ObjectiveType.Defense && defensePointCaptured)
-            {
-                return BattleOutcome.Defeat;
-            }
-
             if (isEndOfEnemyPhase && session.CurrentRound >= session.MaxTurnLimit)
             {
                 return BattleOutcome.Defeat;
@@ -76,17 +74,14 @@ namespace HexStrategy.Core.Rules
             return BattleOutcome.Ongoing;
         }
 
-        public static bool IsDefensePointCaptured(BattleSession session)
+        public static bool IsDefenseObjectiveDestroyed(BattleSession session)
         {
-            if (session == null || !session.Grid.DefensePoint.HasValue)
+            if (session == null || session.ObjectiveType != ObjectiveType.Defense)
             {
                 return false;
             }
 
-            HexTile defenseTile = session.Grid.GetTile(session.Grid.DefensePoint.Value);
-            return defenseTile.Occupant != null &&
-                   defenseTile.Occupant.IsAlive &&
-                   defenseTile.Occupant.Faction == Faction.Enemy;
+            return session.DefenseStructure != null && session.DefenseStructure.IsDestroyed;
         }
     }
 }

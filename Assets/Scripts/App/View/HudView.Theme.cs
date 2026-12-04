@@ -10,6 +10,12 @@ namespace HexStrategy.App.View
 {
     public sealed partial class HudView
     {
+        private static T GetOrAddComponent<T>(Component target) where T : Component
+        {
+            T existing = target.GetComponent<T>();
+            return existing != null ? existing : target.gameObject.AddComponent<T>();
+        }
+
         private Sprite ResolveUnitSprite(UnitClass unitClass)
         {
             if (_visualSource != null)
@@ -43,6 +49,21 @@ namespace HexStrategy.App.View
         private Sprite ResolveUnitDiscSprite()
         {
             return EnsureFallbackSprites().GetUnitDiscSprite();
+        }
+
+        private Sprite ResolveGameLogoSprite()
+        {
+            if (_gameLogoSprite != null)
+            {
+                return _gameLogoSprite;
+            }
+
+            if (_visualSource != null)
+            {
+                return _visualSource.GetGameLogoSprite();
+            }
+
+            return EnsureFallbackSprites().GetGameLogoSprite();
         }
 
         private ProceduralHexSpriteFactory EnsureFallbackSprites()
@@ -114,6 +135,7 @@ namespace HexStrategy.App.View
             }
 
             if (buttonName == "BtnNewCampaign" ||
+                buttonName == "BtnContinueCampaign" ||
                 buttonName == "BtnStartBattle" ||
                 buttonName == "BtnEndTurn" ||
                 buttonName == "BtnResume" ||
@@ -140,7 +162,10 @@ namespace HexStrategy.App.View
             }
 
             if (buttonName == "BtnMainMenuSettings" ||
+                buttonName == "BtnMainMenuDifficulty" ||
                 buttonName == "BtnBattleSquadPrep" ||
+                buttonName == "BtnReplaySquadTutorial" ||
+                buttonName == "BtnReplayBattleTutorial" ||
                 buttonName == "BtnSkill1" ||
                 buttonName == "BtnSkill2" ||
                 buttonName == "BtnPauseRestart" ||
@@ -191,6 +216,7 @@ namespace HexStrategy.App.View
                 case UiSpriteKind.ButtonBronze: return _customButtonBronzeSprite;
                 case UiSpriteKind.SelectionFrame: return _customSelectionFrameSprite;
                 case UiSpriteKind.DividerLine: return _customDividerLineSprite;
+                case UiSpriteKind.ChromeTab: return _customChromeTabSprite;
                 default: return null;
             }
         }
@@ -232,6 +258,7 @@ namespace HexStrategy.App.View
             ApplyBackdropTheme(_helpReferencePanel, isOverlay: true);
             ApplyBackdropTheme(_saveLoadModalPanel, isOverlay: true);
             ApplyBackdropTheme(_settingsModalPanel, isOverlay: true);
+            ApplyBackdropTheme(_difficultyModalPanel, isOverlay: true);
             ApplyBackdropTheme(_playerNameModalPanel, isOverlay: true);
 
             ApplyPanelCardTheme(_mainMenuPanel, "MenuCard");
@@ -242,6 +269,7 @@ namespace HexStrategy.App.View
             ApplyPanelCardTheme(_helpReferencePanel, "HelpCard");
             ApplyPanelCardTheme(_saveLoadModalPanel, "SaveLoadCard");
             ApplyPanelCardTheme(_settingsModalPanel, "SettingsCard");
+            ApplyPanelCardTheme(_difficultyModalPanel, "DifficultyModalCard");
             ApplyPanelCardTheme(_playerNameModalPanel, "PlayerNameCard");
 
             ApplySubPanelTheme(_combatPreviewPanel);
@@ -294,6 +322,7 @@ namespace HexStrategy.App.View
             ApplyButtonsTheme(_helpReferencePanel);
             ApplyButtonsTheme(_saveLoadModalPanel);
             ApplyButtonsTheme(_settingsModalPanel);
+            ApplyButtonsTheme(_difficultyModalPanel);
             ApplyButtonsTheme(_playerNameModalPanel);
         }
 
@@ -453,6 +482,12 @@ namespace HexStrategy.App.View
             Button[] buttons = panel.GetComponentsInChildren<Button>(includeInactive: true);
             for (int i = 0; i < buttons.Length; i++)
             {
+                if (buttons[i].name.StartsWith("BtnHighScoreTab_", StringComparison.Ordinal) ||
+                    buttons[i].name.StartsWith("BtnDifficulty", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
                 Image img = buttons[i].GetComponent<Image>();
                 if (img == null)
                 {
@@ -605,7 +640,7 @@ namespace HexStrategy.App.View
                 case ObjectiveType.Elimination:
                     return "Tiêu diệt toàn bộ địch";
                 case ObjectiveType.Defense:
-                    return $"Thủ thành giữ chốt {targetTurns} lượt";
+                    return $"Bảo vệ Thành trì ({targetTurns} lượt)";
                 case ObjectiveType.BossKill:
                     return "Hạ gục Thủ lĩnh Công thành (Boss)";
                 default:

@@ -100,13 +100,22 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             Assert.AreEqual(15, levels[6].GridWidth);
             Assert.AreEqual(11, levels[6].GridHeight);
 
-            // Defense levels (level_05 & level_06) require extended hold turns (10 & 12) and forward contested DefensePoints
+            // Defense levels (level_05 & level_06) require extended hold turns (10 & 12) and stationary Keep objectives
             Assert.AreEqual(ObjectiveType.Defense, levels[4].ObjectiveType);
             Assert.AreEqual(10, levels[4].TargetTurns);
             Assert.AreEqual(new HexCoord(0, 4), levels[4].DefensePoint);
+            Assert.IsNotNull(levels[4].DefenseObjective);
+            Assert.AreEqual("Cổng Thành Phía Bắc", levels[4].DefenseObjective.Name);
+            Assert.AreEqual(260, levels[4].DefenseObjective.MaxHp);
+            Assert.AreEqual(10, levels[4].DefenseObjective.Def);
+
             Assert.AreEqual(ObjectiveType.Defense, levels[5].ObjectiveType);
             Assert.AreEqual(12, levels[5].TargetTurns);
             Assert.AreEqual(new HexCoord(1, 5), levels[5].DefensePoint);
+            Assert.IsNotNull(levels[5].DefenseObjective);
+            Assert.AreEqual("Pháo Đài Trung Tâm", levels[5].DefenseObjective.Name);
+            Assert.AreEqual(320, levels[5].DefenseObjective.MaxHp);
+            Assert.AreEqual(12, levels[5].DefenseObjective.Def);
 
             int eliminationCount = 0;
             int defenseCount = 0;
@@ -1136,6 +1145,476 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             {
                 UnityEngine.Object.DestroyImmediate(go);
             }
+        }
+
+        [Test]
+        public void DefenseKeep_SaveLoadSlotAndCleanReplay_PreservesKeepHpDefAndDifficultyThenResetsOnReplay()
+        {
+            // Arrange
+            var go = new GameObject("DefenseKeepSaveLoadTest");
+            try
+            {
+                BattleController bc = go.AddComponent<BattleController>();
+                HudView hud = go.AddComponent<HudView>();
+                GameBootstrap bootstrap = go.AddComponent<GameBootstrap>();
+                var input = go.AddComponent<HexStrategy.App.Input.UnityInputAdapter>();
+                SetPrivateField(bootstrap, "_battleController", bc);
+                SetPrivateField(bootstrap, "_inputAdapter", input);
+                SetPrivateField(bootstrap, "_hudView", hud);
+                bootstrap.BootstrapDependencies(_streamingAssetsRoot, _tempPersistentDir);
+                bootstrap.TryRedeemUnlockCode("202418848", out _);
+                bootstrap.SetDifficulty(DifficultyLevel.Hard);
+
+                LevelDefinition level5 = bootstrap.CampaignLevels[4];
+                var squad = new[]
+                {
+                    new SquadSlotSelection(UnitClass.Shield, level5.PlayerSpawnTiles[0]),
+                    new SquadSlotSelection(UnitClass.Sword, level5.PlayerSpawnTiles[1])
+                };
+                bootstrap.BuildBattleController(level5.LevelId, squad);
+                bc.TurnManager.ConfirmDeployment();
+
+                // Damage Cổng Thành Phía Bắc (260 -> 185 HP)
+                bc.TurnManager.Session.DefenseStructure.TakeDamage(75);
+                Assert.AreEqual(185, bc.TurnManager.Session.DefenseStructure.CurrentHp);
+
+                // Act 1: Save to Slot 2 -> teardown -> reload Slot 2
+                Assert.IsTrue(bc.TryCreatePendingSaveSnapshot(out BattleSnapshot snap, out _));
+                var storage = new JsonSaveStorage(_tempPersistentDir);
+                storage.SaveBattleToSlot(2, snap, "CongBac_185HP");
+
+                bootstrap.OpenMainMenu();
+                Assert.IsTrue(bootstrap.LoadSavedBattleFromSlot(2));
+                BattleSession loadedSession = bc.TurnManager.Session;
+
+                // Act 2: Clean Replay on Level 5 resets Keep HP back to full 260
+                int loadedKeepHp = loadedSession.DefenseStructure.CurrentHp;
+                DifficultyLevel loadedDiff = loadedSession.Difficulty;
+                bootstrap.RestartCurrentBattle();
+                int replayKeepHp = bc.TurnManager.Session.DefenseStructure.CurrentHp;
+
+                // Assert
+                Assert.AreEqual(DifficultyLevel.Hard, loadedDiff);
+                Assert.AreEqual(185, loadedKeepHp);
+                Assert.AreEqual(260, loadedSession.DefenseStructure.MaxHp);
+                Assert.AreEqual(10, loadedSession.DefenseStructure.Def);
+                Assert.AreEqual(260, replayKeepHp);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void HighScores_SchemaV2PersistenceAndLegacyV1Migration_SeparatesTop10ByLevelSafely()
+        {
+            // Arrange — Write a legacy Schema v1.0 flat "entries" JSON to persistentDataPath
+            var storage = new JsonSaveStorage(_tempPersistentDir);
+            string highScoresPath = Path.Combine(_tempPersistentDir, "highscores.json");
+            const string legacyV1Json = @"{
+  ""schemaVersion"": ""1.0"",
+  ""entries"": [
+    { ""playerName"": ""Alpha"", ""levelId"": ""level_01"", ""score"": 1450, ""turnsUsed"": 4, ""survivingUnits"": 4, ""achievedAt"": ""2026-11-01T10:00:00Z"" },
+    { ""playerName"": ""Beta"", ""levelId"": ""level_03"", ""score"": 1920, ""turnsUsed"": 6, ""survivingUnits"": 5, ""achievedAt"": ""2026-11-02T10:00:00Z"" }
+  ]
+}";
+            File.WriteAllText(highScoresPath, legacyV1Json);
+            var service = new HighScoreService(storage);
+
+            // Act 1: Load legacy v1 -> buckets into level_01 & level_03, then submit new score -> saves as Schema v2.0
+            IReadOnlyDictionary<string, IReadOnlyList<HighScoreEntry>> migrated = service.GetTopScoresByLevel();
+            service.SubmitScore(new HighScoreEntry("Gamma", "level_01", 1600, 3, 4, new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc)));
+
+            string upgradedJson = File.ReadAllText(highScoresPath);
+            IReadOnlyDictionary<string, IReadOnlyList<HighScoreEntry>> reloaded = new HighScoreService(new JsonSaveStorage(_tempPersistentDir)).GetTopScoresByLevel();
+
+            // Assert
+            Assert.AreEqual(1, migrated["level_01"].Count);
+            Assert.AreEqual("Alpha", migrated["level_01"][0].PlayerName);
+            Assert.AreEqual(1, migrated["level_03"].Count);
+            Assert.AreEqual("Beta", migrated["level_03"][0].PlayerName);
+
+            Assert.IsTrue(upgradedJson.Contains("\"schemaVersion\": \"2.0\"", StringComparison.Ordinal));
+            Assert.AreEqual(2, reloaded["level_01"].Count);
+            Assert.AreEqual("Gamma", reloaded["level_01"][0].PlayerName);
+            Assert.AreEqual(1, reloaded["level_03"].Count);
+        }
+
+        [Test]
+        public void CampaignProfile_PersistsDifficultyAndFirstTimeTutorialFlags_DisablingAutoReplayOnSecondRun()
+        {
+            // Arrange
+            var go1 = new GameObject("TutorialPersistTest1");
+            var go2 = new GameObject("TutorialPersistTest2");
+            try
+            {
+                BattleController bc1 = go1.AddComponent<BattleController>();
+                HudView hud1 = go1.AddComponent<HudView>();
+                Level1TutorialView tut1 = go1.AddComponent<Level1TutorialView>();
+                GameBootstrap bootstrap1 = go1.AddComponent<GameBootstrap>();
+                var input1 = go1.AddComponent<HexStrategy.App.Input.UnityInputAdapter>();
+                SetPrivateField(bootstrap1, "_battleController", bc1);
+                SetPrivateField(bootstrap1, "_inputAdapter", input1);
+                SetPrivateField(bootstrap1, "_hudView", hud1);
+                SetPrivateField(bootstrap1, "_level1TutorialView", tut1);
+                bootstrap1.BootstrapDependencies(_streamingAssetsRoot, _tempPersistentDir);
+                InvokeBindHudEvents(bootstrap1);
+
+                // First launch opens Level 1 SquadPrep -> tutorial auto-starts!
+                bootstrap1.SetDifficulty(DifficultyLevel.Easy);
+                bootstrap1.OpenSquadPrep("level_01");
+                bool autoStartedSquadFirstTime = tut1.IsActive;
+
+                // Skip/finish SquadPrep tutorial -> persisted
+                tut1.AdvanceStep();
+                tut1.AdvanceStep();
+                tut1.AdvanceStep();
+                tut1.AdvanceStep();
+                Assert.IsFalse(tut1.IsActive);
+
+                // Start Level 1 Battle -> Battle tutorial auto-starts!
+                LevelDefinition level1 = bootstrap1.CampaignLevels[0];
+                bootstrap1.BuildBattleController(level1.LevelId, new[] { new SquadSlotSelection(UnitClass.Sword, level1.PlayerSpawnTiles[0]) });
+                bool autoStartedBattleFirstTime = tut1.IsActive;
+
+                // Advance through all 8 Battle steps cleanly
+                bc1.TurnManager.ConfirmDeployment(); // Step 0 -> Step 1
+                tut1.NotifyFirstPlayerUnitMoved("P01", 1, 2, 3); // Step 1 -> Step 2
+                while (tut1.IsActive)
+                {
+                    tut1.TryAdvanceFromUserInteraction();
+                }
+
+                // Act 2: Second launch with fresh GameBootstrap reads persisted campaign_profile.json
+                BattleController bc2 = go2.AddComponent<BattleController>();
+                HudView hud2 = go2.AddComponent<HudView>();
+                Level1TutorialView tut2 = go2.AddComponent<Level1TutorialView>();
+                GameBootstrap bootstrap2 = go2.AddComponent<GameBootstrap>();
+                var input2 = go2.AddComponent<HexStrategy.App.Input.UnityInputAdapter>();
+                SetPrivateField(bootstrap2, "_battleController", bc2);
+                SetPrivateField(bootstrap2, "_inputAdapter", input2);
+                SetPrivateField(bootstrap2, "_hudView", hud2);
+                SetPrivateField(bootstrap2, "_level1TutorialView", tut2);
+                bootstrap2.BootstrapDependencies(_streamingAssetsRoot, _tempPersistentDir);
+                InvokeBindHudEvents(bootstrap2);
+
+                bootstrap2.OpenSquadPrep("level_01");
+                bool autoStartedSquadSecondTime = tut2.IsActive;
+                bootstrap2.BuildBattleController(level1.LevelId, new[] { new SquadSlotSelection(UnitClass.Sword, level1.PlayerSpawnTiles[0]) });
+                bool autoStartedBattleSecondTime = tut2.IsActive;
+
+                // Assert
+                Assert.IsTrue(autoStartedSquadFirstTime);
+                Assert.IsTrue(autoStartedBattleFirstTime);
+                Assert.AreEqual(DifficultyLevel.Easy, bootstrap2.CurrentDifficulty);
+                Assert.IsTrue(bootstrap2.CampaignProfile.HasCompletedSquadPrepTutorial);
+                Assert.IsTrue(bootstrap2.CampaignProfile.HasCompletedBattleTutorial);
+                Assert.IsFalse(autoStartedSquadSecondTime);
+                Assert.IsFalse(autoStartedBattleSecondTime);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go1);
+                UnityEngine.Object.DestroyImmediate(go2);
+            }
+        }
+
+        [Test]
+        public void GameBootstrap_EmptyInitialSquadPrepAndContinueHighestUnlockedLevel_BehavesCleanly()
+        {
+            // Arrange
+            var go = new GameObject("EmptySquadAndContinueTest");
+            try
+            {
+                BattleController bc = go.AddComponent<BattleController>();
+                HudView hud = go.AddComponent<HudView>();
+                GameBootstrap bootstrap = go.AddComponent<GameBootstrap>();
+                var input = go.AddComponent<HexStrategy.App.Input.UnityInputAdapter>();
+                SetPrivateField(bootstrap, "_battleController", bc);
+                SetPrivateField(bootstrap, "_inputAdapter", input);
+                SetPrivateField(bootstrap, "_hudView", hud);
+                SetPrivateField(bootstrap, "_battleResultDelaySeconds", 0f);
+                bootstrap.BootstrapDependencies(_streamingAssetsRoot, _tempPersistentDir);
+                InvokeBindHudEvents(bootstrap);
+
+                // Act 1: Fresh OpenSquadPrep starts at 0/N (empty queue)
+                bootstrap.OpenSquadPrep("level_01");
+                int initialDraftCount = hud.PrepDraftClasses.Count;
+
+                // Attempting to start with 0 units keeps SquadPrep open & warns player
+                hud.TriggerStartBattleCurrentSquad();
+                AppScreenState screenAfterEmptyStart = hud.CurrentScreen;
+
+                // Win Level 1 -> Level 2 unlocks -> Continue opens Level 2 directly with empty queue
+                LevelDefinition level1 = bootstrap.CampaignLevels[0];
+                bootstrap.BuildBattleController(level1.LevelId, new[] { new SquadSlotSelection(UnitClass.Sword, level1.PlayerSpawnTiles[0]) });
+                bc.TurnManager.ConfirmDeployment();
+                bootstrap.OnBattleEnded(BattleOutcome.Victory, new ScoreBreakdown(500, 50, 150, 100, 0));
+
+                bootstrap.ContinueFromHighestUnlockedLevel();
+                int continuedDraftCount = hud.PrepDraftClasses.Count;
+
+                // Assert
+                Assert.AreEqual(0, initialDraftCount);
+                Assert.AreEqual(AppScreenState.SquadPrep, screenAfterEmptyStart);
+                Assert.AreEqual(2, bootstrap.UnlockedLevelIndex);
+                Assert.AreEqual(AppScreenState.SquadPrep, hud.CurrentScreen);
+                Assert.AreEqual(0, continuedDraftCount);
+                Assert.That(hud.LastNotification, Is.Not.Empty);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void MainMenuDifficultySelector_SyncsTwoWayWithSettings_PersistsAndAppliesToNewCampaignAndContinue()
+        {
+            // Arrange — MainMenu + Settings + GameBootstrap backed by temporary disk folder
+            GameObject canvas1 = CreateMinimalMainMenuCanvas("MainMenuDiffCanvas1", out GameObject mainMenu1);
+            GameObject canvas2 = CreateMinimalMainMenuCanvas("MainMenuDiffCanvas2", out GameObject mainMenu2);
+            var go1 = new GameObject("MainMenuDiffBootstrap1");
+            var go2 = new GameObject("MainMenuDiffBootstrap2");
+            try
+            {
+                BattleController bc1 = go1.AddComponent<BattleController>();
+                HudView hud1 = go1.AddComponent<HudView>();
+                GameBootstrap bootstrap1 = go1.AddComponent<GameBootstrap>();
+                var input1 = go1.AddComponent<HexStrategy.App.Input.UnityInputAdapter>();
+                SetPrivateField(hud1, "_mainMenuPanel", mainMenu1);
+                SetPrivateField(bootstrap1, "_battleController", bc1);
+                SetPrivateField(bootstrap1, "_inputAdapter", input1);
+                SetPrivateField(bootstrap1, "_hudView", hud1);
+                SetPrivateField(bootstrap1, "_battleResultDelaySeconds", 0f);
+                bootstrap1.BootstrapDependencies(_streamingAssetsRoot, _tempPersistentDir);
+                InvokeBindHudEvents(bootstrap1);
+                bootstrap1.OpenMainMenu();
+
+                // Assert initial single MainMenu difficulty button shows "Độ khó: Trung bình" & modal is closed
+                Assert.IsNotNull(hud1.MainMenuDifficultyButton);
+                Assert.AreEqual("Độ khó: Trung bình", GetButtonLabelText(hud1.MainMenuDifficultyButton));
+                Assert.IsFalse(hud1.IsDifficultyModalOpen);
+                Assert.AreEqual(DifficultyLevel.Normal, bootstrap1.CurrentDifficulty);
+
+                // Act 1: Click MainMenu Difficulty button -> opens modal -> choose Hard -> auto-closes & updates label + Settings + Battle
+                hud1.MainMenuDifficultyButton.onClick.Invoke();
+                bool modalOpenedAfterClick = hud1.IsDifficultyModalOpen;
+                Assert.AreEqual(3, hud1.DifficultyModalButtons.Count);
+                Assert.IsTrue(IsDifficultyFrameActive(hud1.DifficultyModalButtons[1]));
+
+                hud1.DifficultyModalButtons[2].onClick.Invoke();
+                bool modalClosedAfterSelection = !hud1.IsDifficultyModalOpen;
+                DifficultyLevel diffAfterMainMenuHard = bootstrap1.CurrentDifficulty;
+                string buttonTextAfterHard = GetButtonLabelText(hud1.MainMenuDifficultyButton);
+
+                bootstrap1.OpenSettingsMenu();
+                var settingsButtons = (UnityEngine.UI.Button[])GetPrivateField(hud1, "_difficultyButtons");
+                bool hardFrameOnSettings = IsDifficultyFrameActive(settingsButtons[2]);
+                bootstrap1.CloseSettingsMenu();
+
+                Assert.IsTrue(bootstrap1.ConfirmNewCampaignPlayerName("HùngVương"));
+                LevelDefinition level1 = bootstrap1.CampaignLevels[0];
+                bootstrap1.BuildBattleController(level1.LevelId, new[] { new SquadSlotSelection(UnitClass.Sword, level1.PlayerSpawnTiles[0]) });
+                BattleSession hardSession = bc1.TurnManager.Session;
+                Unit hardEnemyE01 = hardSession.GetUnitById("E01"); // Axe base 115 * 0.92 * 1.15 = 121.67 -> 122
+
+                // Win Level 1 to unlock Level 2
+                bc1.TurnManager.ConfirmDeployment();
+                bootstrap1.OnBattleEnded(BattleOutcome.Victory, new ScoreBreakdown(500, 50, 150, 100, 0));
+
+                // Act 2: Change difficulty via Settings to Easy -> verify MainMenu button text syncs back & persists across relaunch -> Continue
+                bootstrap1.OpenMainMenu();
+                bootstrap1.OpenSettingsMenu();
+                settingsButtons[0].onClick.Invoke();
+                bootstrap1.CloseSettingsMenu();
+                string buttonTextAfterEasySettings = GetButtonLabelText(hud1.MainMenuDifficultyButton);
+
+                BattleController bc2 = go2.AddComponent<BattleController>();
+                HudView hud2 = go2.AddComponent<HudView>();
+                GameBootstrap bootstrap2 = go2.AddComponent<GameBootstrap>();
+                var input2 = go2.AddComponent<HexStrategy.App.Input.UnityInputAdapter>();
+                SetPrivateField(hud2, "_mainMenuPanel", mainMenu2);
+                SetPrivateField(bootstrap2, "_battleController", bc2);
+                SetPrivateField(bootstrap2, "_inputAdapter", input2);
+                SetPrivateField(bootstrap2, "_hudView", hud2);
+                bootstrap2.BootstrapDependencies(_streamingAssetsRoot, _tempPersistentDir);
+                InvokeBindHudEvents(bootstrap2);
+                bootstrap2.OpenMainMenu();
+
+                DifficultyLevel persistedDiff = bootstrap2.CurrentDifficulty;
+                string persistedButtonLabel2 = GetButtonLabelText(hud2.MainMenuDifficultyButton);
+
+                bootstrap2.ContinueFromHighestUnlockedLevel();
+                LevelDefinition level2 = bootstrap2.CampaignLevels[1];
+                bootstrap2.BuildBattleController(level2.LevelId, new[] { new SquadSlotSelection(UnitClass.Sword, level2.PlayerSpawnTiles[0]) });
+                BattleSession easyContinuedSession = bc2.TurnManager.Session;
+                Unit easyLevel2EnemyE01 = easyContinuedSession.GetUnitById("E01"); // Lance base 110 * 0.98 * 0.85 = 91.63 -> 92
+
+                // Assert
+                Assert.IsTrue(modalOpenedAfterClick);
+                Assert.IsTrue(modalClosedAfterSelection);
+                Assert.AreEqual(DifficultyLevel.Hard, diffAfterMainMenuHard);
+                Assert.AreEqual("Độ khó: Khó", buttonTextAfterHard);
+                Assert.IsTrue(hardFrameOnSettings);
+                Assert.AreEqual(DifficultyLevel.Hard, hardSession.Difficulty);
+                Assert.AreEqual(122, hardEnemyE01.MaxHp);
+
+                Assert.AreEqual("Độ khó: Dễ", buttonTextAfterEasySettings);
+                Assert.AreEqual(DifficultyLevel.Easy, persistedDiff);
+                Assert.AreEqual("Độ khó: Dễ", persistedButtonLabel2);
+                Assert.AreEqual("level_02", easyContinuedSession.LevelId);
+                Assert.AreEqual(DifficultyLevel.Easy, easyContinuedSession.Difficulty);
+                Assert.AreEqual(92, easyLevel2EnemyE01.MaxHp);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go1);
+                UnityEngine.Object.DestroyImmediate(go2);
+                UnityEngine.Object.DestroyImmediate(canvas1);
+                UnityEngine.Object.DestroyImmediate(canvas2);
+            }
+        }
+
+        [Test]
+        public void HighScoresPanel_TabOrderStaysFixedLeftToRightAndActiveTabHasHighContrastText()
+        {
+            // Arrange
+            GameObject canvasGo = CreateMinimalHighScoresCanvas("HighScoresTabOrderCanvas", out GameObject highScoresPanel, out UnityEngine.UI.Text scoresText);
+            var hostGo = new GameObject("HighScoresTabOrderHud");
+            try
+            {
+                HudView hud = hostGo.AddComponent<HudView>();
+                SetPrivateField(hud, "_highScoresPanel", highScoresPanel);
+                SetPrivateField(hud, "_highScoresText", scoresText);
+
+                var scoresByLevel = new Dictionary<string, IReadOnlyList<HighScoreEntry>>();
+                for (int lvl = 1; lvl <= 7; lvl++)
+                {
+                    scoresByLevel[$"level_{lvl:D2}"] = new[]
+                    {
+                        new HighScoreEntry($"Hero{lvl}", $"level_{lvl:D2}", 1000 + lvl * 100, 5, 4, new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc))
+                    };
+                }
+
+                // Act & Assert — click scrambled sequence of tabs and verify fixed left-to-right order (Màn 1 -> Màn 7) + crisp contrast
+                hud.ShowHighScoresByLevel(scoresByLevel, initialLevelIndex: 1);
+                Assert.AreEqual(7, hud.HighScoreTabButtons.Count);
+
+                int[] clickOrder = { 5, 2, 7, 1, 4, 3, 6 };
+                for (int step = 0; step < clickOrder.Length; step++)
+                {
+                    int targetLevel = clickOrder[step];
+                    hud.HighScoreTabButtons[targetLevel - 1].onClick.Invoke();
+                    Assert.AreEqual(targetLevel, hud.ActiveHighScoreTabLevelIndex);
+                    Assert.That(scoresText.text, Does.Contain($"BẢNG XẾP HẠNG MÀN {targetLevel}"));
+
+                    for (int i = 0; i < 7; i++)
+                    {
+                        UnityEngine.UI.Button tabBtn = hud.HighScoreTabButtons[i];
+                        Assert.AreEqual(i, tabBtn.transform.GetSiblingIndex(), $"After clicking tab {targetLevel}, Màn {i + 1} must stay at sibling index {i}.");
+
+                        UnityEngine.UI.Image bg = tabBtn.GetComponent<UnityEngine.UI.Image>();
+                        UnityEngine.UI.Text txt = tabBtn.GetComponentInChildren<UnityEngine.UI.Text>();
+                        bool isActive = (i + 1) == targetLevel;
+
+                        if (isActive)
+                        {
+                            float bgLuminance = 0.299f * bg.color.r + 0.587f * bg.color.g + 0.114f * bg.color.b;
+                            float textLuminance = 0.299f * txt.color.r + 0.587f * txt.color.g + 0.114f * txt.color.b;
+                            Assert.Greater(bgLuminance, 0.75f, "Active parchment tab must stay bright.");
+                            Assert.Less(textLuminance, 0.25f, "Active tab text must be dark ink for strong contrast.");
+                            Assert.AreEqual(FontStyle.Bold, txt.fontStyle);
+                        }
+                        else
+                        {
+                            float textLuminance = 0.299f * txt.color.r + 0.587f * txt.color.g + 0.114f * txt.color.b;
+                            Assert.Greater(textLuminance, 0.75f, "Inactive dark-bronze tab must keep light readable text.");
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(hostGo);
+                UnityEngine.Object.DestroyImmediate(canvasGo);
+            }
+        }
+
+        private static GameObject CreateMinimalHighScoresCanvas(
+            string name,
+            out GameObject highScoresPanel,
+            out UnityEngine.UI.Text scoresText)
+        {
+            var canvasGo = new GameObject(name, typeof(RectTransform), typeof(Canvas));
+            highScoresPanel = new GameObject("HighScoresPanel", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            highScoresPanel.transform.SetParent(canvasGo.transform, worldPositionStays: false);
+
+            var card = new GameObject("HighScoresCard", typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(UnityEngine.UI.VerticalLayoutGroup));
+            card.transform.SetParent(highScoresPanel.transform, worldPositionStays: false);
+
+            var listBox = new GameObject("HighScoresListBox", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            listBox.transform.SetParent(card.transform, worldPositionStays: false);
+
+            var txtGo = new GameObject("HighScoresText", typeof(RectTransform), typeof(UnityEngine.UI.Text));
+            txtGo.transform.SetParent(listBox.transform, worldPositionStays: false);
+            scoresText = txtGo.GetComponent<UnityEngine.UI.Text>();
+
+            return canvasGo;
+        }
+
+        private static string GetButtonLabelText(UnityEngine.UI.Button button)
+        {
+            UnityEngine.UI.Text txt = button != null ? button.GetComponentInChildren<UnityEngine.UI.Text>(includeInactive: true) : null;
+            return txt != null ? txt.text : string.Empty;
+        }
+
+        private static GameObject CreateMinimalMainMenuCanvas(string name, out GameObject mainMenuPanel)
+        {
+            var canvasGo = new GameObject(name, typeof(RectTransform), typeof(Canvas));
+            mainMenuPanel = new GameObject("MainMenuPanel", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            mainMenuPanel.transform.SetParent(canvasGo.transform, worldPositionStays: false);
+
+            var menuCard = new GameObject("MenuCard", typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(UnityEngine.UI.VerticalLayoutGroup));
+            menuCard.transform.SetParent(mainMenuPanel.transform, worldPositionStays: false);
+
+            var titleGo = new GameObject("TitleText", typeof(RectTransform), typeof(UnityEngine.UI.Text));
+            titleGo.transform.SetParent(menuCard.transform, worldPositionStays: false);
+
+            var dividerGo = new GameObject("MenuTitleDivider", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            dividerGo.transform.SetParent(menuCard.transform, worldPositionStays: false);
+
+            var btnNewGo = new GameObject("BtnNewCampaign", typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(UnityEngine.UI.Button));
+            btnNewGo.transform.SetParent(menuCard.transform, worldPositionStays: false);
+
+            return canvasGo;
+        }
+
+        private static bool IsDifficultyFrameActive(UnityEngine.UI.Button button)
+        {
+            if (button == null)
+            {
+                return false;
+            }
+
+            Transform frameTf = button.transform.Find("DifficultySelectedFrame");
+            UnityEngine.UI.Image img = frameTf != null ? frameTf.GetComponent<UnityEngine.UI.Image>() : null;
+            return img != null && img.enabled;
+        }
+
+        private static object GetPrivateField(object target, string fieldName)
+        {
+            return target.GetType()
+                .GetField(fieldName, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                ?.GetValue(target);
+        }
+
+        private static void InvokeBindHudEvents(GameBootstrap bootstrap)
+        {
+            bootstrap.GetType()
+                .GetMethod("BindHudEvents", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                ?.Invoke(bootstrap, null);
         }
 
         private static BattleSession CreateMinimalBattleSession(

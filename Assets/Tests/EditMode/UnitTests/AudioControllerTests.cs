@@ -2,6 +2,7 @@ using System;
 using HexStrategy.App.Audio;
 using HexStrategy.Core.Entities;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace HexStrategy.Tests.EditMode.UnitTests
 {
@@ -191,7 +192,26 @@ namespace HexStrategy.Tests.EditMode.UnitTests
                 Assert.That(peak, Is.LessThanOrEqualTo(0.99f), $"Cue {cue} must not clip.");
             }
 
-            Assert.That(testedCues, Is.EqualTo(22));
+            Assert.That(testedCues, Is.EqualTo(23));
+        }
+
+        [Test]
+        public void AudioController_PlaySkillReadyChime_PlaysNonNullClipSafely()
+        {
+            // Arrange
+            var go = new GameObject("TestAudioController_SkillReady");
+            try
+            {
+                AudioController controller = go.AddComponent<AudioController>();
+                controller.SetSfxMuted(false);
+
+                // Act & Assert
+                Assert.DoesNotThrow(() => controller.PlaySkillReadyChime());
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
         }
     }
 }

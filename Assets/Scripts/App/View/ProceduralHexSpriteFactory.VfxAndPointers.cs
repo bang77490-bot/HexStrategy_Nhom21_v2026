@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace HexStrategy.App.View
 {
-    internal sealed partial class ProceduralHexSpriteFactory
+    public sealed partial class ProceduralHexSpriteFactory
     {
         private Sprite CreateDiscSprite(int size)
         {

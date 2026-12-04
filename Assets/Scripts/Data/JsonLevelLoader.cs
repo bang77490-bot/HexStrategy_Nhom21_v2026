@@ -169,6 +169,22 @@ namespace HexStrategy.Data
                 defensePoint = JsonValidationHelper.RequireHexCoord(defenseObj, $"{sourceName}.defensePoint", exFactory);
             }
 
+            DefenseObjectiveDefinition defenseObjective = null;
+            if (root.TryGetValue("defenseObjective", out JToken defObjToken) && defObjToken.Type != JTokenType.Null)
+            {
+                if (!(defObjToken is JObject defObj))
+                {
+                    throw new InvalidLevelDataException(
+                        $"Level '{levelId}' defenseObjective must be an object or null.");
+                }
+
+                string defCtx = $"{sourceName}.defenseObjective";
+                defenseObjective = new DefenseObjectiveDefinition(
+                    JsonValidationHelper.RequireString(defObj, "name", defCtx, exFactory),
+                    JsonValidationHelper.RequireInt(defObj, "maxHp", defCtx, exFactory),
+                    JsonValidationHelper.RequireInt(defObj, "def", defCtx, exFactory));
+            }
+
             JArray spawnArray = JsonValidationHelper.RequireArray(root, "playerSpawnTiles", sourceName, exFactory);
             var playerSpawnTiles = new List<HexCoord>(spawnArray.Count);
             for (int i = 0; i < spawnArray.Count; i++)
@@ -236,7 +252,8 @@ namespace HexStrategy.Data
                 defensePoint,
                 playerSpawnTiles,
                 specialTiles,
-                enemies);
+                enemies,
+                defenseObjective);
         }
     }
 }

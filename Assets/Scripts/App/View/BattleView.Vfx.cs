@@ -547,6 +547,24 @@ namespace HexStrategy.App.View
             ReplaceUnitMotion(unitId, handle, UnitMotionVfxState.CreateShake(unitId, handle.VisualAnchor, amplitude, duration));
         }
 
+        private void TriggerDefenseStructureHitShake(float amplitude, float duration)
+        {
+            if (_defenseStructureVisual == null || _defenseStructureVisual.VisualAnchor == null)
+            {
+                return;
+            }
+
+            string id = _defenseStructureVisual.StructureId;
+            _activeUnitMotions.RemoveAll(m => m.UnitId == id);
+            _defenseStructureVisual.VisualAnchor.localPosition = Vector3.zero;
+            _defenseStructureVisual.VisualAnchor.localScale = Vector3.one;
+            _activeUnitMotions.Add(UnitMotionVfxState.CreateShake(
+                id,
+                _defenseStructureVisual.VisualAnchor,
+                amplitude,
+                duration));
+        }
+
         private void TriggerUnitThump(string unitId, float peakScale, float duration)
         {
             if (string.IsNullOrEmpty(unitId) || !_unitVisuals.TryGetValue(unitId, out UnitVisualHandle handle) || handle.VisualAnchor == null)
@@ -705,7 +723,7 @@ namespace HexStrategy.App.View
 
                 if (t >= 1f)
                 {
-                    Destroy(vfx.Transform.gameObject);
+                    DestroySafe(vfx.Transform.gameObject);
                     _activeSpriteVfxs.RemoveAt(i);
                 }
             }
@@ -783,6 +801,39 @@ namespace HexStrategy.App.View
                 {
                     handle.EnrageAuraRenderer.transform.localScale = Vector3.one * (handle.EnrageAuraBaseScale * pulse);
                 }
+
+                if (handle.ReadySkillEmblemRenderer != null && handle.ReadySkillEmblemRenderer.enabled)
+                {
+                    float starPulse = 0.29f + 0.06f * Mathf.Sin(Time.time * 7.0f);
+                    handle.ReadySkillEmblemRenderer.transform.localScale = Vector3.one * starPulse;
+                    float glowT = 0.5f + 0.5f * Mathf.Sin(Time.time * 8.0f);
+                    handle.ReadySkillEmblemRenderer.color = Color.Lerp(
+                        new Color(0.98f, 0.76f, 0.20f, 0.94f),
+                        new Color(1.0f, 0.98f, 0.72f, 1.0f),
+                        glowT);
+                }
+            }
+        }
+
+        private void SpawnCooldownReadyPulses()
+        {
+            if (_boundSession == null || _boundSession.RecentlyReadySkillKeys.Count == 0)
+            {
+                return;
+            }
+
+            IReadOnlyList<Unit> alivePlayers = _boundSession.GetAliveUnits(Faction.Player);
+            for (int i = 0; i < alivePlayers.Count; i++)
+            {
+                Unit unit = alivePlayers[i];
+                if (_boundSession.HasAnyRecentlyReadySkillForUnit(unit.Id))
+                {
+                    Vector3 worldPos = _mapper.HexToWorld(unit.Position, -0.25f);
+                    Color goldColor = new Color(1.0f, 0.86f, 0.28f, 0.95f);
+                    FlashTile(unit.Position, new Color(1.0f, 0.84f, 0.28f, 0.50f), 0.52f);
+                    SpawnRingBurst(worldPos, 0.36f, 1.48f, goldColor, 0.56f);
+                    SpawnFloatingText(unit.Position, "KỸ NĂNG SẴN SÀNG!", goldColor, 0.95f, scaleMultiplier: 0.92f);
+                }
             }
         }
 
@@ -812,7 +863,7 @@ namespace HexStrategy.App.View
 
                 if (state.Elapsed >= state.Lifetime)
                 {
-                    Destroy(state.Transform.gameObject);
+                    DestroySafe(state.Transform.gameObject);
                     _floatingTexts.RemoveAt(i);
                 }
             }

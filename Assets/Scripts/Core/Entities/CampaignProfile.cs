@@ -19,10 +19,16 @@ namespace HexStrategy.Core.Entities
 
         private string _playerName;
         private int _unlockedLevelIndex;
+        private DifficultyLevel _difficulty;
+        private bool _hasCompletedSquadPrepTutorial;
+        private bool _hasCompletedBattleTutorial;
 
         public CampaignProfile(
             string playerName = DefaultPlayerName,
-            int unlockedLevelIndex = MinLevelIndex)
+            int unlockedLevelIndex = MinLevelIndex,
+            DifficultyLevel difficulty = DifficultyLevel.Normal,
+            bool hasCompletedSquadPrepTutorial = false,
+            bool hasCompletedBattleTutorial = false)
         {
             if (!TryValidatePlayerName(playerName, out string normalizedName, out string error))
             {
@@ -35,13 +41,25 @@ namespace HexStrategy.Core.Entities
                     $"CampaignProfile unlockedLevelIndex must be in [{MinLevelIndex}, {MaxLevelIndex}], got {unlockedLevelIndex}.");
             }
 
+            if (!Enum.IsDefined(typeof(DifficultyLevel), difficulty))
+            {
+                throw new SaveCorruptedException($"Invalid CampaignProfile difficulty: {difficulty}.");
+            }
+
             _playerName = normalizedName;
             _unlockedLevelIndex = unlockedLevelIndex;
+            _difficulty = difficulty;
+            _hasCompletedSquadPrepTutorial = hasCompletedSquadPrepTutorial;
+            _hasCompletedBattleTutorial = hasCompletedBattleTutorial;
         }
 
         public string PlayerName => _playerName;
         public int UnlockedLevelIndex => _unlockedLevelIndex;
         public bool AreAllLevelsUnlocked => _unlockedLevelIndex >= MaxLevelIndex;
+        public DifficultyLevel Difficulty => _difficulty;
+        public bool HasCompletedSquadPrepTutorial => _hasCompletedSquadPrepTutorial;
+        public bool HasCompletedBattleTutorial => _hasCompletedBattleTutorial;
+        public bool HasCompletedLevel1Tutorial => _hasCompletedSquadPrepTutorial && _hasCompletedBattleTutorial;
 
         public static bool TryValidatePlayerName(string rawName, out string normalizedName, out string errorReason)
         {
@@ -125,6 +143,26 @@ namespace HexStrategy.Core.Entities
             {
                 _unlockedLevelIndex = clamped;
             }
+        }
+
+        public void SetDifficulty(DifficultyLevel difficulty)
+        {
+            if (!Enum.IsDefined(typeof(DifficultyLevel), difficulty))
+            {
+                throw new InvalidMoveException($"Unsupported DifficultyLevel: {difficulty}.");
+            }
+
+            _difficulty = difficulty;
+        }
+
+        public void MarkSquadPrepTutorialCompleted()
+        {
+            _hasCompletedSquadPrepTutorial = true;
+        }
+
+        public void MarkBattleTutorialCompleted()
+        {
+            _hasCompletedBattleTutorial = true;
         }
     }
 }

@@ -18,6 +18,9 @@ namespace HexStrategy.Core.Entities
         private readonly int _parTurns;
         private readonly int _maxTurnLimit;
         private readonly int _baseClearScore;
+        private readonly DifficultyLevel _difficulty;
+        private readonly DefenseStructure _defenseStructure;
+        private readonly HashSet<string> _recentlyReadySkillKeys;
         private int _currentRound;
         private TurnPhase _currentPhase;
         private readonly BattleMetrics _metrics;
@@ -26,7 +29,8 @@ namespace HexStrategy.Core.Entities
             LevelDefinition level,
             BalanceConfig balance,
             IReadOnlyList<ISkill> playerTacticalSkills = null,
-            TurnPhase initialPhase = TurnPhase.PlayerPhase)
+            TurnPhase initialPhase = TurnPhase.PlayerPhase,
+            DifficultyLevel difficulty = DifficultyLevel.Normal)
         {
             if (level == null)
             {
@@ -36,6 +40,11 @@ namespace HexStrategy.Core.Entities
             if (balance == null)
             {
                 throw new InvalidLevelDataException("BattleSession requires a non-null BalanceConfig.");
+            }
+
+            if (!Enum.IsDefined(typeof(DifficultyLevel), difficulty))
+            {
+                throw new InvalidLevelDataException($"BattleSession received invalid difficulty: {difficulty}.");
             }
 
             _levelId = level.LevelId;
@@ -65,9 +74,32 @@ namespace HexStrategy.Core.Entities
             _parTurns = level.ParTurns;
             _maxTurnLimit = level.MaxTurnLimit;
             _baseClearScore = level.BaseClearScore;
+            _difficulty = difficulty;
+            _recentlyReadySkillKeys = new HashSet<string>(StringComparer.Ordinal);
             _currentRound = 1;
             _currentPhase = initialPhase;
             _metrics = new BattleMetrics();
+
+            if (_objectiveType == ObjectiveType.Defense && level.DefensePoint.HasValue)
+            {
+                string keepName = level.DefenseObjective != null
+                    ? level.DefenseObjective.Name
+                    : balance.DefenseObjective.DefaultName;
+                int keepMaxHp = level.DefenseObjective != null
+                    ? level.DefenseObjective.MaxHp
+                    : balance.DefenseObjective.DefaultMaxHp;
+                int keepDef = level.DefenseObjective != null
+                    ? level.DefenseObjective.Def
+                    : balance.DefenseObjective.DefaultDef;
+
+                _defenseStructure = new DefenseStructure(
+                    DefenseStructure.DefaultStructureId,
+                    keepName,
+                    level.DefensePoint.Value,
+                    keepMaxHp,
+                    keepDef);
+                _grid.GetTile(level.DefensePoint.Value).PlaceDefenseStructure(_defenseStructure);
+            }
         }
 
         public string LevelId => _levelId;
@@ -81,9 +113,82 @@ namespace HexStrategy.Core.Entities
         public int ParTurns => _parTurns;
         public int MaxTurnLimit => _maxTurnLimit;
         public int BaseClearScore => _baseClearScore;
+        public DifficultyLevel Difficulty => _difficulty;
+        public DefenseStructure DefenseStructure => _defenseStructure;
+        public IReadOnlyCollection<string> RecentlyReadySkillKeys => _recentlyReadySkillKeys;
         public int CurrentRound => _currentRound;
         public TurnPhase CurrentPhase => _currentPhase;
         public BattleMetrics Metrics => _metrics;
+
+        public static string FormatReadySkillKey(string ownerId, string skillId)
+        {
+            return $"{ownerId}:{skillId}";
+        }
+
+        public void ClearRecentlyReadySkills()
+        {
+            _recentlyReadySkillKeys.Clear();
+        }
+
+        public void RecordRecentlyReadySkills(string ownerId, IReadOnlyList<string> skillIds)
+        {
+            if (string.IsNullOrWhiteSpace(ownerId) || skillIds == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < skillIds.Count; i++)
+            {
+                if (!string.IsNullOrWhiteSpace(skillIds[i]))
+                {
+                    _recentlyReadySkillKeys.Add(FormatReadySkillKey(ownerId, skillIds[i]));
+                }
+            }
+        }
+
+        public void ConsumeRecentlyReadySkill(string ownerId, string skillId)
+        {
+            if (string.IsNullOrWhiteSpace(ownerId) || string.IsNullOrWhiteSpace(skillId))
+            {
+                return;
+            }
+
+            _recentlyReadySkillKeys.Remove(FormatReadySkillKey(ownerId, skillId));
+        }
+
+        public bool IsSkillRecentlyReady(string unitId, string skillId)
+        {
+            if (string.IsNullOrWhiteSpace(unitId) || string.IsNullOrWhiteSpace(skillId))
+            {
+                return false;
+            }
+
+            return _recentlyReadySkillKeys.Contains(FormatReadySkillKey(unitId, skillId));
+        }
+
+        public bool IsTacticalSkillRecentlyReady(string skillId)
+        {
+            return IsSkillRecentlyReady(TacticalAoESkillBase.CommanderCasterId, skillId);
+        }
+
+        public bool HasAnyRecentlyReadySkillForUnit(string unitId)
+        {
+            if (string.IsNullOrWhiteSpace(unitId) || _recentlyReadySkillKeys.Count == 0)
+            {
+                return false;
+            }
+
+            string prefix = unitId + ":";
+            foreach (string key in _recentlyReadySkillKeys)
+            {
+                if (key.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         public ISkill GetPlayerTacticalSkillById(string skillId)
         {
@@ -105,10 +210,24 @@ namespace HexStrategy.Core.Entities
 
         public void TickPlayerTacticalSkillCooldowns()
         {
+            TickPlayerTacticalSkillCooldownsAndCollectReady();
+        }
+
+        public IReadOnlyList<string> TickPlayerTacticalSkillCooldownsAndCollectReady()
+        {
+            var readySkills = new List<string>();
             for (int i = 0; i < _playerTacticalSkills.Count; i++)
             {
-                _playerTacticalSkills[i].TickCooldown();
+                ISkill skill = _playerTacticalSkills[i];
+                bool wasCoolingDown = skill.CurrentCooldown > 0;
+                skill.TickCooldown();
+                if (wasCoolingDown && skill.IsReady)
+                {
+                    readySkills.Add(skill.SkillId);
+                }
             }
+
+            return readySkills;
         }
 
         public void CaptureCurrentDeployment()
@@ -316,6 +435,16 @@ namespace HexStrategy.Core.Entities
                 }
             }
 
+            DefenseStructureSnapshot defenseSnap = _defenseStructure != null
+                ? new DefenseStructureSnapshot(
+                    _defenseStructure.Id,
+                    _defenseStructure.DisplayName,
+                    _defenseStructure.Position,
+                    _defenseStructure.MaxHp,
+                    _defenseStructure.CurrentHp,
+                    _defenseStructure.Def)
+                : null;
+
             return new BattleSnapshot(
                 "1.0",
                 savedAtUtc ?? DateTime.UtcNow,
@@ -328,7 +457,9 @@ namespace HexStrategy.Core.Entities
                 unitSnapshots,
                 tacticalSkillStates,
                 deploymentSnapshot,
-                playerName);
+                playerName,
+                _difficulty,
+                defenseSnap);
         }
 
         public static BattleSession FromSnapshot(
@@ -386,12 +517,30 @@ namespace HexStrategy.Core.Entities
                 matched.RestoreState(skillSnap.CurrentCooldown, skillSnap.UsesUsed);
             }
 
-            var session = new BattleSession(level, balance, tacticalSkills, snapshot.CurrentPhase);
+            var session = new BattleSession(level, balance, tacticalSkills, snapshot.CurrentPhase, snapshot.Difficulty);
             session._currentRound = snapshot.CurrentRound;
             session._currentPhase = snapshot.CurrentPhase;
             session._metrics.Restore(
                 snapshot.BattleMetrics.EnemyKills,
                 snapshot.BattleMetrics.FlankCount);
+
+            if (snapshot.DefenseStructure != null)
+            {
+                if (session._defenseStructure == null)
+                {
+                    throw new SaveCorruptedException(
+                        $"Saved battle contains defenseStructure '{snapshot.DefenseStructure.Id}', which is not present in level '{level.LevelId}'.");
+                }
+
+                if (snapshot.DefenseStructure.Position != session._defenseStructure.Position ||
+                    snapshot.DefenseStructure.MaxHp != session._defenseStructure.MaxHp)
+                {
+                    throw new SaveCorruptedException(
+                        $"Saved defenseStructure does not match level '{level.LevelId}' specification.");
+                }
+
+                session._defenseStructure.RestoreHp(snapshot.DefenseStructure.CurrentHp);
+            }
 
             for (int i = 0; i < snapshot.Units.Count; i++)
             {

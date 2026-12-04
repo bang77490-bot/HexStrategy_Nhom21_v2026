@@ -10,13 +10,13 @@ skinparam roundcorner 10
 state "Vòng đời Trận đấu (Battle Lifecycle)" as BattleSM {
   [*] --> MainMenu
 
-  state MainMenu : Màn hình Menu chính\n(UC01 / UC07)
-  state SquadPrepMenu : Chọn màn (1–7) & Lập đội hình (4–6 slot từ 5 lớp)\nMàn 1 bật Hướng dẫn Chọn quân 4 bước (Level1TutorialView)\nChiến dịch mới yêu cầu Tên Chỉ huy (1–20 ký tự); Settings hỗ trợ mã "202418848"
+  state MainMenu : Màn hình Menu chính với Game Logo (UC01 / UC07)\nHỗ trợ "Tiếp tục (Màn X)" vào thẳng màn cao nhất đã mở\n& "Tải trận đã lưu" (5 ô lưu)
+  state SquadPrepMenu : Chọn màn (1–7) & Lập đội hình (bắt đầu trống 0/N slot từ 5 lớp)\nLần đầu Màn 1 tự bật Hướng dẫn Chọn quân 4 bước (có nút ? Hướng dẫn xem lại)\nChiến dịch mới yêu cầu Tên Chỉ huy (1–20 ký tự); Settings chỉnh BGM/SFX, Độ khó & mã "202418848"
 
   state ActiveBattle {
     [*] --> DeploymentPhase
 
-    state DeploymentPhase : TurnPhase.SquadPrep trên bản đồ\nCho phép chọn & hoán đổi vị trí quân\ntrong 2 hàng đầu (MaxPlayerDeploymentDepth = 2)\nMàn 1 giữ Hướng dẫn Bước 1 tới khi ConfirmDeployment -> Bước 2
+    state DeploymentPhase : TurnPhase.SquadPrep trên bản đồ\nCho phép chọn & hoán đổi vị trí quân trong 2 hàng đầu\nLần đầu Màn 1 giữ Hướng dẫn Bước 1 tới khi ConfirmDeployment -> Bước 2 (Di chuyển đầu tiên) -> Bước 3 (Huy hiệu MP)
 
     state PlayerPhase {
       [*] --> WaitingSelection
@@ -42,7 +42,7 @@ state "Vòng đời Trận đấu (Battle Lifecycle)" as BattleSM {
 
     PlayerPhase --> EnemyPhase : EndTurn / AllPlayerUnitsActed [Outcome == Ongoing]\n/ ClearUnconsumedAttackBuffs(Player); EnemyUnits.TickTurnStart(); Notify(OnTurnChanged)
     EnemyPhase --> RoundResolution : AllEnemyUnitsActed [Outcome == Ongoing]\n/ ClearUnconsumedAttackBuffs(Enemy); EvaluateRoundEnd()
-    RoundResolution --> PlayerPhase : NextRound [Outcome == Ongoing]\n/ CurrentRound++; TickPlayerTacticalSkillCooldowns(); PlayerUnits.TickTurnStart(); Notify(OnTurnChanged)
+    RoundResolution --> PlayerPhase : NextRound [Outcome == Ongoing]\n/ CurrentRound++; TickPlayerTacticalSkillCooldownsAndCollectReady();\nPlayerUnits.TickTurnStartAndCollectReadySkills(); TriggerSkillReadyHighlightAndChime(); Notify(OnTurnChanged)
 
     ' --- Trạng thái bị vô hiệu / chặn chuyển trạng thái cấm ---
     EnemyPhase --> EnemyPhase : PlayerInput / SaveCommand [FORBIDDEN]\n/ Throw InvalidMoveException
@@ -53,10 +53,10 @@ state "Vòng đời Trận đấu (Battle Lifecycle)" as BattleSM {
     Paused --> Paused : BoardClick / Attack [BLOCKED]\n/ Ignore (Input Locked)
   }
 
-  state Victory <<Terminal>> : Trận kết thúc — CHIẾN THẮNG\nKhóa mọi hành động chiến đấu\nTính ScoreBreakdown & cập nhật HighScore
+  state Victory <<Terminal>> : Trận kết thúc — CHIẾN THẮNG\nKhóa mọi hành động chiến đấu\nTính ScoreBreakdown & cập nhật Top 10 màn chơi
   state Defeat <<Terminal>> : Trận kết thúc — THẤT BẠI\nKhóa mọi hành động chiến đấu\nScore = 0, hiển thị hướng dẫn thử lại
 
-  MainMenu --> SquadPrepMenu : ClickNewCampaign
+  MainMenu --> SquadPrepMenu : ClickNewCampaign / ClickContinue(Màn X)
   MainMenu --> ActiveBattle : LoadSave [ValidSaveSchema]\n/ RestoreFromSnapshot() (vào thẳng PlayerPhase)
   MainMenu --> MainMenu : LoadSave [CorruptedJson]\n/ Throw SaveCorruptedException; ShowAlert()
 
@@ -66,7 +66,7 @@ state "Vòng đời Trận đấu (Battle Lifecycle)" as BattleSM {
 
   ActiveBattle --> Defeat : ResolveStep [AlivePlayers == 0]\n/ SetPhase(Defeat); Notify(OnBattleEnded)
   ActiveBattle --> Victory : ResolveStep [AlivePlayers > 0 && ObjectiveMet]\n/ SetPhase(Victory); CalcScore(); Notify(OnBattleEnded)
-  ActiveBattle --> Defeat : ResolveStep [DefenseCaptured || (EndOfEnemyPhase && Round >= MaxTurnLimit)]\n/ SetPhase(Defeat); Notify(OnBattleEnded)
+  ActiveBattle --> Defeat : ResolveStep [DefenseKeep.IsDestroyed || (EndOfEnemyPhase && Round >= MaxTurnLimit)]\n/ SetPhase(Defeat); Notify(OnBattleEnded)
 
   Paused --> ActiveBattle : ClickRestart\n/ TeardownActiveBattle(); BuildBattleController()
   Paused --> SquadPrepMenu : ClickReturnToSquadPrep\n/ TeardownActiveBattle(); OpenSquadPrep()

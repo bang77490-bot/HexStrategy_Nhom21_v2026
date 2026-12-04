@@ -75,8 +75,11 @@ namespace HexStrategy.App.View
 
                 featureSr.sortingOrder = SortTerrainFeature;
 
-                // Layer 3: Defense Point banner placed near lower-right edge so it stays visible even when guarded by a unit
-                if (tile.IsDefensePoint)
+                // Layer 3: Defense Point banner (only shown on open DefensePoint tiles without a stationary Keep structure)
+                bool hasDefenseKeepHere = _boundSession != null &&
+                                          _boundSession.DefenseStructure != null &&
+                                          coord.Equals(_boundSession.DefenseStructure.Position);
+                if (tile.IsDefensePoint && !hasDefenseKeepHere)
                 {
                     var flagGo = new GameObject("DefensePointMarker");
                     flagGo.transform.SetParent(tileGo.transform, worldPositionStays: false);
@@ -258,6 +261,18 @@ namespace HexStrategy.App.View
                 guardSr.sortingOrder = SortUnitBadge;
                 guardSr.enabled = false;
 
+                // Compact golden star emblem in upper-left corner when a cooldown skill just finished cooling down
+                float readyEmblemScale = isBoss ? 0.32f : 0.28f;
+                var readyGo = new GameObject("ReadySkillEmblem");
+                readyGo.transform.SetParent(unitGo.transform, worldPositionStays: false);
+                readyGo.transform.localPosition = new Vector3(-targetDiameter * 0.38f, targetDiameter * 0.34f, -0.045f);
+                readyGo.transform.localScale = Vector3.one * readyEmblemScale;
+                SpriteRenderer readySr = readyGo.AddComponent<SpriteRenderer>();
+                readySr.sprite = _spriteFactory.GetReadyStarSprite();
+                readySr.color = new Color(1.0f, 0.88f, 0.28f, 0.98f);
+                readySr.sortingOrder = SortUnitBadge + 1;
+                readySr.enabled = false;
+
                 // Compact class label near bottom of token (hidden on custom sprites unless enabled in Inspector)
                 var labelGo = new GameObject("ClassLabel");
                 labelGo.transform.SetParent(visualAnchor, worldPositionStays: false);
@@ -288,6 +303,8 @@ namespace HexStrategy.App.View
                     hpFillHeight,
                     hpBarY,
                     guardSr,
+                    readySr,
+                    readyEmblemScale,
                     statusAuraSr,
                     statusAuraScale,
                     enrageSr,
@@ -401,6 +418,171 @@ namespace HexStrategy.App.View
             }
 
             handle.EnrageAuraRenderer.enabled = unit.IsEnragedPhase;
+            if (handle.ReadySkillEmblemRenderer != null)
+            {
+                bool showReadyEmblem =
+                    unit.Faction == Faction.Player &&
+                    !unit.HasActed &&
+                    _boundSession != null &&
+                    _boundSession.HasAnyRecentlyReadySkillForUnit(unit.Id);
+                handle.ReadySkillEmblemRenderer.enabled = showReadyEmblem;
+            }
+        }
+
+        private void BuildDefenseStructure(DefenseStructure structure)
+        {
+            if (structure == null || _boardRoot == null)
+            {
+                _defenseStructureVisual = null;
+                _defenseStructurePlaybackHp = 0;
+                return;
+            }
+
+            _defenseStructurePlaybackHp = structure.CurrentHp;
+            Sprite ringSprite = _spriteFactory.GetRingSprite();
+            Sprite rectSprite = _spriteFactory.GetSolidRectSprite();
+            Sprite structureSprite = GetDefenseStructureDisplaySprite();
+
+            var rootGo = new GameObject($"DefenseStructure_{structure.Id}");
+            rootGo.transform.SetParent(_boardRoot, worldPositionStays: false);
+            rootGo.transform.position = _mapper.HexToWorld(structure.Position, -0.18f);
+            rootGo.transform.localScale = Vector3.one * _hexSize;
+
+            var anchorGo = new GameObject("VisualAnchor");
+            anchorGo.transform.SetParent(rootGo.transform, worldPositionStays: false);
+            Transform visualAnchor = anchorGo.transform;
+
+            var pedestalGo = new GameObject("KeepPedestalRing");
+            pedestalGo.transform.SetParent(visualAnchor, worldPositionStays: false);
+            pedestalGo.transform.localPosition = new Vector3(0f, 0f, 0.02f);
+            pedestalGo.transform.localScale = Vector3.one * (Sqrt3 * 0.98f);
+            SpriteRenderer pedestalSr = pedestalGo.AddComponent<SpriteRenderer>();
+            pedestalSr.sprite = ringSprite;
+            pedestalSr.color = new Color(0.96f, 0.78f, 0.30f, 0.94f);
+            pedestalSr.sortingOrder = SortUnitPedestal;
+
+            var bodyGo = new GameObject("KeepBody");
+            bodyGo.transform.SetParent(visualAnchor, worldPositionStays: false);
+            bodyGo.transform.localPosition = new Vector3(0f, 0.04f, 0f);
+            SpriteRenderer bodySr = bodyGo.AddComponent<SpriteRenderer>();
+            bodySr.sprite = structureSprite;
+            bodySr.sortingOrder = SortBossUnitBody;
+            float bodyScale = ComputeUniformFitScale(structureSprite, Sqrt3 * 0.94f, HexHeightUnit * 0.96f);
+            bodyGo.transform.localScale = Vector3.one * bodyScale;
+
+            const float hpBarWidth = 1.38f;
+            const float hpBarHeight = 0.17f;
+            const float hpBarY = 0.92f;
+
+            var rimGo = new GameObject("KeepHpBarRim");
+            rimGo.transform.SetParent(rootGo.transform, worldPositionStays: false);
+            rimGo.transform.localPosition = new Vector3(0f, hpBarY, -0.015f);
+            rimGo.transform.localScale = new Vector3(hpBarWidth + 0.06f, hpBarHeight + 0.05f, 1f);
+            SpriteRenderer rimSr = rimGo.AddComponent<SpriteRenderer>();
+            rimSr.sprite = rectSprite;
+            rimSr.color = new Color(0.92f, 0.74f, 0.28f, 0.96f);
+            rimSr.sortingOrder = SortHpBarBg;
+
+            var hpBgGo = new GameObject("KeepHpBarBg");
+            hpBgGo.transform.SetParent(rootGo.transform, worldPositionStays: false);
+            hpBgGo.transform.localPosition = new Vector3(0f, hpBarY, -0.02f);
+            hpBgGo.transform.localScale = new Vector3(hpBarWidth, hpBarHeight, 1f);
+            SpriteRenderer hpBgSr = hpBgGo.AddComponent<SpriteRenderer>();
+            hpBgSr.sprite = rectSprite;
+            hpBgSr.color = new Color(0.08f, 0.09f, 0.12f, 0.94f);
+            hpBgSr.sortingOrder = SortHpBarBg;
+
+            float hpFillFullWidth = hpBarWidth - 0.05f;
+            float hpFillHeight = hpBarHeight - 0.04f;
+            var hpFillGo = new GameObject("KeepHpBarFill");
+            hpFillGo.transform.SetParent(rootGo.transform, worldPositionStays: false);
+            hpFillGo.transform.localPosition = new Vector3(0f, hpBarY, -0.03f);
+            hpFillGo.transform.localScale = new Vector3(hpFillFullWidth, hpFillHeight, 1f);
+            SpriteRenderer hpFillSr = hpFillGo.AddComponent<SpriteRenderer>();
+            hpFillSr.sprite = rectSprite;
+            hpFillSr.sortingOrder = SortHpBarFill;
+
+            var labelGo = new GameObject("KeepHpLabel");
+            labelGo.transform.SetParent(rootGo.transform, worldPositionStays: false);
+            labelGo.transform.localPosition = new Vector3(0f, hpBarY + 0.20f, -0.04f);
+            TextMesh hpLabel = labelGo.AddComponent<TextMesh>();
+            hpLabel.text = $"HP {structure.CurrentHp}/{structure.MaxHp}";
+            hpLabel.fontSize = 32;
+            hpLabel.fontStyle = FontStyle.Bold;
+            hpLabel.characterSize = 0.048f;
+            hpLabel.anchor = TextAnchor.MiddleCenter;
+            hpLabel.alignment = TextAlignment.Center;
+            hpLabel.color = new Color(1.0f, 0.92f, 0.62f, 1f);
+            MeshRenderer hpLabelMr = labelGo.GetComponent<MeshRenderer>();
+            if (hpLabelMr != null)
+            {
+                hpLabelMr.sortingOrder = SortUnitBadge + 1;
+            }
+
+            _defenseStructureVisual = new DefenseStructureVisualHandle(
+                structure.Id,
+                rootGo.transform,
+                visualAnchor,
+                bodySr,
+                hpFillGo.transform,
+                hpFillSr,
+                hpFillFullWidth,
+                hpFillHeight,
+                hpBarY,
+                hpLabel);
+
+            RefreshDefenseStructureVisual();
+        }
+
+        private void RefreshDefenseStructureVisual(int? hpOverride = null)
+        {
+            if (_boundSession == null ||
+                _boundSession.DefenseStructure == null ||
+                _defenseStructureVisual == null ||
+                _defenseStructureVisual.Root == null)
+            {
+                return;
+            }
+
+            DefenseStructure structure = _boundSession.DefenseStructure;
+            int hp = Mathf.Clamp(hpOverride ?? structure.CurrentHp, 0, structure.MaxHp);
+            int maxHp = Math.Max(1, structure.MaxHp);
+            float hpRatio = Mathf.Clamp01((float)hp / maxHp);
+
+            _defenseStructureVisual.HpFillTransform.localScale = new Vector3(
+                _defenseStructureVisual.HpFillFullWidth * hpRatio,
+                _defenseStructureVisual.HpFillHeight,
+                1f);
+            _defenseStructureVisual.HpFillTransform.localPosition = new Vector3(
+                -_defenseStructureVisual.HpFillFullWidth * 0.5f * (1f - hpRatio),
+                _defenseStructureVisual.HpBarY,
+                -0.03f);
+            _defenseStructureVisual.HpFillRenderer.color = hp <= 0
+                ? new Color(0.28f, 0.24f, 0.24f, 0.9f)
+                : (hpRatio > 0.5f
+                    ? new Color(0.24f, 0.86f, 0.36f, 1f)
+                    : (hpRatio > 0.25f ? new Color(0.96f, 0.78f, 0.18f, 1f) : new Color(0.96f, 0.22f, 0.22f, 1f)));
+
+            if (_defenseStructureVisual.BodyRenderer != null)
+            {
+                _defenseStructureVisual.BodyRenderer.color = hp <= 0
+                    ? new Color(0.42f, 0.38f, 0.36f, 0.78f)
+                    : Color.white;
+            }
+
+            if (_defenseStructureVisual.HpLabelMesh != null)
+            {
+                if (hp <= 0)
+                {
+                    _defenseStructureVisual.HpLabelMesh.text = "THÀNH TRÌ THẤT THỦ (0 HP)";
+                    _defenseStructureVisual.HpLabelMesh.color = new Color(1.0f, 0.38f, 0.34f, 1f);
+                }
+                else
+                {
+                    _defenseStructureVisual.HpLabelMesh.text = $"HP {hp}/{maxHp} | DEF {structure.Def}";
+                    _defenseStructureVisual.HpLabelMesh.color = new Color(1.0f, 0.92f, 0.62f, 1f);
+                }
+            }
         }
     }
 }

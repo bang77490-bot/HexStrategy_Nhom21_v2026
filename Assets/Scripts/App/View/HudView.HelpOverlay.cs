@@ -39,7 +39,7 @@ namespace HexStrategy.App.View
                     "  Khắc chế: <b>+25%</b> sát thương  |  Bị khắc: <b>-20%</b> sát thương.\n" +
                     "<color=#F6C756><b>• MP tỉ lệ thuận sức tấn công:</b></color> Mỗi điểm <b>MP còn lại</b> khi ra đòn chủ động cộng <b>+8% sức tấn công</b> (đứng yên 3 MP: <b>+24%</b>, 2 MP: <b>+16%</b>; chạy hết 0 MP: <b>+0%</b>; phản công giữ mức 75% và không nhận thưởng MP).\n" +
                     "<color=#F6C756><b>• Đánh sườn (Flanking) & Cung thủ:</b></color> Cận chiến chủ động có đồng minh kề địch ở góc 120°/180° được <b>+20% ATK</b>. Cung thủ tầm <b>2 ô</b> (<b>2–3 ô</b> trên Đồi) bắn xa <b>không bị cận chiến phản công</b>.\n" +
-                    "<color=#F6C756><b>• Địa hình:</b></color> <b>Đồng bằng</b> (1 MP, +0 DEF)  |  <b>Rừng</b> (2 MP, +3 DEF)  |  <b>Đồi</b> (2 MP, +2 DEF, +10% ATK, +1 tầm Cung)  |  <b>Chướng ngại</b> (chặn đi/đâm xuyên)  |  <b>Chốt Phòng thủ</b> (cờ vàng).",
+                    "<color=#F6C756><b>• Địa hình:</b></color> <b>Đồng bằng</b> (1 MP, +0 DEF)  |  <b>Rừng</b> (2 MP, +3 DEF)  |  <b>Đồi</b> (2 MP, +2 DEF, +10% ATK, +1 tầm Cung)  |  <b>Chướng ngại</b> (chặn đi/đâm xuyên)  |  <b>Thành trì Thủ thành</b> (công trình cố định có HP/DEF riêng ở Màn 5–6).",
                     new Color(0.95f, 0.80f, 0.44f, 1.0f),
                     new Color(0.22f, 0.17f, 0.12f, 0.98f)),
                 new HelpSectionSpec(
@@ -61,7 +61,7 @@ namespace HexStrategy.App.View
                     "<color=#8AD89A><b>• Xếp đội hình đầu trận:</b></color> Nhấp quân phe ta rồi chọn ô sáng xanh ngọc để di chuyển hoặc hoán đổi vị trí trong <b>2 hàng đầu</b>, sau đó nhấn <b>BẮT ĐẦU TRẬN [Enter]</b>.\n" +
                     "<color=#8AD89A><b>• Điểm Di chuyển (MP) & Đường vòng:</b></color> <b>Kiếm / Thương / Cung: 3 MP</b> — <b>Rìu / Khiên / Boss: 2 MP</b> mỗi lượt. Đi nhiều bước khi còn MP; càng giữ lại nhiều MP thì đòn tấn công càng mạnh.\n" +
                     "<color=#8AD89A><b>• 2 Kỹ năng Chiến thuật:</b></color> <b>[3] Pháo Bắn Đá</b> (CD 5, tầm 6, 1 vòng)  |  <b>[4] Mưa Tên Lửa</b> (CD 4, tầm 7, 1 vòng).\n" +
-                    "<color=#8AD89A><b>• Tiến trình 7 Màn (Mở khóa tuần tự):</b></color> Khởi đầu mở <b>Màn 1</b>; chiến thắng Màn N sẽ mở khóa Màn N+1 (Tiêu diệt / Thủ thành / Hạ Boss Màn 7). Hỗ trợ đặt tên Chỉ huy (<b>1–20 ký tự</b>), <b>5 ô lưu</b> độc lập, chỉnh BGM/SFX hoặc nhập mã mở khóa trong <b>Cài đặt</b> tại Menu chính.",
+                    "<color=#8AD89A><b>• Tiến trình 7 Màn & Độ khó:</b></color> Khởi đầu mở <b>Màn 1</b>; thắng Màn N mở Màn N+1 (Tiêu diệt / Bảo vệ Thành trì HP > 0 / Hạ Boss Màn 7). Hỗ trợ đặt tên Chỉ huy (<b>1–20 ký tự</b>), <b>5 ô lưu</b>, chọn <b>Dễ / Trung bình / Khó</b>, chỉnh BGM/SFX hoặc nhập mã mở khóa trong <b>Cài đặt</b>; BXH lưu Top 10 riêng cho từng màn.",
                     new Color(0.54f, 0.85f, 0.60f, 1.0f),
                     new Color(0.14f, 0.20f, 0.14f, 0.98f)),
                 new HelpSectionSpec(

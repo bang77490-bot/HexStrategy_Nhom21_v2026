@@ -1,0 +1,214 @@
+{
+  "schemaVersion": "1.0",
+  "combat": {
+    "triangleAdvantageMultiplier": 1.25,
+    "triangleDisadvantageMultiplier": 0.80,
+    "flankingMultiplier": 1.20,
+    "counterAttackMultiplier": 0.75,
+    "minFinalDamage": 1,
+    "remainingMpAttackBonusPerPoint": 0.08
+  },
+  "scoring": {
+    "killBonus": 50,
+    "survivingUnitBonus": 150,
+    "parTurnSavedBonus": 100,
+    "flankHitBonus": 30
+  },
+  "terrains": {
+    "Plain": {
+      "moveCost": 1,
+      "defenseBonus": 0,
+      "attackMultiplier": 1.00,
+      "archerRangeBonus": 0,
+      "isPassable": true
+    },
+    "Forest": {
+      "moveCost": 2,
+      "defenseBonus": 3,
+      "attackMultiplier": 1.00,
+      "archerRangeBonus": 0,
+      "isPassable": true
+    },
+    "Hill": {
+      "moveCost": 2,
+      "defenseBonus": 2,
+      "attackMultiplier": 1.10,
+      "archerRangeBonus": 1,
+      "isPassable": true
+    },
+    "Obstacle": {
+      "moveCost": 999,
+      "defenseBonus": 0,
+      "attackMultiplier": 1.00,
+      "archerRangeBonus": 0,
+      "isPassable": false
+    }
+  },
+  "playerTacticalSkills": [
+    "StoneBarrageSkill",
+    "FireArrowVolleySkill"
+  ],
+  "skills": {
+    "HealSkill": {
+      "skillType": "Heal",
+      "minRange": 0,
+      "maxRange": 1,
+      "cooldownTurns": 0,
+      "maxUsesPerBattle": 1,
+      "healAmount": 25
+    },
+    "WhirlwindSkill": {
+      "skillType": "Whirlwind",
+      "minRange": 0,
+      "maxRange": 0,
+      "cooldownTurns": 4,
+      "maxUsesPerBattle": 0,
+      "damageMultiplier": 0.85,
+      "healPerTargetHit": 2,
+      "triggersCounter": false
+    },
+    "PiercingThrustSkill": {
+      "skillType": "PiercingThrust",
+      "minRange": 1,
+      "maxRange": 2,
+      "cooldownTurns": 4,
+      "maxUsesPerBattle": 0,
+      "damageMultiplier": 0.90,
+      "lineLength": 2,
+      "movePointsPenalty": 1,
+      "durationRounds": 1,
+      "triggersCounter": false
+    },
+    "BladeFocusSkill": {
+      "skillType": "AttackBuff",
+      "minRange": 0,
+      "maxRange": 0,
+      "cooldownTurns": 3,
+      "maxUsesPerBattle": 0,
+      "attackBonusMultiplier": 0.35,
+      "durationRounds": 1
+    },
+    "GuardSkill": {
+      "skillType": "Guard",
+      "minRange": 0,
+      "maxRange": 0,
+      "cooldownTurns": 5,
+      "maxUsesPerBattle": 0,
+      "aoeRadius": 1,
+      "damageReduction": 1.00,
+      "blockHits": 1,
+      "durationRounds": 0
+    },
+    "RetreatShotSkill": {
+      "skillType": "RetreatShot",
+      "minRange": 1,
+      "maxRange": 2,
+      "cooldownTurns": 4,
+      "maxUsesPerBattle": 0,
+      "damageMultiplier": 0.96,
+      "retreatDistance": 2,
+      "triggersCounter": false
+    },
+    "SiegeQuakeSkill": {
+      "skillType": "SiegeQuake",
+      "minRange": 0,
+      "maxRange": 0,
+      "cooldownTurns": 3,
+      "maxUsesPerBattle": 0,
+      "damageMultiplier": 0.95,
+      "defenseBonus": 4,
+      "damageReduction": 0.35,
+      "durationRounds": 1,
+      "triggersCounter": false
+    },
+    "StoneBarrageSkill": {
+      "skillType": "StoneBarrage",
+      "minRange": 1,
+      "maxRange": 6,
+      "cooldownTurns": 5,
+      "maxUsesPerBattle": 0,
+      "baseDamage": 26,
+      "aoeRadius": 1,
+      "triggersCounter": false
+    },
+    "FireArrowVolleySkill": {
+      "skillType": "FireArrowVolley",
+      "minRange": 1,
+      "maxRange": 7,
+      "cooldownTurns": 4,
+      "maxUsesPerBattle": 0,
+      "baseDamage": 21,
+      "aoeRadius": 1,
+      "triggersCounter": false
+    }
+  },
+  "units": {
+    "Sword": {
+      "weaponType": "Sword",
+      "maxHp": 105,
+      "atk": 23,
+      "def": 8,
+      "movePoints": 3,
+      "minRange": 1,
+      "maxRange": 1,
+      "canMeleeCounter": true,
+      "skills": ["HealSkill", "BladeFocusSkill"]
+    },
+    "Axe": {
+      "weaponType": "Axe",
+      "maxHp": 115,
+      "atk": 28,
+      "def": 6,
+      "movePoints": 2,
+      "minRange": 1,
+      "maxRange": 1,
+      "canMeleeCounter": true,
+      "skills": ["HealSkill", "WhirlwindSkill"]
+    },
+    "Lance": {
+      "weaponType": "Lance",
+      "maxHp": 110,
+      "atk": 24,
+      "def": 9,
+      "movePoints": 3,
+      "minRange": 1,
+      "maxRange": 1,
+      "canMeleeCounter": true,
+      "skills": ["HealSkill", "PiercingThrustSkill"]
+    },
+    "Archer": {
+      "weaponType": "Bow",
+      "maxHp": 80,
+      "atk": 22,
+      "def": 4,
+      "movePoints": 3,
+      "minRange": 2,
+      "maxRange": 2,
+      "canMeleeCounter": false,
+      "skills": ["HealSkill", "RetreatShotSkill"]
+    },
+    "Shield": {
+      "weaponType": "Shield",
+      "maxHp": 135,
+      "atk": 17,
+      "def": 14,
+      "movePoints": 2,
+      "minRange": 1,
+      "maxRange": 1,
+      "canMeleeCounter": true,
+      "skills": ["HealSkill", "GuardSkill"]
+    },
+    "Boss": {
+      "weaponType": "BossHeavy",
+      "maxHp": 280,
+      "atk": 33,
+      "def": 12,
+      "movePoints": 2,
+      "minRange": 1,
+      "maxRange": 1,
+      "canMeleeCounter": true,
+      "skills": ["HealSkill", "SiegeQuakeSkill"],
+      "enrageHpThreshold": 0.50
+    }
+  }
+}

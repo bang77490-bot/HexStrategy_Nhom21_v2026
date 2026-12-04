@@ -14,23 +14,23 @@ actor "Local Storage\n(Tệp JSON)" as Storage
 rectangle "IronHex: Tactical Siege" {
 
   package "Menu, Cài đặt & Xếp hạng" {
-    usecase "UC01: Điều hướng Menu chính,\nHồ sơ Chỉ huy (1–20 ký tự) & Cài đặt [202418848]" as UC01
-    usecase "UC01a: Bật/tắt âm thanh BGM/SFX\n& Xem Bảng Phím tắt [H]" as UC01a
-    usecase "UC07: Xem & Đặt lại Bảng Xếp hạng\nĐiểm cao (Top 10 High Scores)" as UC07
+    usecase "UC01: Menu chính (Logo, Tiếp tục Màn cao nhất),\nHồ sơ (1–20 ký tự), Độ khó & Cài đặt [202418848]" as UC01
+    usecase "UC01a: Âm thanh BGM/SFX, Chọn Độ khó (Dễ/TB/Khó)\n& Xem Bảng Phím tắt [H]" as UC01a
+    usecase "UC07: Xem & Đặt lại Bảng Xếp hạng\nTop 10 Riêng Từng Màn (Tab Màn 1..7)" as UC07
   }
 
   package "Chuẩn bị Chiến dịch & Đội hình" {
-    usecase "UC02: Chọn Màn chơi (1–7) &\nLập Đội hình Trước trận (4–6 slot)" as UC02
+    usecase "UC02: Chọn Màn (1–7) &\nLập Đội hình (bắt đầu 0/N slot, 4–6 quân)" as UC02
     usecase "UC02a: Nạp & Kiểm chứng\nDữ liệu Cân bằng / Màn chơi (JSON)" as UC02a
-    usecase "UC02b: Kiểm chứng Slot Quân,\nXếp 2 hàng đầu & Hướng dẫn Màn 1" as UC02b
+    usecase "UC02b: Kiểm chứng Slot Quân, Xếp 2 hàng đầu\n& Hướng dẫn Màn 1 (lần đầu + nút Xem lại)" as UC02b
   }
 
   package "Chiến trường Theo lượt (Core Loop)" {
-    usecase "UC03: Điều khiển Chiến thuật\nTheo lượt (Player & AI)" as UC03
+    usecase "UC03: Điều khiển Chiến thuật\nTheo lượt (Player & AI theo Độ khó)" as UC03
     usecase "UC03a: Di chuyển Đơn vị theo MP\n(Dijkstra / A* Hex Pathfinding, nhiều bước)" as UC03a
-    usecase "UC03b: Tấn công, Tam giác Vũ khí,\nFlanking & Phản công cận chiến" as UC03b
-    usecase "UC03c: Thi triển Kỹ năng Đơn vị (Skill 1/2)\n& Kỹ năng Chiến thuật Chỉ huy (Phím 3/4)" as UC03c
-    usecase "UC03d: Thực thi Pha Địch\n(Aggressive / TriangleHunter / BossAI)" as UC03d
+    usecase "UC03b: Tấn công, Tam giác Vũ khí,\nFlanking, Phản công & Bảo vệ Thành trì HP/DEF" as UC03b
+    usecase "UC03c: Thi triển Kỹ năng (Skill 1/2, Phím 3/4)\n& Highlight Kỹ năng Vừa Hồi Chiêu" as UC03c
+    usecase "UC03d: Thực thi Pha Địch\n(Aggressive / TriangleHunter / BossAI + Công thành)" as UC03d
     usecase "UC03e: Xem Dự báo Sát thương / MP / Địa hình\n& Tra cứu Luật chơi [H]" as UC03e
   }
 

@@ -20,22 +20,23 @@ namespace HexStrategy.Core.AI
             IReadOnlyList<Unit> enemies)
         {
             bool isPhase2 = IsPhase2(unit);
+            float focus = GetDifficulty(session).AiTacticalFocusMultiplier;
             float score = 0f;
 
             if (isPhase2)
             {
                 if (tile.TerrainType == TerrainType.Forest)
                 {
-                    score += 25.0f;
+                    score += 25.0f * focus;
                 }
                 else if (tile.TerrainType == TerrainType.Hill)
                 {
-                    score += 20.0f;
+                    score += 20.0f * focus;
                 }
             }
             else if (tile.TerrainType == TerrainType.Hill)
             {
-                score += 10.0f;
+                score += 10.0f * focus;
             }
 
             return score;
@@ -49,38 +50,39 @@ namespace HexStrategy.Core.AI
             CombatPreview preview)
         {
             bool isPhase2 = IsPhase2(unit);
+            float focus = GetDifficulty(session).AiTacticalFocusMultiplier;
             float score = preview.ExpectedDamage * 1.5f;
 
             if (preview.IsFlanking)
             {
-                score += 20.0f;
+                score += 20.0f * focus;
             }
 
             if (!isPhase2)
             {
                 if (preview.IsLethal)
                 {
-                    score += 110.0f;
+                    score += 110.0f * focus;
                 }
 
-                score -= preview.ExpectedCounterDamage * 0.35f;
+                score -= preview.ExpectedCounterDamage * 0.35f * focus;
             }
             else
             {
                 if (preview.IsLethal)
                 {
-                    score += 160.0f;
+                    score += 160.0f * focus;
                 }
 
                 float missingRatio = 1.0f - (float)target.CurrentHp / target.MaxHp;
-                score += missingRatio * 45.0f;
+                score += missingRatio * 45.0f * focus;
 
                 if (!target.CanMeleeCounter)
                 {
-                    score += 35.0f;
+                    score += 35.0f * focus;
                 }
 
-                score -= preview.ExpectedCounterDamage * 0.70f;
+                score -= preview.ExpectedCounterDamage * 0.70f * focus;
             }
 
             return score;

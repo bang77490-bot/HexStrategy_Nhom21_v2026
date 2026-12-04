@@ -14,6 +14,7 @@ namespace HexStrategy.Data
     public sealed class JsonSaveStorage : ISaveSlotStorage, ICampaignProfileStorage
     {
         public const string SupportedSchemaVersion = "1.0";
+        public const string HighScoresV2SchemaVersion = "2.0";
         public const int DefaultMaxHighScores = 10;
         public const int DefaultMaxSaveSlots = 5;
         public const int MaxSaveNameLength = 40;
@@ -391,6 +392,7 @@ namespace HexStrategy.Data
                 ["campaignTotalScore"] = snapshot.CampaignTotalScore,
                 ["currentRound"] = snapshot.CurrentRound,
                 ["currentPhase"] = snapshot.CurrentPhase.ToString(),
+                ["difficulty"] = snapshot.Difficulty.ToString(),
                 ["battleMetrics"] = new JObject
                 {
                     ["enemyKills"] = snapshot.BattleMetrics.EnemyKills,
@@ -400,6 +402,20 @@ namespace HexStrategy.Data
                 ["initialSquadDeployment"] = deploymentArray,
                 ["units"] = unitsArray
             };
+
+            if (snapshot.DefenseStructure != null)
+            {
+                root["defenseStructure"] = new JObject
+                {
+                    ["id"] = snapshot.DefenseStructure.Id,
+                    ["displayName"] = snapshot.DefenseStructure.DisplayName,
+                    ["q"] = snapshot.DefenseStructure.Position.Q,
+                    ["r"] = snapshot.DefenseStructure.Position.R,
+                    ["maxHp"] = snapshot.DefenseStructure.MaxHp,
+                    ["currentHp"] = snapshot.DefenseStructure.CurrentHp,
+                    ["def"] = snapshot.DefenseStructure.Def
+                };
+            }
 
             return root.ToString(Formatting.Indented);
         }
@@ -627,7 +643,55 @@ namespace HexStrategy.Data
                 units,
                 playerTacticalSkillStates,
                 initialSquadDeployment,
-                rawPlayerName);
+                rawPlayerName,
+                ParseOptionalDifficulty(root, sourceName, exFactory),
+                ParseOptionalDefenseStructureSnapshot(root, sourceName, exFactory));
+        }
+
+        private static DifficultyLevel ParseOptionalDifficulty(
+            JObject root,
+            string context,
+            Func<string, Exception> exFactory)
+        {
+            if (root == null || !root.TryGetValue("difficulty", out JToken token) || token.Type == JTokenType.Null)
+            {
+                return DifficultyLevel.Normal;
+            }
+
+            if (token.Type != JTokenType.String)
+            {
+                throw exFactory($"Property 'difficulty' in {context} must be a string.");
+            }
+
+            return JsonValidationHelper.ParseStrictEnum<DifficultyLevel>(
+                token.Value<string>(),
+                $"{context}.difficulty",
+                exFactory);
+        }
+
+        private static DefenseStructureSnapshot ParseOptionalDefenseStructureSnapshot(
+            JObject root,
+            string sourceName,
+            Func<string, Exception> exFactory)
+        {
+            if (root == null || !root.TryGetValue("defenseStructure", out JToken token) || token.Type == JTokenType.Null)
+            {
+                return null;
+            }
+
+            if (!(token is JObject obj))
+            {
+                throw new SaveCorruptedException($"'defenseStructure' in '{sourceName}' must be an object.");
+            }
+
+            string ctx = $"{sourceName}.defenseStructure";
+            return new DefenseStructureSnapshot(
+                JsonValidationHelper.RequireString(obj, "id", ctx, exFactory),
+                JsonValidationHelper.RequireString(obj, "displayName", ctx, exFactory),
+                JsonValidationHelper.RequireHexCoord(obj, ctx, exFactory),
+                JsonValidationHelper.RequireInt(obj, "maxHp", ctx, exFactory),
+                JsonValidationHelper.RequireInt(obj, "currentHp", ctx, exFactory),
+                JsonValidationHelper.RequireInt(obj, "def", ctx, exFactory));
         }
 
         public void SaveCampaignProfile(CampaignProfile profile)
@@ -641,7 +705,10 @@ namespace HexStrategy.Data
             {
                 ["schemaVersion"] = SupportedSchemaVersion,
                 ["playerName"] = profile.PlayerName,
-                ["unlockedLevelIndex"] = profile.UnlockedLevelIndex
+                ["unlockedLevelIndex"] = profile.UnlockedLevelIndex,
+                ["difficulty"] = profile.Difficulty.ToString(),
+                ["hasCompletedSquadPrepTutorial"] = profile.HasCompletedSquadPrepTutorial,
+                ["hasCompletedBattleTutorial"] = profile.HasCompletedBattleTutorial
             };
 
             string json = root.ToString(Formatting.Indented);
@@ -686,7 +753,26 @@ namespace HexStrategy.Data
 
             string playerName = JsonValidationHelper.RequireString(root, "playerName", sourceName, exFactory);
             int unlockedLevelIndex = JsonValidationHelper.RequireInt(root, "unlockedLevelIndex", sourceName, exFactory);
-            return new CampaignProfile(playerName, unlockedLevelIndex);
+            DifficultyLevel difficulty = ParseOptionalDifficulty(root, sourceName, exFactory);
+            bool completedSquadTutorial = JsonValidationHelper.OptionalBool(
+                root,
+                "hasCompletedSquadPrepTutorial",
+                false,
+                sourceName,
+                exFactory);
+            bool completedBattleTutorial = JsonValidationHelper.OptionalBool(
+                root,
+                "hasCompletedBattleTutorial",
+                false,
+                sourceName,
+                exFactory);
+
+            return new CampaignProfile(
+                playerName,
+                unlockedLevelIndex,
+                difficulty,
+                completedSquadTutorial,
+                completedBattleTutorial);
         }
 
         public void SaveHighScores(IReadOnlyList<HighScoreEntry> entries)
@@ -696,7 +782,13 @@ namespace HexStrategy.Data
                 throw new SaveCorruptedException("Cannot save a null high score entries list.");
             }
 
-            var entriesArray = new JArray();
+            var levelsObj = new JObject();
+            var grouped = new SortedDictionary<string, JArray>(StringComparer.OrdinalIgnoreCase);
+            for (int levelIdx = CampaignProfile.MinLevelIndex; levelIdx <= CampaignProfile.MaxLevelIndex; levelIdx++)
+            {
+                grouped[$"level_{levelIdx:D2}"] = new JArray();
+            }
+
             for (int i = 0; i < entries.Count; i++)
             {
                 HighScoreEntry entry = entries[i];
@@ -705,26 +797,42 @@ namespace HexStrategy.Data
                     throw new SaveCorruptedException($"HighScore entries list contains null at index {i}.");
                 }
 
-                entriesArray.Add(new JObject
+                if (!grouped.TryGetValue(entry.LevelId, out JArray arr))
                 {
-                    ["playerName"] = entry.PlayerName,
-                    ["levelId"] = entry.LevelId,
-                    ["score"] = entry.Score,
-                    ["turnsUsed"] = entry.TurnsUsed,
-                    ["survivingUnits"] = entry.SurvivingUnits,
-                    ["achievedAt"] = entry.AchievedAtUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)
-                });
+                    arr = new JArray();
+                    grouped[entry.LevelId] = arr;
+                }
+
+                arr.Add(SerializeHighScoreEntry(entry));
+            }
+
+            foreach (KeyValuePair<string, JArray> kv in grouped)
+            {
+                levelsObj[kv.Key] = kv.Value;
             }
 
             var root = new JObject
             {
-                ["schemaVersion"] = SupportedSchemaVersion,
-                ["maxEntries"] = DefaultMaxHighScores,
-                ["entries"] = entriesArray
+                ["schemaVersion"] = HighScoresV2SchemaVersion,
+                ["maxEntriesPerLevel"] = DefaultMaxHighScores,
+                ["levels"] = levelsObj
             };
 
             string json = root.ToString(Formatting.Indented);
             WriteFileAtomic(_highScoresFilePath, json);
+        }
+
+        private static JObject SerializeHighScoreEntry(HighScoreEntry entry)
+        {
+            return new JObject
+            {
+                ["playerName"] = entry.PlayerName,
+                ["levelId"] = entry.LevelId,
+                ["score"] = entry.Score,
+                ["turnsUsed"] = entry.TurnsUsed,
+                ["survivingUnits"] = entry.SurvivingUnits,
+                ["achievedAt"] = entry.AchievedAtUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)
+            };
         }
 
         public IReadOnlyList<HighScoreEntry> LoadHighScores()
@@ -757,13 +865,49 @@ namespace HexStrategy.Data
 
             JObject root = JsonValidationHelper.ParseRootObject(json, sourceName, exFactory);
             string schemaVersion = JsonValidationHelper.RequireString(root, "schemaVersion", sourceName, exFactory);
+
+            if (string.Equals(schemaVersion, HighScoresV2SchemaVersion, StringComparison.Ordinal))
+            {
+                int maxPerLevel = JsonValidationHelper.RequireInt(root, "maxEntriesPerLevel", sourceName, exFactory);
+                if (maxPerLevel < 1)
+                {
+                    throw new SaveCorruptedException(
+                        $"Highscores maxEntriesPerLevel must be >= 1 in '{sourceName}', got {maxPerLevel}.");
+                }
+
+                JObject levelsObj = JsonValidationHelper.RequireObject(root, "levels", sourceName, exFactory);
+                var allEntries = new List<HighScoreEntry>();
+                foreach (JProperty levelProp in levelsObj.Properties())
+                {
+                    if (!(levelProp.Value is JArray arr))
+                    {
+                        throw new SaveCorruptedException(
+                            $"levels['{levelProp.Name}'] in '{sourceName}' must be an array.");
+                    }
+
+                    for (int i = 0; i < arr.Count; i++)
+                    {
+                        if (!(arr[i] is JObject entryObj))
+                        {
+                            throw new SaveCorruptedException(
+                                $"levels.{levelProp.Name}[{i}] in '{sourceName}' must be an object.");
+                        }
+
+                        string ctx = $"{sourceName}.levels.{levelProp.Name}[{i}]";
+                        allEntries.Add(ParseHighScoreEntry(entryObj, ctx, exFactory, defaultLevelId: levelProp.Name));
+                    }
+                }
+
+                return allEntries;
+            }
+
             if (!string.Equals(schemaVersion, SupportedSchemaVersion, StringComparison.Ordinal))
             {
                 throw new SaveCorruptedException(
-                    $"Unsupported highscores schemaVersion '{schemaVersion}' in '{sourceName}' (expected '{SupportedSchemaVersion}').");
+                    $"Unsupported highscores schemaVersion '{schemaVersion}' in '{sourceName}' (expected '{SupportedSchemaVersion}' or '{HighScoresV2SchemaVersion}').");
             }
 
-            int maxEntries = JsonValidationHelper.RequireInt(root, "maxEntries", sourceName, exFactory);
+            int maxEntries = JsonValidationHelper.OptionalInt(root, "maxEntries", DefaultMaxHighScores, sourceName, exFactory);
             if (maxEntries < 1)
             {
                 throw new SaveCorruptedException(
@@ -780,16 +924,33 @@ namespace HexStrategy.Data
                 }
 
                 string ctx = $"{sourceName}.entries[{i}]";
-                entries.Add(new HighScoreEntry(
-                    JsonValidationHelper.RequireString(entryObj, "playerName", ctx, exFactory),
-                    JsonValidationHelper.RequireString(entryObj, "levelId", ctx, exFactory),
-                    JsonValidationHelper.RequireInt(entryObj, "score", ctx, exFactory),
-                    JsonValidationHelper.RequireInt(entryObj, "turnsUsed", ctx, exFactory),
-                    JsonValidationHelper.RequireInt(entryObj, "survivingUnits", ctx, exFactory),
-                    JsonValidationHelper.RequireUtcDateTime(entryObj, "achievedAt", ctx, exFactory)));
+                entries.Add(ParseHighScoreEntry(entryObj, ctx, exFactory));
             }
 
             return entries;
+        }
+
+        private static HighScoreEntry ParseHighScoreEntry(
+            JObject entryObj,
+            string ctx,
+            Func<string, Exception> exFactory,
+            string defaultLevelId = null)
+        {
+            string levelId = string.IsNullOrWhiteSpace(defaultLevelId)
+                ? JsonValidationHelper.RequireString(entryObj, "levelId", ctx, exFactory)
+                : JsonValidationHelper.OptionalString(entryObj, "levelId", defaultLevelId, ctx, exFactory);
+            if (string.IsNullOrWhiteSpace(levelId))
+            {
+                throw new SaveCorruptedException($"Property 'levelId' in {ctx} cannot be empty.");
+            }
+
+            return new HighScoreEntry(
+                JsonValidationHelper.RequireString(entryObj, "playerName", ctx, exFactory),
+                levelId,
+                JsonValidationHelper.RequireInt(entryObj, "score", ctx, exFactory),
+                JsonValidationHelper.RequireInt(entryObj, "turnsUsed", ctx, exFactory),
+                JsonValidationHelper.RequireInt(entryObj, "survivingUnits", ctx, exFactory),
+                JsonValidationHelper.RequireUtcDateTime(entryObj, "achievedAt", ctx, exFactory));
         }
 
         private static void WriteFileAtomic(string targetPath, string content)

@@ -64,6 +64,7 @@ namespace HexStrategy.App.Audio
         [SerializeField] private AudioClip _sfxBossPhaseShift;
         [SerializeField] private AudioClip _sfxVictory;
         [SerializeField] private AudioClip _sfxDefeat;
+        [SerializeField] private AudioClip _sfxSkillReady;
 
         private readonly AudioMixState _mixState = new AudioMixState();
         private ProceduralAudioClipFactory _proceduralFactory;
@@ -215,6 +216,11 @@ namespace HexStrategy.App.Audio
         public void PlayTurnTransitionCue()
         {
             PlaySfxCue(AudioSfxCue.TurnEnd);
+        }
+
+        public void PlaySkillReadyChime()
+        {
+            PlaySfxCue(AudioSfxCue.SkillReady);
         }
 
         // --- IGameObserver Implementation ---
@@ -398,6 +404,7 @@ namespace HexStrategy.App.Audio
                 case AudioSfxCue.BossPhaseShift: return _sfxBossPhaseShift;
                 case AudioSfxCue.Victory: return _sfxVictory;
                 case AudioSfxCue.Defeat: return _sfxDefeat;
+                case AudioSfxCue.SkillReady: return _sfxSkillReady;
                 case AudioSfxCue.Error: return _sfxError;
                 default: return null;
             }

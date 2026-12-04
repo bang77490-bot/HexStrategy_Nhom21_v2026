@@ -153,6 +153,8 @@ namespace HexStrategy.App.View
             public readonly float HpFillHeight;
             public readonly float HpBarY;
             public readonly SpriteRenderer GuardBadgeRenderer;
+            public readonly SpriteRenderer ReadySkillEmblemRenderer;
+            public readonly float ReadySkillEmblemBaseScale;
             public readonly SpriteRenderer StatusAuraRenderer;
             public readonly float StatusAuraBaseScale;
             public readonly SpriteRenderer EnrageAuraRenderer;
@@ -170,6 +172,8 @@ namespace HexStrategy.App.View
                 float hpFillHeight,
                 float hpBarY,
                 SpriteRenderer guardBadgeRenderer,
+                SpriteRenderer readySkillEmblemRenderer,
+                float readySkillEmblemBaseScale,
                 SpriteRenderer statusAuraRenderer,
                 float statusAuraBaseScale,
                 SpriteRenderer enrageAuraRenderer,
@@ -186,10 +190,50 @@ namespace HexStrategy.App.View
                 HpFillHeight = hpFillHeight;
                 HpBarY = hpBarY;
                 GuardBadgeRenderer = guardBadgeRenderer;
+                ReadySkillEmblemRenderer = readySkillEmblemRenderer;
+                ReadySkillEmblemBaseScale = readySkillEmblemBaseScale;
                 StatusAuraRenderer = statusAuraRenderer;
                 StatusAuraBaseScale = statusAuraBaseScale;
                 EnrageAuraRenderer = enrageAuraRenderer;
                 EnrageAuraBaseScale = enrageAuraBaseScale;
+            }
+        }
+
+        private sealed class DefenseStructureVisualHandle
+        {
+            public readonly string StructureId;
+            public readonly Transform Root;
+            public readonly Transform VisualAnchor;
+            public readonly SpriteRenderer BodyRenderer;
+            public readonly Transform HpFillTransform;
+            public readonly SpriteRenderer HpFillRenderer;
+            public readonly float HpFillFullWidth;
+            public readonly float HpFillHeight;
+            public readonly float HpBarY;
+            public readonly TextMesh HpLabelMesh;
+
+            public DefenseStructureVisualHandle(
+                string structureId,
+                Transform root,
+                Transform visualAnchor,
+                SpriteRenderer bodyRenderer,
+                Transform hpFillTransform,
+                SpriteRenderer hpFillRenderer,
+                float hpFillFullWidth,
+                float hpFillHeight,
+                float hpBarY,
+                TextMesh hpLabelMesh)
+            {
+                StructureId = structureId;
+                Root = root;
+                VisualAnchor = visualAnchor;
+                BodyRenderer = bodyRenderer;
+                HpFillTransform = hpFillTransform;
+                HpFillRenderer = hpFillRenderer;
+                HpFillFullWidth = hpFillFullWidth;
+                HpFillHeight = hpFillHeight;
+                HpBarY = hpBarY;
+                HpLabelMesh = hpLabelMesh;
             }
         }
 

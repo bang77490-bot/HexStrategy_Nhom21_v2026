@@ -109,6 +109,75 @@ namespace HexStrategy.App.View
             return bestRect;
         }
 
+        /// <summary>
+        /// Docks compact interactive board tutorial cards cleanly into an unobstructed corner
+        /// (preferring Bottom-Right, then Top-Right, then Left corners) so player units and
+        /// forward hex tiles on the board stay completely open for direct interaction.
+        /// </summary>
+        public static Rect ResolveCornerDockedCardRect(
+            Rect safePlayArea,
+            Vector2 cardSize,
+            Rect targetAvoidRect,
+            Rect handAvoidRect,
+            IReadOnlyList<Rect> extraAvoidRects)
+        {
+            float w = Mathf.Min(cardSize.x, safePlayArea.width);
+            float h = Mathf.Min(cardSize.y, safePlayArea.height);
+
+            (Vector2 pos, float cornerBonus)[] corners =
+            {
+                // Bottom-Right: clear of left/center hexes and clear of Top-Right CombatPreviewPanel
+                (new Vector2(safePlayArea.xMax - w, safePlayArea.yMin), 260f),
+                // Top-Right: fallback if Bottom-Right collides with a target
+                (new Vector2(safePlayArea.xMax - w, safePlayArea.yMax - h), 180f),
+                // Bottom-Left
+                (new Vector2(safePlayArea.xMin, safePlayArea.yMin), 40f),
+                // Top-Left
+                (new Vector2(safePlayArea.xMin, safePlayArea.yMax - h), 0f)
+            };
+
+            Rect bestRect = ClampRectInside(new Rect(corners[0].pos.x, corners[0].pos.y, w, h), safePlayArea);
+            float bestScore = float.NegativeInfinity;
+
+            for (int i = 0; i < corners.Length; i++)
+            {
+                Rect cand = ClampRectInside(new Rect(corners[i].pos.x, corners[i].pos.y, w, h), safePlayArea);
+                float score = corners[i].cornerBonus;
+
+                float targetOverlap = ComputeOverlapArea(cand, targetAvoidRect);
+                if (targetOverlap > 0.01f)
+                {
+                    score -= 60000f + targetOverlap * 100f;
+                }
+
+                float handOverlap = ComputeOverlapArea(cand, handAvoidRect);
+                if (handOverlap > 0.01f)
+                {
+                    score -= 40000f + handOverlap * 80f;
+                }
+
+                if (extraAvoidRects != null)
+                {
+                    for (int e = 0; e < extraAvoidRects.Count; e++)
+                    {
+                        float extraOverlap = ComputeOverlapArea(cand, extraAvoidRects[e]);
+                        if (extraOverlap > 0.01f)
+                        {
+                            score -= 12000f + extraOverlap * 25f;
+                        }
+                    }
+                }
+
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestRect = cand;
+                }
+            }
+
+            return bestRect;
+        }
+
         private void UpdateVisualPlacement()
         {
             if (_overlayRoot == null || _tutorialCardRect == null || _currentStepIndex >= _steps.Count)
@@ -130,7 +199,7 @@ namespace HexStrategy.App.View
 
             Rect safePlayArea = ComputeSafePlayArea(overlayRect, canvasBounds);
             TutorialStepSpec step = _steps[_currentStepIndex];
-            Vector2 cardSize = new Vector2(CardWidth, step.CardHeight);
+            Vector2 cardSize = GetCardSizeForStep(step, _hasCompletedFirstMoveHighlight);
 
             _scratchExtraAvoidRects.Clear();
             AppendExtraHudAvoidRects(overlayRect, step, _scratchExtraAvoidRects);
@@ -142,6 +211,13 @@ namespace HexStrategy.App.View
             else if (step.TargetKind == TutorialTargetKind.PlayerUnit || step.TargetKind == TutorialTargetKind.TerrainHex)
             {
                 PositionForWorldTarget(overlayRect, safePlayArea, step, cardSize);
+            }
+            else if (step.TargetKind == TutorialTargetKind.SelectedUnitMpBadge)
+            {
+                RectTransform mpTarget = _hudView != null
+                    ? (_hudView.SelectedUnitMpBadgeRect ?? _hudView.BottomBarRect)
+                    : null;
+                PositionForSingleHudTarget(overlayRect, safePlayArea, mpTarget, cardSize);
             }
             else
             {
@@ -260,10 +336,24 @@ namespace HexStrategy.App.View
             TutorialStepSpec step,
             Vector2 cardSize)
         {
+            bool isInteractiveBoardStep = _activeMode == TutorialMode.Battle && IsInteractiveBoardStep(step);
             if (!TryResolveWorldTarget(step, out Vector3 targetWorldPos))
             {
                 SetVisualTargetActive(showRing: false, showBox: false, showHand: false);
-                _tutorialCardRect.anchoredPosition = safePlayArea.center;
+                if (isInteractiveBoardStep)
+                {
+                    Rect fallbackCorner = ResolveCornerDockedCardRect(
+                        safePlayArea,
+                        cardSize,
+                        default,
+                        default,
+                        _scratchExtraAvoidRects);
+                    _tutorialCardRect.anchoredPosition = fallbackCorner.center;
+                }
+                else
+                {
+                    _tutorialCardRect.anchoredPosition = safePlayArea.center;
+                }
                 return;
             }
 
@@ -300,8 +390,11 @@ namespace HexStrategy.App.View
                     _targetFocusRingRect.sizeDelta = new Vector2(ringDiameter, ringDiameter);
                 }
 
-                // Pick approach direction from outside the hex toward its center (so hand NEVER covers unit/terrain)
-                Vector2 pointDir = ChooseWorldApproachDirection(targetLocal, safePlayArea);
+                // Pick approach direction from outside the hex toward its center (keeping forward right-side hexes open for player steps)
+                Vector2 pointDir = ChooseWorldApproachDirection(
+                    targetLocal,
+                    safePlayArea,
+                    avoidRightSide: step.TargetKind == TutorialTargetKind.PlayerUnit);
                 float tipReachFromHandCenter = HandSize * 0.44f;
                 float baseDistanceFromHexCenter = hexRadiusCanvas * 0.90f + tipReachFromHandCenter + 8f;
                 float bob = Mathf.Sin(Time.unscaledTime * HandBobSpeed) * HandBobAmplitude;
@@ -338,35 +431,84 @@ namespace HexStrategy.App.View
                     _scratchExtraAvoidRects.Add(new Rect(allyLocal.x - r, allyLocal.y - r, r * 2f, r * 2f));
                 }
 
-                if (_boundSession.CurrentPhase == TurnPhase.SquadPrep && _battleView != null)
+                if (_battleView != null)
                 {
-                    float deployRadius = hexRadiusCanvas * 0.90f;
+                    float hexAvoidRadius = hexRadiusCanvas * 0.90f;
                     foreach (KeyValuePair<HexCoord, HexTile> entry in _boundSession.Grid.Tiles)
                     {
-                        if (_boundSession.Grid.IsInPlayerDeploymentZone(entry.Key) &&
-                            entry.Value.TerrainType != TerrainType.Obstacle)
+                        if (entry.Value.TerrainType == TerrainType.Obstacle)
+                        {
+                            continue;
+                        }
+
+                        bool shouldAvoidTile = _boundSession.CurrentPhase == TurnPhase.SquadPrep
+                            ? _boundSession.Grid.IsInPlayerDeploymentZone(entry.Key)
+                            : IsWithinAnyAllyReachableRadius(entry.Key, allies);
+                        if (shouldAvoidTile)
                         {
                             Vector3 tileWorld = _battleView.Mapper.HexToWorld(entry.Key, 0f);
                             Vector2 tileLocal = WorldToOverlayLocal(overlayRect, cam, tileWorld);
                             _scratchExtraAvoidRects.Add(new Rect(
-                                tileLocal.x - deployRadius,
-                                tileLocal.y - deployRadius,
-                                deployRadius * 2f,
-                                deployRadius * 2f));
+                                tileLocal.x - hexAvoidRadius,
+                                tileLocal.y - hexAvoidRadius,
+                                hexAvoidRadius * 2f,
+                                hexAvoidRadius * 2f));
                         }
                     }
                 }
             }
 
-            Rect cardRect = ResolveBestCardRect(
-                safePlayArea,
-                cardSize,
-                targetAvoidRect,
-                handAvoidRect,
-                _scratchExtraAvoidRects,
-                preferAboveTarget: false);
+            Rect cardRect = isInteractiveBoardStep
+                ? ResolveCornerDockedCardRect(
+                    safePlayArea,
+                    cardSize,
+                    targetAvoidRect,
+                    handAvoidRect,
+                    _scratchExtraAvoidRects)
+                : ResolveBestCardRect(
+                    safePlayArea,
+                    cardSize,
+                    targetAvoidRect,
+                    handAvoidRect,
+                    _scratchExtraAvoidRects,
+                    preferAboveTarget: false);
 
             _tutorialCardRect.anchoredPosition = cardRect.center;
+        }
+
+        private static bool IsWithinAnyAllyReachableRadius(HexCoord coord, IReadOnlyList<Unit> allies)
+        {
+            if (allies == null)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < allies.Count; i++)
+            {
+                int maxDist = Mathf.Max(1, allies[i].GetEffectiveMovePoints());
+                if (allies[i].Position.DistanceTo(coord) <= maxDist)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private void PositionForSingleHudTarget(
+            RectTransform overlayRect,
+            Rect safePlayArea,
+            RectTransform targetRectTf,
+            Vector2 cardSize)
+        {
+            if (targetRectTf == null || !TryGetLocalRect(overlayRect, targetRectTf, out Rect targetRect))
+            {
+                SetVisualTargetActive(showRing: false, showBox: false, showHand: false);
+                _tutorialCardRect.anchoredPosition = safePlayArea.center;
+                return;
+            }
+
+            PositionForBottomHudRectTarget(safePlayArea, targetRect, cardSize);
         }
 
         private void PositionForSkillButtonsTarget(
@@ -389,25 +531,33 @@ namespace HexStrategy.App.View
                 return;
             }
 
+            PositionForBottomHudRectTarget(safePlayArea, buttonsRect, cardSize);
+        }
+
+        private void PositionForBottomHudRectTarget(
+            Rect safePlayArea,
+            Rect targetRect,
+            Vector2 cardSize)
+        {
             SetVisualTargetActive(showRing: false, showBox: true, showHand: true);
 
-            // Pulsing golden selection frame wrapping the pair of skill buttons (non-blocking raycastTarget = false)
+            // Pulsing golden selection frame wrapping the targeted bottom-bar control (non-blocking)
             float pad = 6f + 2f * Mathf.Sin(Time.unscaledTime * 4.2f);
             if (_targetFocusBoxRect != null)
             {
-                _targetFocusBoxRect.anchoredPosition = buttonsRect.center;
-                _targetFocusBoxRect.sizeDelta = new Vector2(buttonsRect.width + pad * 2f, buttonsRect.height + pad * 2f);
+                _targetFocusBoxRect.anchoredPosition = targetRect.center;
+                _targetFocusBoxRect.sizeDelta = new Vector2(targetRect.width + pad * 2f, targetRect.height + pad * 2f);
             }
 
-            // Place hand pointer cleanly ABOVE the buttons, pointing straight DOWN (dir = (0, -1))
+            // Place hand pointer cleanly ABOVE the target control, pointing straight DOWN (dir = (0, -1))
             float tipReach = HandSize * 0.44f;
-            float baseY = buttonsRect.yMax + tipReach + 18f;
+            float baseY = targetRect.yMax + tipReach + 18f;
             float bob = Mathf.Sin(Time.unscaledTime * HandBobSpeed) * HandBobAmplitude;
-            Vector2 handBaseCenter = new Vector2(buttonsRect.center.x, baseY);
+            Vector2 handBaseCenter = new Vector2(targetRect.center.x, baseY);
 
             if (_handPointerRect != null)
             {
-                _handPointerRect.anchoredPosition = new Vector2(buttonsRect.center.x, baseY - bob);
+                _handPointerRect.anchoredPosition = new Vector2(targetRect.center.x, baseY - bob);
                 _handPointerRect.sizeDelta = new Vector2(HandSize, HandSize);
                 _handPointerRect.localRotation = Quaternion.Euler(0f, 0f, 180f);
             }
@@ -421,7 +571,7 @@ namespace HexStrategy.App.View
             Rect cardRect = ResolveBestCardRect(
                 safePlayArea,
                 cardSize,
-                buttonsRect,
+                targetRect,
                 handAvoidRect,
                 _scratchExtraAvoidRects,
                 preferAboveTarget: true);
@@ -460,8 +610,23 @@ namespace HexStrategy.App.View
             return false;
         }
 
-        private static Vector2 ChooseWorldApproachDirection(Vector2 targetLocal, Rect safePlayArea)
+        private static Vector2 ChooseWorldApproachDirection(Vector2 targetLocal, Rect safePlayArea, bool avoidRightSide = false)
         {
+            if (avoidRightSide)
+            {
+                bool hasLeftRoom = targetLocal.x - safePlayArea.xMin >= 115f;
+                float dySide = targetLocal.y <= safePlayArea.center.y ? -0.45f : 0.45f;
+                if (hasLeftRoom)
+                {
+                    // Approach from the left side so the pointing hand points rightward toward the unit without covering forward tiles
+                    return new Vector2(0.89f, -dySide).normalized;
+                }
+
+                // Near left viewport edge: approach strictly vertically so forward right tiles stay clear
+                float verticalDir = targetLocal.y >= safePlayArea.center.y ? -1f : 1f;
+                return new Vector2(0f, verticalDir);
+            }
+
             // Point diagonally inward toward the target from the side with the most open room
             float dx = targetLocal.x <= safePlayArea.center.x ? -0.74f : 0.74f;
             float dy = targetLocal.y <= safePlayArea.center.y ? -0.67f : 0.67f;
@@ -570,9 +735,15 @@ namespace HexStrategy.App.View
         private static Camera ResolveUiCamera(RectTransform rect)
         {
             Canvas canvas = rect != null ? rect.GetComponentInParent<Canvas>() : null;
-            if (canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay)
+            if (canvas == null)
             {
-                return canvas.worldCamera;
+                return null;
+            }
+
+            Canvas rootCanvas = canvas.rootCanvas != null ? canvas.rootCanvas : canvas;
+            if (rootCanvas.renderMode != RenderMode.ScreenSpaceOverlay)
+            {
+                return rootCanvas.worldCamera;
             }
 
             return null;

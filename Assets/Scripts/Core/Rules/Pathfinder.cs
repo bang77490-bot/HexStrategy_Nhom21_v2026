@@ -108,7 +108,9 @@ namespace HexStrategy.Core.Rules
 
             HexTile goalTile = grid.GetTile(goal);
             bool goalOccupiedBySelf = ReferenceEquals(goalTile.Occupant, unit);
-            if (!goalTile.IsPassable || (goalTile.Occupant != null && !goalOccupiedBySelf))
+            if (!goalTile.IsPassable ||
+                goalTile.HasAliveDefenseStructure ||
+                (goalTile.Occupant != null && !goalOccupiedBySelf))
             {
                 return Array.Empty<HexCoord>();
             }

@@ -41,6 +41,7 @@ namespace HexStrategy.App.Bootstrap
         private string _activeTacticalSkillId;
         private bool _isPaused;
         private bool _isInitialized;
+        private bool _hasNotifiedFirstPlayerMove;
 
         public bool IsPaused => _isPaused;
         public string SelectedUnitId => _selectedUnitId;
@@ -48,6 +49,8 @@ namespace HexStrategy.App.Bootstrap
         public string ActiveTacticalSkillId => _activeTacticalSkillId;
         public TurnManager TurnManager => _turnManager;
         public event Action<string> OnDeploymentUnitSelected;
+        public event Action<string> OnPlayerUnitSelected;
+        public event Action<string, int, int, int> OnPlayerFirstMoveCompleted;
         private bool IsEnemyTurnPlaying => _battleView != null && _battleView.IsPlayingEnemyTurn;
         private bool IsBattleConcluded =>
             _turnManager != null &&
@@ -94,6 +97,7 @@ namespace HexStrategy.App.Bootstrap
             _activeTacticalSkillId = null;
             _isPaused = false;
             _isInitialized = true;
+            _hasNotifiedFirstPlayerMove = false;
 
             AttachInputEvents();
             if (_unityInputAdapter != null)
@@ -115,6 +119,7 @@ namespace HexStrategy.App.Bootstrap
             _audioController?.SetPausedDucking(false);
             _turnManager = null;
             _isInitialized = false;
+            _hasNotifiedFirstPlayerMove = false;
             _selectedUnitId = null;
             _activeSkillId = null;
             _activeTacticalSkillId = null;
@@ -446,10 +451,22 @@ namespace HexStrategy.App.Bootstrap
                 switch (cmd.CommandType)
                 {
                     case BattleCommandType.Move:
+                    {
+                        Unit mover = _turnManager.Session.GetUnitById(cmd.ActorUnitId);
+                        int mpBefore = mover != null ? mover.RemainingMovePoints : 0;
                         _turnManager.ExecutePlayerMove(cmd.ActorUnitId, cmd.TargetCoord.Value);
+                        int mpAfter = mover != null ? mover.RemainingMovePoints : 0;
+                        int mpSpent = Math.Max(0, mpBefore - mpAfter);
                         _activeSkillId = null;
                         RefreshSelectionHighlights();
+                        if (!_hasNotifiedFirstPlayerMove && mover != null && mover.Faction == Faction.Player)
+                        {
+                            _hasNotifiedFirstPlayerMove = true;
+                            OnPlayerFirstMoveCompleted?.Invoke(mover.Id, mpSpent, mpAfter, mover.GetEffectiveMovePoints());
+                        }
+
                         break;
+                    }
 
                     case BattleCommandType.Attack:
                         _turnManager.ExecutePlayerAttack(cmd.ActorUnitId, cmd.TargetUnitId);
@@ -573,6 +590,16 @@ namespace HexStrategy.App.Bootstrap
                         EnqueueOrExecute(BattleCommand.CreateAttack(selected.Id, occupant.Id));
                         return;
                     }
+                    else if (occupant == null && clickedTile.HasAliveDefenseStructure)
+                    {
+                        _selectedUnitId = null;
+                        _activeSkillId = null;
+                        _battleView?.ClearHighlights();
+                        _hudView?.HideCombatPreview();
+                        _hudView?.ShowDefenseStructureInfo(clickedTile.DefenseStructure, clickedTile);
+                        _audioController?.PlayUiClick();
+                        return;
+                    }
                     else if (occupant == null)
                     {
                         MovePreview movePreview = _moveValidator.EvaluateMove(session, selected, clickedCoord);
@@ -604,6 +631,12 @@ namespace HexStrategy.App.Bootstrap
             else if (occupant != null && occupant.IsAlive)
             {
                 _hudView?.ShowSelectedUnit(occupant, clickedTile.TerrainType);
+            }
+            else if (clickedTile.HasAliveDefenseStructure)
+            {
+                ClearSelection();
+                _hudView?.ShowDefenseStructureInfo(clickedTile.DefenseStructure, clickedTile);
+                _audioController?.PlayUiClick();
             }
             else
             {
@@ -698,6 +731,12 @@ namespace HexStrategy.App.Bootstrap
                 }
 
                 _hudView?.ShowTerrainPreview(hoveredTile, hoveredUnit);
+                return;
+            }
+
+            if (hoveredUnit == null && hoveredTile.HasAliveDefenseStructure)
+            {
+                _hudView?.ShowTerrainPreview(hoveredTile, null);
                 return;
             }
 
@@ -814,6 +853,10 @@ namespace HexStrategy.App.Bootstrap
             if (_turnManager != null && _turnManager.Session.CurrentPhase == TurnPhase.SquadPrep)
             {
                 OnDeploymentUnitSelected?.Invoke(unitId);
+            }
+            else if (_turnManager != null && _turnManager.Session.CurrentPhase == TurnPhase.PlayerPhase)
+            {
+                OnPlayerUnitSelected?.Invoke(unitId);
             }
         }
 

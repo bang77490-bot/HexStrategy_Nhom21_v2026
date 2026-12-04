@@ -63,12 +63,111 @@ namespace HexStrategy.App.View
             BindUiButtons();
         }
 
+        private static void EnsureOverlayCanvasSorting(GameObject overlayRoot)
+        {
+            if (overlayRoot == null)
+            {
+                return;
+            }
+
+            Canvas overlayCanvas = overlayRoot.GetComponent<Canvas>();
+            if (overlayCanvas == null)
+            {
+                overlayCanvas = overlayRoot.AddComponent<Canvas>();
+            }
+            overlayCanvas.overrideSorting = true;
+            overlayCanvas.sortingOrder = TutorialOverlaySortOrder;
+            if (overlayRoot.GetComponent<GraphicRaycaster>() == null)
+            {
+                overlayRoot.AddComponent<GraphicRaycaster>();
+            }
+        }
+
+        private Image EnsureDimScrimChild(Transform overlayTransform)
+        {
+            Transform existing = overlayTransform.Find("TutorialDimScrim");
+            if (existing != null)
+            {
+                Image existingImg = existing.GetComponent<Image>();
+                if (existingImg != null)
+                {
+                    existingImg.raycastTarget = false;
+                    existing.SetSiblingIndex(0);
+                    return existingImg;
+                }
+            }
+
+            var scrimGo = new GameObject("TutorialDimScrim", typeof(RectTransform), typeof(Image));
+            scrimGo.transform.SetParent(overlayTransform, worldPositionStays: false);
+            scrimGo.transform.SetSiblingIndex(0);
+            RectTransform srt = scrimGo.GetComponent<RectTransform>();
+            srt.anchorMin = Vector2.zero;
+            srt.anchorMax = Vector2.one;
+            srt.offsetMin = Vector2.zero;
+            srt.offsetMax = Vector2.zero;
+
+            Image img = scrimGo.GetComponent<Image>();
+            img.color = ColDimScrimInfo;
+            img.raycastTarget = false;
+            return img;
+        }
+
+        private static void EnsureOpaqueCardBacking(Transform cardTransform)
+        {
+            if (cardTransform == null)
+            {
+                return;
+            }
+
+            Image cardBg = cardTransform.GetComponent<Image>();
+            if (cardBg != null)
+            {
+                cardBg.color = ColCardBg;
+            }
+
+            Transform existing = cardTransform.Find("CardOpaqueBacking");
+            if (existing != null)
+            {
+                existing.SetSiblingIndex(0);
+                Image backingImg = existing.GetComponent<Image>();
+                if (backingImg != null)
+                {
+                    backingImg.color = ColCardOpaqueBacking;
+                    backingImg.raycastTarget = false;
+                }
+
+                return;
+            }
+
+            var backingGo = new GameObject("CardOpaqueBacking", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            backingGo.transform.SetParent(cardTransform, worldPositionStays: false);
+            backingGo.transform.SetSiblingIndex(0);
+            backingGo.GetComponent<LayoutElement>().ignoreLayout = true;
+
+            RectTransform brt = backingGo.GetComponent<RectTransform>();
+            brt.anchorMin = Vector2.zero;
+            brt.anchorMax = Vector2.one;
+            brt.offsetMin = new Vector2(4f, 4f);
+            brt.offsetMax = new Vector2(-4f, -4f);
+
+            Image img = backingGo.GetComponent<Image>();
+            img.color = ColCardOpaqueBacking;
+            img.raycastTarget = false;
+        }
+
         private void BindFromExistingOverlay(GameObject root)
         {
             _overlayRoot = root;
+            EnsureOverlayCanvasSorting(root);
+            if (_dimScrimImage == null)
+            {
+                _dimScrimImage = EnsureDimScrimChild(root.transform);
+            }
+
             Transform card = root.transform.Find("TutorialCard");
             if (card != null)
             {
+                EnsureOpaqueCardBacking(card);
                 _tutorialCardRect = card.GetComponent<RectTransform>();
                 _tutorialCardButton = card.GetComponent<Button>();
                 _stepBadgeText = FindText(card, "HeaderRow/StepBadgeText");
@@ -78,6 +177,20 @@ namespace HexStrategy.App.View
                 _hintText = FindText(card, "FooterRow/HintText");
                 _nextStepButton = FindButton(card, "FooterRow/BtnNextStep");
                 _nextStepButtonText = _nextStepButton != null ? _nextStepButton.GetComponentInChildren<Text>() : null;
+
+                ApplySafeTextWrapping(_stepBadgeText);
+                ApplySafeTextWrapping(_titleText);
+                ApplySafeTextWrapping(_bodyText);
+                ApplySafeTextWrapping(_hintText);
+                if (_bodyText != null)
+                {
+                    LayoutElement bodyLe = _bodyText.GetComponent<LayoutElement>();
+                    if (bodyLe != null)
+                    {
+                        bodyLe.minHeight = 44f;
+                        bodyLe.flexibleHeight = 1f;
+                    }
+                }
             }
 
             Transform handTf = root.transform.Find("HandPointer");
@@ -102,19 +215,28 @@ namespace HexStrategy.App.View
             }
         }
 
+        private static void ApplySafeTextWrapping(Text txt)
+        {
+            if (txt != null)
+            {
+                txt.horizontalOverflow = HorizontalWrapMode.Wrap;
+                txt.verticalOverflow = VerticalWrapMode.Truncate;
+            }
+        }
+
         private void BuildRuntimeOverlay(Transform canvasRoot)
         {
             Font font = _hudView != null
                 ? _hudView.ResolveSharedUiFont()
                 : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
-            // Non-blocking full-screen container placed cleanly below Pause/Result/Help modals
+            // Non-blocking full-screen container rendered on top via nested Canvas (sortingOrder 50)
             var root = new GameObject("Level1TutorialOverlay", typeof(RectTransform));
             root.transform.SetParent(canvasRoot, worldPositionStays: false);
-            Transform pausePanel = canvasRoot.Find("PauseOverlayPanel");
-            if (pausePanel != null)
+            Transform helpPanel = canvasRoot.Find("HelpReferencePanel");
+            if (helpPanel != null)
             {
-                root.transform.SetSiblingIndex(pausePanel.GetSiblingIndex());
+                root.transform.SetSiblingIndex(helpPanel.GetSiblingIndex());
             }
 
             RectTransform rootRt = root.GetComponent<RectTransform>();
@@ -123,6 +245,10 @@ namespace HexStrategy.App.View
             rootRt.offsetMin = Vector2.zero;
             rootRt.offsetMax = Vector2.zero;
             _overlayRoot = root;
+            EnsureOverlayCanvasSorting(root);
+
+            // 0. Non-blocking Dim Scrim so tutorial targets and card stand out crisply
+            _dimScrimImage = EnsureDimScrimChild(root.transform);
 
             // 1. World Hex Focus Ring (non-blocking)
             var ringGo = new GameObject("TargetFocusRing", typeof(RectTransform), typeof(Image));
@@ -144,10 +270,10 @@ namespace HexStrategy.App.View
             _targetFocusBoxImage.color = ColGoldAccent;
             _targetFocusBoxImage.raycastTarget = false;
 
-            // 3. Medieval Tutorial Card (clickable to advance)
+            // 3. Medieval Tutorial Card (clickable to advance, solid opaque backing prevents background bleed-through)
             var cardGo = new GameObject("TutorialCard", typeof(RectTransform), typeof(Image), typeof(Button), typeof(VerticalLayoutGroup));
             cardGo.transform.SetParent(root.transform, worldPositionStays: false);
-            _tutorialCardRect = ConfigureCenterAnchoredRect(cardGo, new Vector2(CardWidth, 244f));
+            _tutorialCardRect = ConfigureCenterAnchoredRect(cardGo, new Vector2(CardWidth, 256f));
 
             Image cardBg = cardGo.GetComponent<Image>();
             cardBg.sprite = ResolveUiSprite(UiSpriteKind.PanelCard);
@@ -165,6 +291,8 @@ namespace HexStrategy.App.View
             cardVlg.childControlHeight = true;
             cardVlg.childForceExpandWidth = true;
             cardVlg.childForceExpandHeight = false;
+
+            EnsureOpaqueCardBacking(cardGo.transform);
 
             // Outer golden border overlay inside card
             var cardBorderGo = new GameObject("CardGoldBorder", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
@@ -203,6 +331,12 @@ namespace HexStrategy.App.View
             // Title + Divider + Body
             _titleText = CreateCardText("TitleText", cardGo.transform, font, string.Empty, 22, FontStyle.Bold, ColGoldAccent, TextAnchor.MiddleLeft, 30f);
 
+            LayoutElement titleLe = _titleText.GetComponent<LayoutElement>();
+            if (titleLe != null)
+            {
+                titleLe.minHeight = 24f;
+            }
+
             var dividerGo = new GameObject("HeaderDivider", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
             dividerGo.transform.SetParent(cardGo.transform, worldPositionStays: false);
             Image divImg = dividerGo.GetComponent<Image>();
@@ -212,12 +346,15 @@ namespace HexStrategy.App.View
             divImg.raycastTarget = false;
             LayoutElement divLe = dividerGo.GetComponent<LayoutElement>();
             divLe.preferredHeight = 8f;
-            divLe.minHeight = 8f;
+            divLe.minHeight = 6f;
 
-            _bodyText = CreateCardText("BodyText", cardGo.transform, font, string.Empty, 16, FontStyle.Normal, ColBodyText, TextAnchor.UpperLeft, 92f);
+            _bodyText = CreateCardText("BodyText", cardGo.transform, font, string.Empty, 16, FontStyle.Normal, ColBodyText, TextAnchor.UpperLeft, 68f);
             _bodyText.lineSpacing = 1.22f;
             _bodyText.supportRichText = true;
-            _bodyText.GetComponent<LayoutElement>().flexibleHeight = 1f;
+            LayoutElement bodyLe = _bodyText.GetComponent<LayoutElement>();
+            bodyLe.minHeight = 44f;
+            bodyLe.preferredHeight = 92f;
+            bodyLe.flexibleHeight = 1f;
 
             // Footer Row (Click Hint + Next Button)
             var footerRow = new GameObject("FooterRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
@@ -428,7 +565,7 @@ namespace HexStrategy.App.View
             txt.color = color;
             txt.alignment = alignment;
             txt.horizontalOverflow = HorizontalWrapMode.Wrap;
-            txt.verticalOverflow = VerticalWrapMode.Overflow;
+            txt.verticalOverflow = VerticalWrapMode.Truncate;
             txt.raycastTarget = false;
 
             LayoutElement le = go.GetComponent<LayoutElement>();

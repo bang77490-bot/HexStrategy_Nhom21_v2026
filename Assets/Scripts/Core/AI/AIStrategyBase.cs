@@ -17,6 +17,11 @@ namespace HexStrategy.Core.AI
             _pathfinder = pathfinder ?? throw new ArgumentNullException(nameof(pathfinder));
         }
 
+        protected DifficultyConfig GetDifficulty(BattleSession session)
+        {
+            return _ruleEngine.Balance.GetDifficultyConfig(session.Difficulty);
+        }
+
         public AIAction DecideAction(BattleSession session, Unit actingUnit)
         {
             if (session == null || actingUnit == null || !actingUnit.IsAlive || actingUnit.HasActed)
@@ -27,7 +32,12 @@ namespace HexStrategy.Core.AI
 
             Faction opposingFaction = actingUnit.Faction == Faction.Enemy ? Faction.Player : Faction.Enemy;
             IReadOnlyList<Unit> enemyTargets = session.GetAliveUnits(opposingFaction);
-            if (enemyTargets.Count == 0)
+            bool hasAliveDefenseObjective =
+                session.ObjectiveType == ObjectiveType.Defense &&
+                actingUnit.Faction == Faction.Enemy &&
+                session.DefenseStructure != null &&
+                session.DefenseStructure.IsAlive;
+            if (enemyTargets.Count == 0 && !hasAliveDefenseObjective)
             {
                 return AIAction.CreateWait(actingUnit.Position, new[] { actingUnit.Position }, 0f);
             }
@@ -61,25 +71,42 @@ namespace HexStrategy.Core.AI
                 int effectiveMaxRange = actingUnit.GetEffectiveMaxRange(tile.TerrainType);
                 float posScore = ScorePosition(session, actingUnit, pos, tile, sortedEnemies);
 
-                // Defense objective capture check: allow stepping onto an open DefensePoint directly to win!
-                if (session.ObjectiveType == ObjectiveType.Defense &&
-                    actingUnit.Faction == Faction.Enemy &&
-                    tile.IsDefensePoint)
-                {
-                    if (!hasBest || IsBetterAction(posScore, AIActionType.Wait, pos, pos, bestScore, bestAction))
-                    {
-                        IReadOnlyList<HexCoord> path = BuildMovePath(grid, actingUnit, pos);
-                        bestAction = AIAction.CreateWait(pos, path, posScore);
-                        bestScore = posScore;
-                        hasBest = true;
-                    }
-                }
-
                 // Branch 2.3a: Evaluate standard attacks against all opposing units in range
                 int moveCostToPos = pos == actingUnit.Position
                     ? 0
                     : (reachableMap.TryGetValue(pos, out int cachedCost) ? cachedCost : 0);
                 int simulatedRemainingMp = Math.Max(0, actingUnit.RemainingMovePoints - moveCostToPos);
+
+                // Defense objective siege check: attack the stationary Keep / Citadel Gate!
+                if (hasAliveDefenseObjective)
+                {
+                    DefenseStructure structure = session.DefenseStructure;
+                    int distToKeep = pos.DistanceTo(structure.Position);
+                    if (distToKeep >= actingUnit.MinRange && distToKeep <= effectiveMaxRange)
+                    {
+                        int structureDmg = _ruleEngine.CalculateStructureAttackDamage(
+                            session,
+                            actingUnit,
+                            pos,
+                            structure,
+                            skillDamageMultiplier: 1.0f,
+                            attackerRemainingMpOverride: simulatedRemainingMp);
+                        float totalScore = posScore + ScoreDefenseStructureAttack(
+                            session,
+                            actingUnit,
+                            pos,
+                            structure,
+                            structureDmg);
+
+                        if (!hasBest || IsBetterAction(totalScore, AIActionType.Attack, structure.Position, pos, bestScore, bestAction))
+                        {
+                            IReadOnlyList<HexCoord> path = BuildMovePath(grid, actingUnit, pos);
+                            bestAction = AIAction.CreateAttack(pos, path, structure.Position, totalScore);
+                            bestScore = totalScore;
+                            hasBest = true;
+                        }
+                    }
+                }
 
                 for (int t = 0; t < sortedEnemies.Count; t++)
                 {
@@ -108,6 +135,7 @@ namespace HexStrategy.Core.AI
                 }
 
                 // Branch 2.3b: Evaluate ready active skills
+                float skillDifficultyBonus = GetDifficulty(session).AiSkillUsageBonus;
                 for (int s = 0; s < actingUnit.Skills.Count; s++)
                 {
                     ISkill skill = actingUnit.Skills[s];
@@ -135,6 +163,7 @@ namespace HexStrategy.Core.AI
                             continue;
                         }
 
+                        skillScore = Math.Max(1f, skillScore + skillDifficultyBonus);
                         float totalScore = posScore + skillScore;
                         if (!hasBest || IsBetterAction(totalScore, AIActionType.UseSkill, targetCoord, pos, bestScore, bestAction))
                         {
@@ -153,6 +182,84 @@ namespace HexStrategy.Core.AI
             }
 
             return DecideFallbackMove(session, actingUnit, candidatePositions, sortedEnemies);
+        }
+
+        protected virtual float ScoreDefenseStructureAttack(
+            BattleSession session,
+            Unit unit,
+            HexCoord pos,
+            DefenseStructure structure,
+            int expectedDamage)
+        {
+            float focus = Math.Max(0.65f, GetDifficulty(session).AiTacticalFocusMultiplier);
+            float score = (145f + expectedDamage * 3.2f) * focus;
+            if (expectedDamage >= structure.CurrentHp)
+            {
+                score += 650f;
+            }
+
+            return score;
+        }
+
+        protected HexCoord? FindBestDefenseStructureApproachGoal(
+            BattleSession session,
+            Unit unit,
+            out int approachPathCost)
+        {
+            approachPathCost = int.MaxValue;
+            if (session.ObjectiveType != ObjectiveType.Defense ||
+                unit.Faction != Faction.Enemy ||
+                session.DefenseStructure == null ||
+                !session.DefenseStructure.IsAlive)
+            {
+                return null;
+            }
+
+            HexCoord structurePos = session.DefenseStructure.Position;
+            int minRange = unit.MinRange;
+            int maxRange = unit.MaxRange;
+            HexCoord? bestCoord = null;
+            int bestMetric = int.MaxValue;
+
+            foreach (KeyValuePair<HexCoord, HexTile> kv in session.Grid.Tiles)
+            {
+                HexTile tile = kv.Value;
+                if (!tile.CanStopOn() && !ReferenceEquals(tile.Occupant, unit))
+                {
+                    continue;
+                }
+
+                int distToKeep = kv.Key.DistanceTo(structurePos);
+                if (distToKeep < minRange || distToKeep > maxRange)
+                {
+                    continue;
+                }
+
+                IReadOnlyList<HexCoord> path = _pathfinder.FindShortestPathFrom(
+                    session.Grid,
+                    unit,
+                    unit.Position,
+                    kv.Key,
+                    ignoreMoveLimit: true);
+                if (path.Count == 0)
+                {
+                    continue;
+                }
+
+                int pathCost = ComputePathMoveCost(session.Grid, path);
+                int rangePreferencePenalty = !unit.CanMeleeCounter && distToKeep == 1 ? 2 : 0;
+                int metric = pathCost + rangePreferencePenalty;
+
+                if (metric < bestMetric ||
+                    (metric == bestMetric && bestCoord.HasValue && CompareCoords(kv.Key, bestCoord.Value) < 0))
+                {
+                    bestMetric = metric;
+                    approachPathCost = pathCost;
+                    bestCoord = kv.Key;
+                }
+            }
+
+            return bestCoord;
         }
 
         protected abstract float ScorePosition(
@@ -352,6 +459,11 @@ namespace HexStrategy.Core.AI
 
         protected Unit FindNearestEnemy(BattleSession session, Unit unit, IReadOnlyList<Unit> enemies)
         {
+            if (enemies == null || enemies.Count == 0)
+            {
+                return null;
+            }
+
             Unit bestEnemy = enemies[0];
             int bestCost = int.MaxValue;
             int bestHexDist = int.MaxValue;

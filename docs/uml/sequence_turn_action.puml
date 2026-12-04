@@ -116,7 +116,7 @@ alt outcome != Ongoing
 else outcome == Ongoing && tất cả quân Player đã HasActed
   Turn -> Domain : ClearUnconsumedAttackBuffs(Player)\nsession.SetPhase(TurnPhase.EnemyPhase)
   Turn -> Obs : OnTurnChanged(round, EnemyPhase)
-  note over Turn : Kích hoạt ExecuteEnemyPhase() (IAIStrategy tuần tự theo instanceId)\nBattleView ghi hàng đợi EnemyPlaybackStep và phát hoạt ảnh từng bước
+  note over Turn : Kích hoạt ExecuteEnemyPhase() (IAIStrategy tuần tự theo instanceId; ở màn Defense có thể đánh Thành trì qua ResolveAttackOnDefenseStructure)\nSau EnemyPhase -> đầu PlayerPhase tiếp theo thu thập RecentlyReadySkills qua TickTurnStartAndCollectReadySkills()\nBattleView phát lại từng bước AI, phát sáng Cooldown Ready & AudioController phát SkillReady chime
 end
 deactivate Turn
 

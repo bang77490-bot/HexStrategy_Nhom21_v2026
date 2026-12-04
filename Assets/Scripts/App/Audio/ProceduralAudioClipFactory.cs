@@ -141,6 +141,8 @@ namespace HexStrategy.App.Audio
                     return SynthesizeVictoryFanfare(sampleRate);
                 case AudioSfxCue.Defeat:
                     return SynthesizeDefeatCadence(sampleRate);
+                case AudioSfxCue.SkillReady:
+                    return SynthesizeSkillReadyChime(sampleRate);
                 case AudioSfxCue.Error:
                 default:
                     return SynthesizeErrorCue(sampleRate);
@@ -631,6 +633,13 @@ namespace HexStrategy.App.Audio
             // Somber descending minor cadence D4 -> C4 -> Bb3 -> A3
             float[] notes = { 293.66f, 261.63f, 233.08f, 220.00f };
             return SynthesizeArpeggio(notes, stepSec: 0.18f, tailSec: 0.42f, sr, gain: 0.48f);
+        }
+
+        private static float[] SynthesizeSkillReadyChime(int sr)
+        {
+            // Bright, crisp two-note bronze bell + crystalline harmonic shimmer (A4 -> E5 -> A5)
+            float[] notes = { 440.00f, 659.25f, 880.00f };
+            return SynthesizeArpeggio(notes, stepSec: 0.068f, tailSec: 0.22f, sr, gain: 0.50f);
         }
 
         private static float[] SynthesizeErrorCue(int sr)

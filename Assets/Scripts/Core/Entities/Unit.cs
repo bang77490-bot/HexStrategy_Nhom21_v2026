@@ -389,9 +389,14 @@ namespace HexStrategy.Core.Entities
 
         public void TickTurnStart()
         {
+            TickTurnStartAndCollectReadySkills();
+        }
+
+        public IReadOnlyList<string> TickTurnStartAndCollectReadySkills()
+        {
             if (!IsAlive)
             {
-                return;
+                return Array.Empty<string>();
             }
 
             for (int i = _activeBuffs.Count - 1; i >= 0; i--)
@@ -407,10 +412,19 @@ namespace HexStrategy.Core.Entities
             _hasMoved = false;
             _hasActed = false;
 
+            var newlyReadySkillIds = new List<string>();
             for (int i = 0; i < _skills.Count; i++)
             {
-                _skills[i].TickCooldown();
+                ISkill skill = _skills[i];
+                bool wasCoolingDown = skill.CurrentCooldown > 0;
+                skill.TickCooldown();
+                if (wasCoolingDown && skill.IsReady)
+                {
+                    newlyReadySkillIds.Add(skill.SkillId);
+                }
             }
+
+            return newlyReadySkillIds;
         }
 
         public void MarkActed()

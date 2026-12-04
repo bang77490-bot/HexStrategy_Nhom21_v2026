@@ -136,6 +136,7 @@ namespace HexStrategy.Core.Rules
 
             ISkill skill = _session.GetPlayerTacticalSkillById(skillId);
             SkillExecutionResult result = skill.Execute(_session, caster: null, targetCoord);
+            _session.ConsumeRecentlyReadySkill(TacticalAoESkillBase.CommanderCasterId, skillId);
 
             _session.RemoveDefeatedFromGrid();
             NotifySkillResult(result);
@@ -186,6 +187,7 @@ namespace HexStrategy.Core.Rules
 
             ISkill skill = caster.GetSkillById(skillId);
             SkillExecutionResult result = skill.Execute(_session, caster, targetCoord);
+            _session.ConsumeRecentlyReadySkill(caster.Id, skillId);
             if (caster.IsAlive && skill.EndsCasterTurn)
             {
                 caster.MarkActed();
@@ -265,12 +267,16 @@ namespace HexStrategy.Core.Rules
 
             _session.AdvanceRound();
             _session.SetPhase(TurnPhase.PlayerPhase);
-            _session.TickPlayerTacticalSkillCooldowns();
+            _session.ClearRecentlyReadySkills();
+
+            IReadOnlyList<string> readyTactical = _session.TickPlayerTacticalSkillCooldownsAndCollectReady();
+            _session.RecordRecentlyReadySkills(TacticalAoESkillBase.CommanderCasterId, readyTactical);
 
             IReadOnlyList<Unit> alivePlayers = _session.GetAliveUnits(Faction.Player);
             for (int i = 0; i < alivePlayers.Count; i++)
             {
-                alivePlayers[i].TickTurnStart();
+                IReadOnlyList<string> readyUnitSkills = alivePlayers[i].TickTurnStartAndCollectReadySkills();
+                _session.RecordRecentlyReadySkills(alivePlayers[i].Id, readyUnitSkills);
             }
 
             NotifyTurnChanged(_session.CurrentRound, TurnPhase.PlayerPhase);
@@ -297,6 +303,28 @@ namespace HexStrategy.Core.Rules
             {
                 case AIActionType.Attack:
                     HexTile targetTile = _session.Grid.GetTile(action.TargetCoord.Value);
+                    if (targetTile.HasAliveDefenseStructure &&
+                        _session.ObjectiveType == ObjectiveType.Defense &&
+                        enemy.Faction == Faction.Enemy)
+                    {
+                        DefenseStructure structure = targetTile.DefenseStructure;
+                        HexTile enemyTile = _session.Grid.GetTile(enemy.Position);
+                        int distToStructure = enemy.Position.DistanceTo(structure.Position);
+                        int maxRange = enemy.GetEffectiveMaxRange(enemyTile.TerrainType);
+                        if (distToStructure >= enemy.MinRange && distToStructure <= maxRange)
+                        {
+                            CombatResolution structureResolution =
+                                _ruleEngine.ResolveAttackOnDefenseStructure(_session, enemy, structure);
+                            if (enemy.IsAlive)
+                            {
+                                enemy.MarkActed();
+                            }
+
+                            NotifyCombatResolution(structureResolution);
+                            break;
+                        }
+                    }
+
                     Unit target = targetTile.Occupant;
                     if (target != null && target.IsAlive && target.Faction != enemy.Faction)
                     {

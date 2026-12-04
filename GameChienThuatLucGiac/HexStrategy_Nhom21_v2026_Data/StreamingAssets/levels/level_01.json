@@ -1,0 +1,42 @@
+{
+  "schemaVersion": "1.0",
+  "levelId": "level_01",
+  "levelIndex": 1,
+  "title": "Trận Tiền Đồn Đồng Cỏ",
+  "gridWidth": 11,
+  "gridHeight": 8,
+  "maxSquadSlots": 4,
+  "objectiveType": "Elimination",
+  "targetTurns": 0,
+  "parTurns": 12,
+  "maxTurnLimit": 24,
+  "baseClearScore": 500,
+  "defensePoint": null,
+  "playerSpawnTiles": [
+    { "q": 0, "r": 1 },
+    { "q": 0, "r": 3 },
+    { "q": -2, "r": 4 },
+    { "q": -1, "r": 5 }
+  ],
+  "specialTiles": [
+    { "q": 4, "r": 1, "terrain": "Obstacle" },
+    { "q": 4, "r": 2, "terrain": "Obstacle" },
+    { "q": 5, "r": 2, "terrain": "Obstacle" },
+    { "q": 1, "r": 6, "terrain": "Obstacle" },
+    { "q": 2, "r": 2, "terrain": "Forest" },
+    { "q": 3, "r": 4, "terrain": "Forest" },
+    { "q": 3, "r": 5, "terrain": "Forest" },
+    { "q": 4, "r": 5, "terrain": "Forest" },
+    { "q": 3, "r": 6, "terrain": "Forest" },
+    { "q": 4, "r": 6, "terrain": "Forest" },
+    { "q": 1, "r": 5, "terrain": "Hill" },
+    { "q": 7, "r": 1, "terrain": "Hill" },
+    { "q": 6, "r": 3, "terrain": "Hill" }
+  ],
+  "enemies": [
+    { "instanceId": "E01", "unitClass": "Axe", "aiType": "Aggressive", "q": 6, "r": 2, "statMultiplier": 0.92 },
+    { "instanceId": "E02", "unitClass": "Axe", "aiType": "Aggressive", "q": 4, "r": 4, "statMultiplier": 0.92 },
+    { "instanceId": "E03", "unitClass": "Sword", "aiType": "TriangleHunter", "q": 5, "r": 5, "statMultiplier": 0.92 },
+    { "instanceId": "E04", "unitClass": "Lance", "aiType": "Aggressive", "q": 7, "r": 3, "statMultiplier": 0.92 }
+  ]
+}

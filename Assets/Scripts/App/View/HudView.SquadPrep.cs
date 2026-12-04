@@ -101,8 +101,94 @@ namespace HexStrategy.App.View
                 }
             }
 
-            // 4. Enforce non-overlapping SquadPrep layout & clean copy even on older saved scenes
+            // 4. Bind or build compact Replay Tutorial button + crest in SquadPrep HeaderRow
+            EnsureSquadPrepHeaderAndReplayButtonBound(card);
+
+            // 5. Enforce non-overlapping SquadPrep layout & clean copy even on older saved scenes
             EnforceSquadPrepLayoutAndCopy(card, _balanceConfig);
+        }
+
+        private void EnsureSquadPrepHeaderAndReplayButtonBound(Transform card)
+        {
+            if (card == null)
+            {
+                return;
+            }
+
+            Transform headerRow = card.Find("SquadPrepHeaderRow");
+            if (headerRow != null)
+            {
+                Transform crestTf = headerRow.Find("SquadPrepLogoCrest");
+                if (crestTf != null)
+                {
+                    Image crestImg = crestTf.GetComponent<Image>();
+                    if (crestImg != null && crestImg.sprite == null)
+                    {
+                        crestImg.sprite = ResolveGameLogoSprite();
+                        crestImg.preserveAspect = true;
+                        crestImg.color = Color.white;
+                    }
+                }
+
+                if (_replaySquadTutorialButton == null)
+                {
+                    Transform btnTf = headerRow.Find("BtnReplaySquadTutorial");
+                    if (btnTf != null)
+                    {
+                        _replaySquadTutorialButton = btnTf.GetComponent<Button>();
+                    }
+                }
+
+                return;
+            }
+
+            // Runtime upgrade: wrap legacy HeaderText into SquadPrepHeaderRow with compact "? Hướng dẫn" button at top-right
+            Transform legacyHeader = card.Find("HeaderText");
+            if (legacyHeader == null)
+            {
+                return;
+            }
+
+            int insertIdx = legacyHeader.GetSiblingIndex();
+            var rowGo = new GameObject("SquadPrepHeaderRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+            rowGo.transform.SetParent(card, worldPositionStays: false);
+            rowGo.transform.SetSiblingIndex(insertIdx);
+            LayoutElement rowLe = rowGo.GetComponent<LayoutElement>();
+            rowLe.preferredHeight = 44f;
+            rowLe.minHeight = 44f;
+            HorizontalLayoutGroup hlg = rowGo.GetComponent<HorizontalLayoutGroup>();
+            hlg.spacing = 12f;
+            hlg.childAlignment = TextAnchor.MiddleCenter;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = true;
+
+            var crestGo = new GameObject("SquadPrepLogoCrest", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            crestGo.transform.SetParent(rowGo.transform, worldPositionStays: false);
+            LayoutElement crestLe = crestGo.GetComponent<LayoutElement>();
+            crestLe.preferredWidth = 42f;
+            crestLe.minWidth = 42f;
+            Image crest = crestGo.GetComponent<Image>();
+            crest.sprite = ResolveGameLogoSprite();
+            crest.preserveAspect = true;
+            crest.raycastTarget = false;
+
+            legacyHeader.SetParent(rowGo.transform, worldPositionStays: false);
+            LayoutElement headerLe = GetOrAddComponent<LayoutElement>(legacyHeader);
+            headerLe.flexibleWidth = 1f;
+            headerLe.preferredHeight = 42f;
+
+            _replaySquadTutorialButton = CreateRuntimeActionButton(
+                rowGo.transform,
+                "BtnReplaySquadTutorial",
+                "? Hướng dẫn",
+                UiSpriteKind.ButtonBronze,
+                fontSize: 15,
+                preferredWidth: 136f,
+                preferredHeight: 38f,
+                siblingIndex: 2);
+            _replaySquadTutorialButton.onClick.AddListener(TriggerReplaySquadTutorial);
         }
 
         private void HideLegacyMainMenuSubtitle()
@@ -155,7 +241,7 @@ namespace HexStrategy.App.View
             Transform classRow = card.Find("ClassPickerRow");
             if (classRow != null)
             {
-                LayoutElement classRowLe = classRow.GetComponent<LayoutElement>() ?? classRow.gameObject.AddComponent<LayoutElement>();
+                LayoutElement classRowLe = GetOrAddComponent<LayoutElement>(classRow);
                 classRowLe.minHeight = 344f;
                 classRowLe.preferredHeight = 344f;
                 classRowLe.flexibleHeight = 0f;
@@ -163,7 +249,7 @@ namespace HexStrategy.App.View
                 for (int i = 0; i < classRow.childCount; i++)
                 {
                     Transform col = classRow.GetChild(i);
-                    LayoutElement colLe = col.GetComponent<LayoutElement>() ?? col.gameObject.AddComponent<LayoutElement>();
+                    LayoutElement colLe = GetOrAddComponent<LayoutElement>(col);
                     colLe.minHeight = 340f;
                     colLe.preferredHeight = 340f;
 
@@ -195,7 +281,7 @@ namespace HexStrategy.App.View
             Transform footerRow = card.Find("SquadFooterRow");
             if (footerRow != null)
             {
-                LayoutElement footerLe = footerRow.GetComponent<LayoutElement>() ?? footerRow.gameObject.AddComponent<LayoutElement>();
+                LayoutElement footerLe = GetOrAddComponent<LayoutElement>(footerRow);
                 footerLe.minHeight = 62f;
                 footerLe.preferredHeight = 62f;
                 footerLe.flexibleHeight = 0f;
@@ -208,7 +294,7 @@ namespace HexStrategy.App.View
                     spacer = spacerGo.transform;
                 }
 
-                LayoutElement spacerLe = spacer.GetComponent<LayoutElement>() ?? spacer.gameObject.AddComponent<LayoutElement>();
+                LayoutElement spacerLe = GetOrAddComponent<LayoutElement>(spacer);
                 spacerLe.minHeight = 16f;
                 spacerLe.preferredHeight = 20f;
                 spacerLe.flexibleHeight = 1f;
@@ -471,7 +557,7 @@ namespace HexStrategy.App.View
             hlg.childForceExpandHeight = true;
 
             existingSummary.SetParent(rowGo.transform, worldPositionStays: false);
-            LayoutElement sumLe = existingSummary.GetComponent<LayoutElement>() ?? existingSummary.gameObject.AddComponent<LayoutElement>();
+            LayoutElement sumLe = GetOrAddComponent<LayoutElement>(existingSummary);
             sumLe.preferredHeight = 148f;
             sumLe.minHeight = 136f;
             sumLe.flexibleWidth = 1.25f;

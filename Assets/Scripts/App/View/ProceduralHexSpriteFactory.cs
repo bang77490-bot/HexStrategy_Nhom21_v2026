@@ -11,7 +11,7 @@ namespace HexStrategy.App.View
     /// when external Inspector Sprite assets are not assigned.
     /// Owns and cleanly disposes all generated Texture2D and Sprite instances.
     /// </summary>
-    internal sealed partial class ProceduralHexSpriteFactory : IDisposable
+    public sealed partial class ProceduralHexSpriteFactory : IDisposable
     {
         private const int HexTexWidth = 160;
         private const int HexTexHeight = 184;
@@ -33,6 +33,9 @@ namespace HexStrategy.App.View
         private Sprite _uiBorderFrameSprite;
         private Sprite _solidRectSprite;
         private Sprite _tutorialHandPointerSprite;
+        private Sprite _gameLogoSprite;
+        private Sprite _defenseStructureSprite;
+        private Sprite _readyStarSprite;
 
         public Sprite GetHexFillSprite()
         {
@@ -193,7 +196,7 @@ namespace HexStrategy.App.View
             {
                 if (_ownedSprites[i] != null)
                 {
-                    UnityEngine.Object.Destroy(_ownedSprites[i]);
+                    DestroyObject(_ownedSprites[i]);
                 }
             }
 
@@ -201,7 +204,7 @@ namespace HexStrategy.App.View
             {
                 if (_ownedTextures[i] != null)
                 {
-                    UnityEngine.Object.Destroy(_ownedTextures[i]);
+                    DestroyObject(_ownedTextures[i]);
                 }
             }
 
@@ -221,6 +224,26 @@ namespace HexStrategy.App.View
             _uiBorderFrameSprite = null;
             _solidRectSprite = null;
             _tutorialHandPointerSprite = null;
+            _gameLogoSprite = null;
+            _defenseStructureSprite = null;
+            _readyStarSprite = null;
+        }
+
+        private static void DestroyObject(UnityEngine.Object obj)
+        {
+            if (obj == null)
+            {
+                return;
+            }
+
+            if (Application.isPlaying)
+            {
+                UnityEngine.Object.Destroy(obj);
+            }
+            else
+            {
+                UnityEngine.Object.DestroyImmediate(obj);
+            }
         }
 
         private Texture2D CreateTexture(int width, int height)

@@ -12,6 +12,7 @@ namespace HexStrategy.Core.Entities
         private readonly bool _isPassable;
         private readonly bool _isDefensePoint;
         private Unit _occupant;
+        private DefenseStructure _defenseStructure;
 
         public HexTile(
             HexCoord coord,
@@ -52,6 +53,7 @@ namespace HexStrategy.Core.Entities
             _isPassable = isPassable;
             _isDefensePoint = isDefensePoint;
             _occupant = null;
+            _defenseStructure = null;
         }
 
         public HexCoord Coord => _coord;
@@ -63,10 +65,12 @@ namespace HexStrategy.Core.Entities
         public bool IsDefensePoint => _isDefensePoint;
         public Unit Occupant => _occupant;
         public bool IsOccupied => _occupant != null;
+        public DefenseStructure DefenseStructure => _defenseStructure;
+        public bool HasAliveDefenseStructure => _defenseStructure != null && _defenseStructure.IsAlive;
 
         public bool CanPassThrough(Unit mover)
         {
-            if (!_isPassable)
+            if (!_isPassable || HasAliveDefenseStructure)
             {
                 return false;
             }
@@ -76,7 +80,29 @@ namespace HexStrategy.Core.Entities
 
         public bool CanStopOn()
         {
-            return _isPassable && _occupant == null;
+            return _isPassable && _occupant == null && !HasAliveDefenseStructure;
+        }
+
+        public void PlaceDefenseStructure(DefenseStructure structure)
+        {
+            if (structure == null)
+            {
+                throw new InvalidLevelDataException($"Cannot place null DefenseStructure on tile {_coord}.");
+            }
+
+            if (!_isPassable)
+            {
+                throw new InvalidLevelDataException(
+                    $"Cannot place DefenseStructure '{structure.Id}' on impassable {_terrainType} tile {_coord}.");
+            }
+
+            if (_occupant != null)
+            {
+                throw new InvalidMoveException(
+                    $"Cannot place DefenseStructure '{structure.Id}' onto occupied tile {_coord}.");
+            }
+
+            _defenseStructure = structure;
         }
 
         public void PlaceUnit(Unit unit)
@@ -90,6 +116,12 @@ namespace HexStrategy.Core.Entities
             {
                 throw new InvalidMoveException(
                     $"Cannot place unit '{unit.Id}' onto impassable {_terrainType} tile {_coord}.");
+            }
+
+            if (HasAliveDefenseStructure)
+            {
+                throw new InvalidMoveException(
+                    $"Cannot place unit '{unit.Id}' onto defended structure tile {_coord}.");
             }
 
             if (_occupant != null)

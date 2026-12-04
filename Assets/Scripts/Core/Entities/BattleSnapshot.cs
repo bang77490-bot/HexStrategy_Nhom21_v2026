@@ -266,6 +266,65 @@ namespace HexStrategy.Core.Entities
         public IReadOnlyList<BuffStateSnapshot> ActiveBuffs => _activeBuffs;
     }
 
+    public sealed class DefenseStructureSnapshot
+    {
+        private readonly string _id;
+        private readonly string _displayName;
+        private readonly HexCoord _position;
+        private readonly int _maxHp;
+        private readonly int _currentHp;
+        private readonly int _def;
+
+        public DefenseStructureSnapshot(
+            string id,
+            string displayName,
+            HexCoord position,
+            int maxHp,
+            int currentHp,
+            int def)
+        {
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                throw new SaveCorruptedException("DefenseStructureSnapshot id cannot be null or empty.");
+            }
+
+            if (string.IsNullOrWhiteSpace(displayName))
+            {
+                throw new SaveCorruptedException("DefenseStructureSnapshot displayName cannot be null or empty.");
+            }
+
+            if (maxHp <= 0)
+            {
+                throw new SaveCorruptedException($"DefenseStructureSnapshot '{id}' maxHp must be > 0, got {maxHp}.");
+            }
+
+            if (currentHp < 0 || currentHp > maxHp)
+            {
+                throw new SaveCorruptedException(
+                    $"DefenseStructureSnapshot '{id}' currentHp ({currentHp}) outside [0, {maxHp}].");
+            }
+
+            if (def < 0)
+            {
+                throw new SaveCorruptedException($"DefenseStructureSnapshot '{id}' def cannot be negative, got {def}.");
+            }
+
+            _id = id.Trim();
+            _displayName = displayName.Trim();
+            _position = position;
+            _maxHp = maxHp;
+            _currentHp = currentHp;
+            _def = def;
+        }
+
+        public string Id => _id;
+        public string DisplayName => _displayName;
+        public HexCoord Position => _position;
+        public int MaxHp => _maxHp;
+        public int CurrentHp => _currentHp;
+        public int Def => _def;
+    }
+
     public sealed class BattleSnapshot
     {
         private readonly string _schemaVersion;
@@ -280,6 +339,8 @@ namespace HexStrategy.Core.Entities
         private readonly List<SkillStateSnapshot> _playerTacticalSkillStates;
         private readonly List<SquadSlotSelection> _initialSquadDeployment;
         private readonly string _playerName;
+        private readonly DifficultyLevel _difficulty;
+        private readonly DefenseStructureSnapshot _defenseStructure;
 
         public BattleSnapshot(
             string schemaVersion,
@@ -293,7 +354,9 @@ namespace HexStrategy.Core.Entities
             IReadOnlyList<UnitSnapshot> units,
             IReadOnlyList<SkillStateSnapshot> playerTacticalSkillStates = null,
             IReadOnlyList<SquadSlotSelection> initialSquadDeployment = null,
-            string playerName = CampaignProfile.DefaultPlayerName)
+            string playerName = CampaignProfile.DefaultPlayerName,
+            DifficultyLevel difficulty = DifficultyLevel.Normal,
+            DefenseStructureSnapshot defenseStructure = null)
         {
             if (string.IsNullOrWhiteSpace(schemaVersion))
             {
@@ -380,6 +443,13 @@ namespace HexStrategy.Core.Entities
             _playerName = CampaignProfile.TryValidatePlayerName(playerName, out string normalizedName, out _)
                 ? normalizedName
                 : CampaignProfile.DefaultPlayerName;
+            if (!Enum.IsDefined(typeof(DifficultyLevel), difficulty))
+            {
+                throw new SaveCorruptedException($"BattleSnapshot invalid difficulty: {difficulty}.");
+            }
+
+            _difficulty = difficulty;
+            _defenseStructure = defenseStructure;
         }
 
         public string SchemaVersion => _schemaVersion;
@@ -394,5 +464,7 @@ namespace HexStrategy.Core.Entities
         public IReadOnlyList<SkillStateSnapshot> PlayerTacticalSkillStates => _playerTacticalSkillStates;
         public IReadOnlyList<SquadSlotSelection> InitialSquadDeployment => _initialSquadDeployment;
         public string PlayerName => _playerName;
+        public DifficultyLevel Difficulty => _difficulty;
+        public DefenseStructureSnapshot DefenseStructure => _defenseStructure;
     }
 }

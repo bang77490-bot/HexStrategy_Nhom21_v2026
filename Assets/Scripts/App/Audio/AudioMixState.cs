@@ -35,7 +35,8 @@ namespace HexStrategy.App.Audio
         BossPhaseShift = 19,
         Victory = 20,
         Defeat = 21,
-        Error = 22
+        Error = 22,
+        SkillReady = 23
     }
 
     /// <summary>

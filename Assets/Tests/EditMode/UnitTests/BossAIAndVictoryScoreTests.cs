@@ -109,10 +109,10 @@ namespace HexStrategy.Tests.EditMode.UnitTests
         }
 
         [Test]
-        public void DefenseObjectiveAI_BothAggressiveAndTriangleHunter_PrioritizeCapturingOpenDefensePoint()
+        public void DefenseObjectiveAI_BothAggressiveAndTriangleHunter_PrioritizeSiegingDefenseKeep()
         {
-            // Arrange — Open DefensePoint at (0,4) within 2 MP of enemy Lance (TriangleHunter) at (2,4),
-            // even while a Player Shield stands adjacent at (3,4) trying to distract it!
+            // Arrange — Stationary Defense Keep at (0,4) within 1-step siege reach of enemy Lance (2,4),
+            // even while a Player Shield tries to distract from behind at (4,4).
             HexCoord defensePoint = new HexCoord(0, 4);
             BattleSession session = TestDataBuilder.CreateEmptySession(
                 _balance,
@@ -120,7 +120,7 @@ namespace HexStrategy.Tests.EditMode.UnitTests
                 targetTurns: 10,
                 maxTurnLimit: 14,
                 defensePoint: defensePoint);
-            Unit distractor = _factory.CreateUnit("P1", Faction.Player, UnitClass.Shield, new HexCoord(3, 4));
+            Unit distractor = _factory.CreateUnit("P1", Faction.Player, UnitClass.Shield, new HexCoord(4, 4));
             Unit hunter = _factory.CreateUnit("E1", Faction.Enemy, UnitClass.Lance, new HexCoord(2, 4), AIType.TriangleHunter);
             session.RegisterUnit(distractor);
             session.RegisterUnit(hunter);
@@ -132,9 +132,14 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             AIAction hunterAction = hunterAI.DecideAction(session, hunter);
             AIAction aggressiveAction = aggressiveAI.DecideAction(session, hunter);
 
-            // Assert — Both AIs rush directly onto the unguarded DefensePoint to seize victory!
-            Assert.AreEqual(defensePoint, hunterAction.MoveDestination);
-            Assert.AreEqual(defensePoint, aggressiveAction.MoveDestination);
+            // Assert — Both AIs advance adjacent to Keep and attack the DefenseStructure directly!
+            Assert.AreEqual(AIActionType.Attack, hunterAction.ActionType);
+            Assert.AreEqual(defensePoint, hunterAction.TargetCoord);
+            Assert.AreEqual(1, hunterAction.MoveDestination.DistanceTo(defensePoint));
+
+            Assert.AreEqual(AIActionType.Attack, aggressiveAction.ActionType);
+            Assert.AreEqual(defensePoint, aggressiveAction.TargetCoord);
+            Assert.AreEqual(1, aggressiveAction.MoveDestination.DistanceTo(defensePoint));
         }
 
         [Test]
@@ -158,9 +163,9 @@ namespace HexStrategy.Tests.EditMode.UnitTests
         }
 
         [Test]
-        public void VictoryEvaluator_HandlesDefenseCaptureDefenseSurvivalAndBossKillObjectives()
+        public void VictoryEvaluator_HandlesDefenseKeepDestructionDefenseSurvivalAndBossKillObjectives()
         {
-            // Arrange — Defense scenario (hold (0,2) for 10 turns)
+            // Arrange — Defense scenario (protect Keep at (0,2) for 10 turns)
             HexCoord defPoint = new HexCoord(0, 2);
             BattleSession defSession = TestDataBuilder.CreateEmptySession(
                 _balance,
@@ -174,14 +179,13 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             defSession.RegisterUnit(invader);
             var evaluator = new VictoryEvaluator();
 
-            // Act — Survive to end of round 10 without capture -> Victory
+            // Act — Survive to end of round 10 while Keep HP > 0 -> Victory
             for (int r = 1; r < 10; r++) defSession.AdvanceRound();
             BattleOutcome survivedOutcome = evaluator.Evaluate(defSession, isEndOfEnemyPhase: true);
 
-            // Act — Enemy moves onto defensePoint -> Defeat
-            defSession.Grid.MoveUnit(invader, defPoint);
-            invader.ForceDisplaceTo(defPoint);
-            BattleOutcome capturedOutcome = evaluator.Evaluate(defSession, isEndOfEnemyPhase: false);
+            // Act — Keep HP reduced to 0 -> Defeat!
+            defSession.DefenseStructure.TakeDamage(defSession.DefenseStructure.MaxHp);
+            BattleOutcome destroyedOutcome = evaluator.Evaluate(defSession, isEndOfEnemyPhase: false);
 
             // Arrange — BossKill with minion still alive
             BattleSession bossSession = TestDataBuilder.CreateEmptySession(_balance, objectiveType: ObjectiveType.BossKill);
@@ -196,7 +200,7 @@ namespace HexStrategy.Tests.EditMode.UnitTests
 
             // Assert
             Assert.AreEqual(BattleOutcome.Victory, survivedOutcome);
-            Assert.AreEqual(BattleOutcome.Defeat, capturedOutcome);
+            Assert.AreEqual(BattleOutcome.Defeat, destroyedOutcome);
             Assert.AreEqual(BattleOutcome.Victory, bossKillOutcome);
         }
 

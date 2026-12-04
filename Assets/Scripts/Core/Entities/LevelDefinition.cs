@@ -59,6 +59,39 @@ namespace HexStrategy.Core.Entities
         public float StatMultiplier => _statMultiplier;
     }
 
+    public sealed class DefenseObjectiveDefinition
+    {
+        private readonly string _name;
+        private readonly int _maxHp;
+        private readonly int _def;
+
+        public DefenseObjectiveDefinition(string name, int maxHp, int def)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                throw new InvalidLevelDataException("DefenseObjectiveDefinition name cannot be empty.");
+            }
+
+            if (maxHp <= 0)
+            {
+                throw new InvalidLevelDataException($"DefenseObjective '{name}' maxHp must be > 0, got {maxHp}.");
+            }
+
+            if (def < 0)
+            {
+                throw new InvalidLevelDataException($"DefenseObjective '{name}' def cannot be negative, got {def}.");
+            }
+
+            _name = name.Trim();
+            _maxHp = maxHp;
+            _def = def;
+        }
+
+        public string Name => _name;
+        public int MaxHp => _maxHp;
+        public int Def => _def;
+    }
+
     public sealed class LevelDefinition
     {
         private readonly string _schemaVersion;
@@ -74,6 +107,7 @@ namespace HexStrategy.Core.Entities
         private readonly int _maxTurnLimit;
         private readonly int _baseClearScore;
         private readonly HexCoord? _defensePoint;
+        private readonly DefenseObjectiveDefinition _defenseObjective;
         private readonly List<HexCoord> _playerSpawnTiles;
         private readonly List<SpecialTileDefinition> _specialTiles;
         private readonly List<EnemySpawnDefinition> _enemies;
@@ -94,7 +128,8 @@ namespace HexStrategy.Core.Entities
             HexCoord? defensePoint,
             IReadOnlyList<HexCoord> playerSpawnTiles,
             IReadOnlyList<SpecialTileDefinition> specialTiles,
-            IReadOnlyList<EnemySpawnDefinition> enemies)
+            IReadOnlyList<EnemySpawnDefinition> enemies,
+            DefenseObjectiveDefinition defenseObjective = null)
         {
             if (string.IsNullOrWhiteSpace(schemaVersion))
             {
@@ -332,6 +367,7 @@ namespace HexStrategy.Core.Entities
             _maxTurnLimit = maxTurnLimit;
             _baseClearScore = baseClearScore;
             _defensePoint = defensePoint;
+            _defenseObjective = defenseObjective;
         }
 
         public string SchemaVersion => _schemaVersion;
@@ -347,6 +383,7 @@ namespace HexStrategy.Core.Entities
         public int MaxTurnLimit => _maxTurnLimit;
         public int BaseClearScore => _baseClearScore;
         public HexCoord? DefensePoint => _defensePoint;
+        public DefenseObjectiveDefinition DefenseObjective => _defenseObjective;
         public IReadOnlyList<HexCoord> PlayerSpawnTiles => _playerSpawnTiles;
         public IReadOnlyList<SpecialTileDefinition> SpecialTiles => _specialTiles;
         public IReadOnlyList<EnemySpawnDefinition> Enemies => _enemies;

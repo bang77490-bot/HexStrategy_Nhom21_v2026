@@ -15,6 +15,9 @@ namespace HexStrategy.App.View
         private void SnapshotPlaybackStates()
         {
             _playbackUnitStates.Clear();
+            _defenseStructurePlaybackHp = _boundSession != null && _boundSession.DefenseStructure != null
+                ? _boundSession.DefenseStructure.CurrentHp
+                : 0;
             if (_boundSession == null)
             {
                 return;
@@ -313,6 +316,11 @@ namespace HexStrategy.App.View
                     {
                         SetTileHighlight(tgtState.Position, TileHighlightKind.EnemyTarget);
                     }
+                    else if (_boundSession?.DefenseStructure != null &&
+                             string.Equals(step.TargetId, _boundSession.DefenseStructure.Id, StringComparison.Ordinal))
+                    {
+                        SetTileHighlight(_boundSession.DefenseStructure.Position, TileHighlightKind.EnemyTarget);
+                    }
 
                     string attackerName = FormatUnitDisplayName(step.AttackerId);
                     string targetName = FormatUnitDisplayName(step.TargetId);
@@ -462,6 +470,11 @@ namespace HexStrategy.App.View
             if (_hasPendingTurnChange)
             {
                 _hasPendingTurnChange = false;
+                if (_pendingNextPhase == TurnPhase.PlayerPhase)
+                {
+                    SpawnCooldownReadyPulses();
+                }
+
                 ForwardTurnChanged(_pendingNextRound, _pendingNextPhase);
             }
         }
@@ -486,6 +499,13 @@ namespace HexStrategy.App.View
             if (string.IsNullOrEmpty(unitId))
             {
                 return "Đơn vị";
+            }
+
+            if (_boundSession != null &&
+                _boundSession.DefenseStructure != null &&
+                string.Equals(unitId, _boundSession.DefenseStructure.Id, StringComparison.Ordinal))
+            {
+                return _boundSession.DefenseStructure.DisplayName;
             }
 
             Unit unit = _boundSession != null ? _boundSession.GetUnitById(unitId) : null;

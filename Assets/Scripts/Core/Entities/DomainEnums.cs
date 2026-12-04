@@ -123,4 +123,11 @@ namespace HexStrategy.Core.Entities
         InsufficientMovePoints = 7,
         PathBlocked = 8
     }
+
+    public enum DifficultyLevel
+    {
+        Easy = 0,
+        Normal = 1,
+        Hard = 2
+    }
 }

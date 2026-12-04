@@ -100,7 +100,7 @@ namespace HexStrategy.Core.Rules
                     path: Array.Empty<HexCoord>());
             }
 
-            if (destTile.Occupant != null)
+            if (destTile.HasAliveDefenseStructure || destTile.Occupant != null)
             {
                 return new MovePreview(
                     destination,
@@ -382,6 +382,12 @@ namespace HexStrategy.Core.Rules
             {
                 throw new InvalidMoveException(
                     $"Cannot deploy unit '{unit.Id}' onto impassable {destTile.TerrainType} tile {destination}.");
+            }
+
+            if (destTile.HasAliveDefenseStructure)
+            {
+                throw new InvalidMoveException(
+                    $"Cannot deploy unit '{unit.Id}' onto defended structure tile {destination}.");
             }
 
             if (destTile.Occupant != null && destTile.Occupant.Faction != Faction.Player)

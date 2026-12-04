@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using HexStrategy.Core.Entities;
 using HexStrategy.Core.Interfaces;
@@ -20,22 +21,18 @@ namespace HexStrategy.Core.AI
             IReadOnlyList<Unit> enemies)
         {
             float score = 0f;
-            if (session.ObjectiveType == ObjectiveType.Defense && session.Grid.DefensePoint.HasValue)
+            float focus = GetDifficulty(session).AiTacticalFocusMultiplier;
+            if (session.ObjectiveType == ObjectiveType.Defense &&
+                session.DefenseStructure != null &&
+                session.DefenseStructure.IsAlive)
             {
-                if (tile.IsDefensePoint)
-                {
-                    score += 500.0f;
-                }
-                else
-                {
-                    int distToDef = pos.DistanceTo(session.Grid.DefensePoint.Value);
-                    score -= distToDef * 2.5f;
-                }
+                int distToDef = pos.DistanceTo(session.DefenseStructure.Position);
+                score -= distToDef * 2.5f * Math.Max(0.75f, focus);
             }
 
             if (tile.TerrainType == TerrainType.Hill)
             {
-                score += 3.0f;
+                score += 3.0f * focus;
             }
 
             return score;
@@ -48,18 +45,19 @@ namespace HexStrategy.Core.AI
             Unit target,
             CombatPreview preview)
         {
+            float focus = GetDifficulty(session).AiTacticalFocusMultiplier;
             float score = preview.ExpectedDamage * 1.5f;
             if (preview.IsLethal)
             {
-                score += 100.0f;
+                score += 100.0f * focus;
             }
 
             if (preview.IsFlanking)
             {
-                score += 10.0f;
+                score += 10.0f * focus;
             }
 
-            score -= preview.ExpectedCounterDamage * 0.25f;
+            score -= preview.ExpectedCounterDamage * 0.25f * focus;
             return score;
         }
 
@@ -113,30 +111,36 @@ namespace HexStrategy.Core.AI
             IReadOnlyList<HexCoord> candidatePositions,
             IReadOnlyList<Unit> enemies)
         {
-            Unit nearestEnemy = FindNearestEnemy(session, unit, enemies);
-            HexCoord focusGoal = nearestEnemy.Position;
+            int distToEnemy = int.MaxValue;
+            HexCoord focusGoal = unit.Position;
             bool stepOntoGoal = false;
 
-            if (session.ObjectiveType == ObjectiveType.Defense && session.Grid.DefensePoint.HasValue)
+            if (enemies != null && enemies.Count > 0)
             {
-                HexCoord defensePoint = session.Grid.DefensePoint.Value;
-                int distToEnemy = ComputeMinPathCostToGoalOrAdjacent(
+                Unit nearestEnemy = FindNearestEnemy(session, unit, enemies);
+                focusGoal = nearestEnemy.Position;
+                distToEnemy = ComputeMinPathCostToGoalOrAdjacent(
                     session.Grid,
                     unit,
                     unit.Position,
                     nearestEnemy.Position,
                     stepOntoGoalAllowed: false);
-                int distToDefPoint = ComputeMinPathCostToGoalOrAdjacent(
-                    session.Grid,
-                    unit,
-                    unit.Position,
-                    defensePoint,
-                    stepOntoGoalAllowed: true);
+            }
 
-                if (distToDefPoint <= distToEnemy + 3)
+            if (session.ObjectiveType == ObjectiveType.Defense &&
+                session.DefenseStructure != null &&
+                session.DefenseStructure.IsAlive)
+            {
+                HexCoord? approachTile = FindBestDefenseStructureApproachGoal(session, unit, out int distToApproach);
+                if (approachTile.HasValue && distToApproach <= distToEnemy + 4)
                 {
-                    focusGoal = defensePoint;
+                    focusGoal = approachTile.Value;
                     stepOntoGoal = true;
+                }
+                else if (enemies == null || enemies.Count == 0)
+                {
+                    focusGoal = session.DefenseStructure.Position;
+                    stepOntoGoal = false;
                 }
             }
 

@@ -75,6 +75,8 @@ namespace HexStrategy.App.Bootstrap
         public bool IsBootstrapped => _isBootstrapped;
         public string StartupErrorMessage => _startupErrorMessage;
         public int UnlockedLevelIndex => _campaignProfile.UnlockedLevelIndex;
+        public DifficultyLevel CurrentDifficulty => _campaignProfile.Difficulty;
+        public CampaignProfile CampaignProfile => _campaignProfile;
         public string CurrentPlayerName => _campaignProfile.PlayerName;
         public int CampaignTotalScore => _campaignTotalScore;
         public IReadOnlyList<LevelDefinition> CampaignLevels => _campaignLevels;
@@ -149,6 +151,7 @@ namespace HexStrategy.App.Bootstrap
                 _startupErrorMessage = null;
                 _hudView?.BindBalanceConfig(_balanceConfig);
                 _hudView?.SetPlayerName(_campaignProfile.PlayerName);
+                _hudView?.SetSelectedDifficulty(_campaignProfile.Difficulty);
             }
             catch (InvalidLevelDataException ex)
             {
@@ -203,7 +206,23 @@ namespace HexStrategy.App.Bootstrap
             TeardownActiveBattle();
             bool hasSave = _saveStorage != null && _saveStorage.HasSavedBattle();
             _hudView?.ShowMainMenu(hasSave);
+            _hudView?.SetMainMenuContinueLevel(_campaignProfile.UnlockedLevelIndex);
+            _hudView?.SetSelectedDifficulty(_campaignProfile.Difficulty);
             _audioController?.PlayMenuBgm();
+        }
+
+        public void ContinueFromHighestUnlockedLevel()
+        {
+            if (!_isBootstrapped)
+            {
+                return;
+            }
+
+            LevelDefinition targetLevel = FindLevelByIndex(_campaignProfile.UnlockedLevelIndex) ?? FindLevelByIndex(1);
+            if (targetLevel != null)
+            {
+                OpenSquadPrep(targetLevel.LevelId);
+            }
         }
 
         public void OpenSquadPrep(string levelId)
@@ -240,7 +259,8 @@ namespace HexStrategy.App.Bootstrap
 
                 if (_level1TutorialView != null)
                 {
-                    if (Level1TutorialView.ShouldActivateForSquadPrep(level.LevelIndex))
+                    if (Level1TutorialView.ShouldActivateForSquadPrep(level.LevelIndex) &&
+                        !_campaignProfile.HasCompletedSquadPrepTutorial)
                     {
                         _level1TutorialView.StartForLevel1SquadPrep(level, _hudView, _balanceConfig);
                     }
@@ -308,8 +328,14 @@ namespace HexStrategy.App.Bootstrap
 
             _squadSetupValidator.ValidateSquad(level, squad);
 
+            DifficultyConfig difficultyConfig = _balanceConfig.GetDifficultyConfig(_campaignProfile.Difficulty);
             IReadOnlyList<ISkill> tacticalSkills = _unitFactory.CreatePlayerTacticalSkills();
-            var session = new BattleSession(level, _balanceConfig, tacticalSkills, initialPhase: TurnPhase.SquadPrep);
+            var session = new BattleSession(
+                level,
+                _balanceConfig,
+                tacticalSkills,
+                initialPhase: TurnPhase.SquadPrep,
+                difficulty: _campaignProfile.Difficulty);
             for (int i = 0; i < squad.Count; i++)
             {
                 SquadSlotSelection slot = squad[i];
@@ -335,7 +361,7 @@ namespace HexStrategy.App.Bootstrap
                     enemyDef.UnitClass,
                     enemyDef.SpawnCoord,
                     enemyDef.AIType,
-                    enemyDef.StatMultiplier);
+                    statScale: enemyDef.StatMultiplier * difficultyConfig.EnemyStatMultiplier);
                 session.RegisterUnit(enemyUnit);
             }
 
@@ -675,23 +701,29 @@ namespace HexStrategy.App.Bootstrap
 
         public void OpenHighScores()
         {
+            OpenHighScores(initialLevelIndex: null);
+        }
+
+        public void OpenHighScores(int? initialLevelIndex)
+        {
             if (!_isBootstrapped)
             {
                 return;
             }
 
             _level1TutorialView?.ClearAndHide();
+            int initialTab = initialLevelIndex ?? (_activeLevel != null ? _activeLevel.LevelIndex : 1);
 
             try
             {
-                IReadOnlyList<HighScoreEntry> topScores = _highScoreService.GetTopScores();
-                _hudView?.ShowHighScores(topScores);
+                IReadOnlyDictionary<string, IReadOnlyList<HighScoreEntry>> byLevel = _highScoreService.GetTopScoresByLevel();
+                _hudView?.ShowHighScoresByLevel(byLevel, initialTab);
             }
             catch (SaveCorruptedException ex)
             {
                 Debug.LogError($"[GameBootstrap] HighScores file corrupted: {ex.Message}");
                 _audioController?.PlayErrorCue();
-                _hudView?.ShowHighScores(Array.Empty<HighScoreEntry>());
+                _hudView?.ShowHighScoresByLevel(new Dictionary<string, IReadOnlyList<HighScoreEntry>>(), initialTab);
                 _hudView?.ShowNotification(
                     "Tệp Bảng Xếp hạng bị hỏng. Bạn có thể đặt lại BXH mới.",
                     isError: true);
@@ -738,6 +770,13 @@ namespace HexStrategy.App.Bootstrap
         public void OnTurnChanged(int round, TurnPhase phase)
         {
             _level1TutorialView?.NotifyPhaseChanged(phase);
+            if (phase == TurnPhase.PlayerPhase &&
+                _activeTurnManager != null &&
+                _activeTurnManager.Session.RecentlyReadySkillKeys.Count > 0)
+            {
+                _audioController?.PlaySkillReadyChime();
+                _hudView?.TriggerSkillReadyFlash();
+            }
         }
 
         public void OnBattleEnded(BattleOutcome outcome, ScoreBreakdown breakdown)
@@ -760,6 +799,7 @@ namespace HexStrategy.App.Bootstrap
                 if (_campaignProfile.UnlockNextLevelAfterVictory(levelIndex))
                 {
                     PersistCampaignProfileSafe();
+                    _hudView?.SetMainMenuContinueLevel(_campaignProfile.UnlockedLevelIndex);
                 }
 
                 SubmitHighScore(_campaignProfile.PlayerName);
@@ -892,7 +932,8 @@ namespace HexStrategy.App.Bootstrap
 
             if (_level1TutorialView != null)
             {
-                if (Level1TutorialView.ShouldActivateForLevel(level.LevelIndex, session.CurrentPhase))
+                if (Level1TutorialView.ShouldActivateForLevel(level.LevelIndex, session.CurrentPhase) &&
+                    !_campaignProfile.HasCompletedBattleTutorial)
                 {
                     _level1TutorialView.StartForLevel1(session, _battleView, _hudView, cam);
                 }
@@ -963,12 +1004,18 @@ namespace HexStrategy.App.Bootstrap
 
         private void EnsureAdapterComponents()
         {
-            if (_battleController == null) _battleController = GetComponent<BattleController>() ?? gameObject.AddComponent<BattleController>();
-            if (_inputAdapter == null) _inputAdapter = GetComponent<UnityInputAdapter>() ?? gameObject.AddComponent<UnityInputAdapter>();
-            if (_battleView == null) _battleView = GetComponent<BattleView>() ?? gameObject.AddComponent<BattleView>();
-            if (_hudView == null) _hudView = GetComponent<HudView>() ?? gameObject.AddComponent<HudView>();
-            if (_level1TutorialView == null) _level1TutorialView = GetComponent<Level1TutorialView>() ?? gameObject.AddComponent<Level1TutorialView>();
-            if (_audioController == null) _audioController = GetComponent<AudioController>() ?? gameObject.AddComponent<AudioController>();
+            if (_battleController == null) _battleController = GetOrAddAdapterComponent<BattleController>();
+            if (_inputAdapter == null) _inputAdapter = GetOrAddAdapterComponent<UnityInputAdapter>();
+            if (_battleView == null) _battleView = GetOrAddAdapterComponent<BattleView>();
+            if (_hudView == null) _hudView = GetOrAddAdapterComponent<HudView>();
+            if (_level1TutorialView == null) _level1TutorialView = GetOrAddAdapterComponent<Level1TutorialView>();
+            if (_audioController == null) _audioController = GetOrAddAdapterComponent<AudioController>();
+        }
+
+        private T GetOrAddAdapterComponent<T>() where T : Component
+        {
+            T existing = GetComponent<T>();
+            return existing != null ? existing : gameObject.AddComponent<T>();
         }
 
         private void BindHudEvents()
@@ -981,12 +1028,15 @@ namespace HexStrategy.App.Bootstrap
             if (_battleController != null)
             {
                 _battleController.OnDeploymentUnitSelected += HandleDeploymentUnitSelected;
+                _battleController.OnPlayerUnitSelected += HandlePlayerUnitSelected;
+                _battleController.OnPlayerFirstMoveCompleted += HandlePlayerFirstMoveCompleted;
             }
 
             if (_level1TutorialView != null)
             {
                 _level1TutorialView.OnTutorialStepAdvanced += HandleUiFeedbackClicked;
                 _level1TutorialView.OnTutorialDismissed += HandleUiFeedbackClicked;
+                _level1TutorialView.OnTutorialCompleted += HandleLevel1TutorialCompleted;
             }
 
             if (_hudView == null)
@@ -995,6 +1045,7 @@ namespace HexStrategy.App.Bootstrap
             }
 
             _hudView.OnNewCampaignClicked += HandleNewCampaignClicked;
+            _hudView.OnContinueCampaignClicked += HandleContinueCampaignClicked;
             _hudView.OnContinueClicked += HandleContinueClicked;
             _hudView.OnHighScoresClicked += HandleHighScoresClicked;
             _hudView.OnExitGameClicked += HandleExitGameClicked;
@@ -1015,11 +1066,15 @@ namespace HexStrategy.App.Bootstrap
             _hudView.OnTacticalSkillSlotClicked += HandleTacticalSkillSlotClicked;
             _hudView.OnRetryBootstrapClicked += HandleRetryBootstrapClicked;
             _hudView.OnResetHighScoresClicked += HandleResetHighScoresClicked;
+            _hudView.OnResetHighScoresForLevelClicked += HandleResetHighScoresForLevelClicked;
             _hudView.OnBgmVolumeChanged += HandleBgmVolumeChanged;
             _hudView.OnSfxVolumeChanged += HandleSfxVolumeChanged;
             _hudView.OnToggleBgmMuteClicked += HandleToggleBgmMuteClicked;
             _hudView.OnToggleSfxMuteClicked += HandleToggleSfxMuteClicked;
             _hudView.OnToggleAllAudioMuteClicked += HandleToggleAllAudioMuteClicked;
+            _hudView.OnDifficultyChanged += HandleDifficultyChanged;
+            _hudView.OnReplaySquadTutorialClicked += HandleReplaySquadTutorialClicked;
+            _hudView.OnReplayBattleTutorialClicked += HandleReplayBattleTutorialClicked;
             _hudView.OnUiFeedbackClicked += HandleUiFeedbackClicked;
             _hudView.OnSaveToEmptySlotConfirmed += HandleSaveToEmptySlotConfirmed;
             _hudView.OnSaveReplaceSlotConfirmed += HandleSaveReplaceSlotConfirmed;
@@ -1048,12 +1103,15 @@ namespace HexStrategy.App.Bootstrap
             if (_battleController != null)
             {
                 _battleController.OnDeploymentUnitSelected -= HandleDeploymentUnitSelected;
+                _battleController.OnPlayerUnitSelected -= HandlePlayerUnitSelected;
+                _battleController.OnPlayerFirstMoveCompleted -= HandlePlayerFirstMoveCompleted;
             }
 
             if (_level1TutorialView != null)
             {
                 _level1TutorialView.OnTutorialStepAdvanced -= HandleUiFeedbackClicked;
                 _level1TutorialView.OnTutorialDismissed -= HandleUiFeedbackClicked;
+                _level1TutorialView.OnTutorialCompleted -= HandleLevel1TutorialCompleted;
             }
 
             if (_hudView == null)
@@ -1062,6 +1120,7 @@ namespace HexStrategy.App.Bootstrap
             }
 
             _hudView.OnNewCampaignClicked -= HandleNewCampaignClicked;
+            _hudView.OnContinueCampaignClicked -= HandleContinueCampaignClicked;
             _hudView.OnContinueClicked -= HandleContinueClicked;
             _hudView.OnHighScoresClicked -= HandleHighScoresClicked;
             _hudView.OnExitGameClicked -= HandleExitGameClicked;
@@ -1082,11 +1141,15 @@ namespace HexStrategy.App.Bootstrap
             _hudView.OnTacticalSkillSlotClicked -= HandleTacticalSkillSlotClicked;
             _hudView.OnRetryBootstrapClicked -= HandleRetryBootstrapClicked;
             _hudView.OnResetHighScoresClicked -= HandleResetHighScoresClicked;
+            _hudView.OnResetHighScoresForLevelClicked -= HandleResetHighScoresForLevelClicked;
             _hudView.OnBgmVolumeChanged -= HandleBgmVolumeChanged;
             _hudView.OnSfxVolumeChanged -= HandleSfxVolumeChanged;
             _hudView.OnToggleBgmMuteClicked -= HandleToggleBgmMuteClicked;
             _hudView.OnToggleSfxMuteClicked -= HandleToggleSfxMuteClicked;
             _hudView.OnToggleAllAudioMuteClicked -= HandleToggleAllAudioMuteClicked;
+            _hudView.OnDifficultyChanged -= HandleDifficultyChanged;
+            _hudView.OnReplaySquadTutorialClicked -= HandleReplaySquadTutorialClicked;
+            _hudView.OnReplayBattleTutorialClicked -= HandleReplayBattleTutorialClicked;
             _hudView.OnUiFeedbackClicked -= HandleUiFeedbackClicked;
             _hudView.OnSaveToEmptySlotConfirmed -= HandleSaveToEmptySlotConfirmed;
             _hudView.OnSaveReplaceSlotConfirmed -= HandleSaveReplaceSlotConfirmed;
@@ -1115,6 +1178,59 @@ namespace HexStrategy.App.Bootstrap
             _level1TutorialView?.NotifyDeploymentUnitSelected();
         }
 
+        private void HandlePlayerUnitSelected(string unitId)
+        {
+            _level1TutorialView?.NotifyFirstMoveUnitSelected();
+        }
+
+        private void HandlePlayerFirstMoveCompleted(string unitId, int mpSpent, int remainingMp, int maxMp)
+        {
+            _level1TutorialView?.NotifyFirstPlayerUnitMoved(unitId, mpSpent, remainingMp, maxMp);
+        }
+
+        private void HandleLevel1TutorialCompleted(TutorialMode completedMode)
+        {
+            if (_campaignProfile == null)
+            {
+                return;
+            }
+
+            if (completedMode == TutorialMode.SquadPrep && !_campaignProfile.HasCompletedSquadPrepTutorial)
+            {
+                _campaignProfile.MarkSquadPrepTutorialCompleted();
+                PersistCampaignProfileSafe();
+            }
+            else if (completedMode == TutorialMode.Battle && !_campaignProfile.HasCompletedBattleTutorial)
+            {
+                _campaignProfile.MarkBattleTutorialCompleted();
+                PersistCampaignProfileSafe();
+            }
+        }
+
+        private void HandleReplaySquadTutorialClicked()
+        {
+            _audioController?.PlayUiClick();
+            if (_activeLevel != null && _activeLevel.LevelIndex == 1 && _level1TutorialView != null)
+            {
+                _level1TutorialView.StartForLevel1SquadPrep(_activeLevel, _hudView, _balanceConfig, isManualReplay: true);
+            }
+        }
+
+        private void HandleReplayBattleTutorialClicked()
+        {
+            _audioController?.PlayUiClick();
+            if (_activeTurnManager != null && _activeTurnManager.Session.LevelIndex == 1 && _level1TutorialView != null)
+            {
+                Camera cam = _battleCamera != null ? _battleCamera : Camera.main;
+                _level1TutorialView.StartForLevel1(
+                    _activeTurnManager.Session,
+                    _battleView,
+                    _hudView,
+                    cam,
+                    isManualReplay: true);
+            }
+        }
+
         public void OpenSettingsMenu()
         {
             if (!_isBootstrapped)
@@ -1124,7 +1240,23 @@ namespace HexStrategy.App.Bootstrap
 
             float bgmVolume = _audioController != null ? _audioController.BgmVolume : 0.55f;
             float sfxVolume = _audioController != null ? _audioController.SfxVolume : 0.80f;
-            _hudView?.ShowSettingsModal(bgmVolume, sfxVolume, _campaignProfile.UnlockedLevelIndex);
+            _hudView?.ShowSettingsModal(bgmVolume, sfxVolume, _campaignProfile.UnlockedLevelIndex, _campaignProfile.Difficulty);
+        }
+
+        public void SetDifficulty(DifficultyLevel difficulty)
+        {
+            if (!_isBootstrapped)
+            {
+                return;
+            }
+
+            _campaignProfile.SetDifficulty(difficulty);
+            PersistCampaignProfileSafe();
+            _hudView?.SetSelectedDifficulty(_campaignProfile.Difficulty);
+            _audioController?.PlayUiClick();
+            DifficultyConfig cfg = _balanceConfig?.GetDifficultyConfig(_campaignProfile.Difficulty);
+            string displayName = cfg != null ? cfg.DisplayName : _campaignProfile.Difficulty.ToString();
+            _hudView?.ShowNotification($"Đã chọn mức độ khó: {displayName}.");
         }
 
         public void CloseSettingsMenu()
@@ -1148,6 +1280,7 @@ namespace HexStrategy.App.Bootstrap
                 message = !wasAlreadyUnlockedAll
                     ? "Mã hợp lệ! Đã mở khóa toàn bộ 7/7 màn chơi."
                     : "Mã hợp lệ! Toàn bộ 7/7 màn chơi đã được mở khóa sẵn.";
+                _hudView?.SetMainMenuContinueLevel(_campaignProfile.UnlockedLevelIndex);
                 _hudView?.ShowUnlockCodeResult(true, message, _campaignProfile.UnlockedLevelIndex);
                 _hudView?.ShowNotification(message);
                 return true;
@@ -1274,6 +1407,17 @@ namespace HexStrategy.App.Bootstrap
             CancelPlayerNameModal();
         }
 
+        private void HandleContinueCampaignClicked()
+        {
+            _audioController?.PlayUiClick();
+            ContinueFromHighestUnlockedLevel();
+        }
+
+        private void HandleDifficultyChanged(DifficultyLevel difficulty)
+        {
+            SetDifficulty(difficulty);
+        }
+
         private void HandleContinueClicked()
         {
             _audioController?.PlayUiClick();
@@ -1326,6 +1470,15 @@ namespace HexStrategy.App.Bootstrap
         {
             if (_activeLevel == null)
             {
+                return;
+            }
+
+            if (selections == null || selections.Count == 0)
+            {
+                _audioController?.PlayErrorCue();
+                _hudView?.ShowNotification(
+                    "Hãy chọn ít nhất 1 binh chủng vào hàng chờ đội hình trước khi bắt đầu trận!",
+                    isError: true);
                 return;
             }
 
@@ -1437,21 +1590,46 @@ namespace HexStrategy.App.Bootstrap
 
         private void HandleResetHighScoresClicked()
         {
-            if (_saveStorage == null)
+            if (_saveStorage == null || _highScoreService == null)
             {
                 return;
             }
 
             try
             {
-                _saveStorage.SaveHighScores(Array.Empty<HighScoreEntry>());
+                _highScoreService.ResetAllScores();
                 _audioController?.PlayUiClick();
-                _hudView?.ShowHighScores(Array.Empty<HighScoreEntry>());
-                _hudView?.ShowNotification("Đã đặt lại Bảng Xếp hạng sạch.");
+                _hudView?.ShowHighScoresByLevel(
+                    _highScoreService.GetTopScoresByLevel(),
+                    _hudView.ActiveHighScoreTabLevelIndex);
+                _hudView?.ShowNotification("Đã đặt lại toàn bộ Bảng Xếp hạng sạch.");
             }
             catch (SaveCorruptedException ex)
             {
                 Debug.LogError($"[GameBootstrap] Failed to reset highscores: {ex.Message}");
+                _audioController?.PlayErrorCue();
+                _hudView?.ShowNotification(UserFacingErrorFormatter.FormatHighScoreResetError(ex), isError: true);
+            }
+        }
+
+        private void HandleResetHighScoresForLevelClicked(string levelId)
+        {
+            if (_saveStorage == null || _highScoreService == null || string.IsNullOrWhiteSpace(levelId))
+            {
+                return;
+            }
+
+            try
+            {
+                _highScoreService.ResetScoresForLevel(levelId);
+                _audioController?.PlayUiClick();
+                int lvlNum = JsonSaveStorage.ExtractLevelNumber(levelId);
+                _hudView?.ShowHighScoresByLevel(_highScoreService.GetTopScoresByLevel(), lvlNum);
+                _hudView?.ShowNotification($"Đã đặt lại Bảng Xếp hạng Màn {lvlNum}.");
+            }
+            catch (SaveCorruptedException ex)
+            {
+                Debug.LogError($"[GameBootstrap] Failed to reset highscores for {levelId}: {ex.Message}");
                 _audioController?.PlayErrorCue();
                 _hudView?.ShowNotification(UserFacingErrorFormatter.FormatHighScoreResetError(ex), isError: true);
             }
@@ -1564,7 +1742,7 @@ namespace HexStrategy.App.Bootstrap
         {
             if (sourceSelections == null || sourceSelections.Count == 0)
             {
-                return BuildDefaultSquadSelections(level);
+                return new List<SquadSlotSelection>();
             }
 
             int maxAllowed = Math.Min(level.MaxSquadSlots, level.PlayerSpawnTiles.Count);
@@ -1582,7 +1760,7 @@ namespace HexStrategy.App.Bootstrap
                 normalized.Add(new SquadSlotSelection(unitClass, spawnCoord));
             }
 
-            return normalized.Count > 0 ? normalized : BuildDefaultSquadSelections(level);
+            return normalized;
         }
 
         private static List<SquadSlotSelection> BuildDefaultSquadSelections(LevelDefinition level)

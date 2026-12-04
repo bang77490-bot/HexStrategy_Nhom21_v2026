@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using HexStrategy.Core.Entities;
 using HexStrategy.Core.Interfaces;
@@ -20,29 +21,25 @@ namespace HexStrategy.Core.AI
             IReadOnlyList<Unit> enemies)
         {
             float score = 0f;
+            float focus = GetDifficulty(session).AiTacticalFocusMultiplier;
 
-            if (session.ObjectiveType == ObjectiveType.Defense && session.Grid.DefensePoint.HasValue)
+            if (session.ObjectiveType == ObjectiveType.Defense &&
+                session.DefenseStructure != null &&
+                session.DefenseStructure.IsAlive)
             {
-                if (tile.IsDefensePoint)
-                {
-                    score += 500.0f;
-                }
-                else
-                {
-                    int distToDef = pos.DistanceTo(session.Grid.DefensePoint.Value);
-                    score -= distToDef * 2.5f;
-                }
+                int distToDef = pos.DistanceTo(session.DefenseStructure.Position);
+                score -= distToDef * 2.5f * Math.Max(0.75f, focus);
             }
 
             bool gainsRangeOnHill =
                 unit.GetEffectiveMaxRange(TerrainType.Hill) > unit.GetEffectiveMaxRange(TerrainType.Plain);
             if (tile.TerrainType == TerrainType.Hill)
             {
-                score += gainsRangeOnHill ? 25.0f : 15.0f;
+                score += (gainsRangeOnHill ? 25.0f : 15.0f) * focus;
             }
             else if (tile.TerrainType == TerrainType.Forest)
             {
-                score += 15.0f;
+                score += 15.0f * focus;
             }
 
             if (!unit.CanMeleeCounter)
@@ -56,7 +53,7 @@ namespace HexStrategy.Core.AI
                     }
                 }
 
-                score -= adjacentEnemies * 25.0f;
+                score -= adjacentEnemies * 25.0f * focus;
             }
 
             return score;
@@ -69,28 +66,29 @@ namespace HexStrategy.Core.AI
             Unit target,
             CombatPreview preview)
         {
+            float focus = GetDifficulty(session).AiTacticalFocusMultiplier;
             float score = preview.ExpectedDamage * 1.5f;
 
             if (preview.TriangleRelation == TriangleRelation.Advantage)
             {
-                score += 35.0f;
+                score += 35.0f * focus;
             }
             else if (preview.TriangleRelation == TriangleRelation.Disadvantage)
             {
-                score -= 30.0f;
+                score -= 30.0f * focus;
             }
 
             if (preview.IsFlanking)
             {
-                score += 20.0f;
+                score += 20.0f * focus;
             }
 
             if (preview.IsLethal)
             {
-                score += 120.0f;
+                score += 120.0f * focus;
             }
 
-            score -= preview.ExpectedCounterDamage * 0.80f;
+            score -= preview.ExpectedCounterDamage * 0.80f * focus;
             return score;
         }
 
@@ -162,61 +160,75 @@ namespace HexStrategy.Core.AI
             IReadOnlyList<HexCoord> candidatePositions,
             IReadOnlyList<Unit> enemies)
         {
-            Unit bestTarget = enemies[0];
+            Unit bestTarget = enemies != null && enemies.Count > 0 ? enemies[0] : null;
             float bestTargetScore = float.NegativeInfinity;
             int bestTargetPathCost = int.MaxValue;
 
-            for (int i = 0; i < enemies.Count; i++)
+            if (enemies != null)
             {
-                Unit candidate = enemies[i];
-                TriangleRelation relation = RuleEngine.GetTriangleRelation(unit.WeaponType, candidate.WeaponType);
-                float triPriority = 0f;
-                if (relation == TriangleRelation.Advantage)
+                for (int i = 0; i < enemies.Count; i++)
                 {
-                    triPriority = 35.0f;
-                }
-                else if (relation == TriangleRelation.Disadvantage)
-                {
-                    triPriority = -25.0f;
-                }
+                    Unit candidate = enemies[i];
+                    TriangleRelation relation = RuleEngine.GetTriangleRelation(unit.WeaponType, candidate.WeaponType);
+                    float triPriority = 0f;
+                    if (relation == TriangleRelation.Advantage)
+                    {
+                        triPriority = 35.0f;
+                    }
+                    else if (relation == TriangleRelation.Disadvantage)
+                    {
+                        triPriority = -25.0f;
+                    }
 
-                int pathCost = ComputeMinPathCostToGoalOrAdjacent(
-                    session.Grid,
-                    unit,
-                    unit.Position,
-                    candidate.Position,
-                    stepOntoGoalAllowed: false);
-                int effectiveDist = pathCost < int.MaxValue ? pathCost : unit.Position.DistanceTo(candidate.Position) * 3;
-                float score = triPriority - effectiveDist * 8.0f;
+                    int pathCost = ComputeMinPathCostToGoalOrAdjacent(
+                        session.Grid,
+                        unit,
+                        unit.Position,
+                        candidate.Position,
+                        stepOntoGoalAllowed: false);
+                    int effectiveDist = pathCost < int.MaxValue ? pathCost : unit.Position.DistanceTo(candidate.Position) * 3;
+                    float score = triPriority - effectiveDist * 8.0f;
 
-                if (score > bestTargetScore)
-                {
-                    bestTargetScore = score;
-                    bestTarget = candidate;
-                    bestTargetPathCost = pathCost;
+                    if (score > bestTargetScore)
+                    {
+                        bestTargetScore = score;
+                        bestTarget = candidate;
+                        bestTargetPathCost = pathCost;
+                    }
                 }
             }
 
-            if (session.ObjectiveType == ObjectiveType.Defense && session.Grid.DefensePoint.HasValue)
+            if (session.ObjectiveType == ObjectiveType.Defense &&
+                session.DefenseStructure != null &&
+                session.DefenseStructure.IsAlive)
             {
-                HexCoord defensePoint = session.Grid.DefensePoint.Value;
-                int distToDefPoint = ComputeMinPathCostToGoalOrAdjacent(
-                    session.Grid,
-                    unit,
-                    unit.Position,
-                    defensePoint,
-                    stepOntoGoalAllowed: true);
-
-                if (distToDefPoint <= bestTargetPathCost + 2)
+                HexCoord? approachTile = FindBestDefenseStructureApproachGoal(session, unit, out int distToApproach);
+                if (approachTile.HasValue && distToApproach <= bestTargetPathCost + 3)
                 {
                     return PickMoveReducingDistance(
                         session,
                         unit,
                         candidatePositions,
-                        defensePoint,
+                        approachTile.Value,
                         preferCover: true,
                         stepOntoGoalAllowed: true);
                 }
+
+                if (bestTarget == null)
+                {
+                    return PickMoveReducingDistance(
+                        session,
+                        unit,
+                        candidatePositions,
+                        session.DefenseStructure.Position,
+                        preferCover: true,
+                        stepOntoGoalAllowed: false);
+                }
+            }
+
+            if (bestTarget == null)
+            {
+                return AIAction.CreateWait(unit.Position, new[] { unit.Position }, 0f);
             }
 
             return PickMoveReducingDistance(

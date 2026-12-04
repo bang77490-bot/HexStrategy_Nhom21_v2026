@@ -32,7 +32,7 @@ namespace HexStrategy.Tests.EditMode.UnitTests
         }
 
         [Test]
-        public void BuildStepsForSession_Level1ContainsAllSevenRequiredTopicsIncludingMpMechanicAndZeroForbiddenTerms()
+        public void BuildStepsForSession_Level1ContainsAllEightRequiredTopicsIncludingFirstMoveAndMpBadgeAndZeroForbiddenTerms()
         {
             // Arrange
             string streamingRoot = Application.streamingAssetsPath;
@@ -48,37 +48,43 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             List<TutorialStepSpec> steps = Level1TutorialView.BuildStepsForSession(session);
             HudView.HelpSectionSpec[] helpCards = HudView.GetHelpSectionSpecs();
 
-            // Assert — 7 steps (including dedicated MP-proportional ATK step + updated Axe/Lance Skill 2)
-            Assert.That(steps.Count, Is.EqualTo(7));
+            // Assert — 8 steps (deployment -> first_move -> mp_attack_mechanic pointing to SelectedUnitMpBadge -> terrains -> skills)
+            Assert.That(steps.Count, Is.EqualTo(8));
             Assert.That(steps[0].StepId, Is.EqualTo("deployment"));
             Assert.That(steps[0].TargetKind, Is.EqualTo(TutorialTargetKind.PlayerUnit));
+            Assert.That(steps[0].WaitForDeploymentConfirm, Is.True);
 
-            Assert.That(steps[1].StepId, Is.EqualTo("mp_attack_mechanic"));
+            Assert.That(steps[1].StepId, Is.EqualTo("first_move"));
             Assert.That(steps[1].TargetKind, Is.EqualTo(TutorialTargetKind.PlayerUnit));
-            Assert.That(steps[1].Title, Does.Contain("SỨC TẤN CÔNG"));
-            Assert.That(steps[1].BodyRichText, Does.Contain("MP").And.Contain("+8% ATK").And.Contain("sát thương càng cao"));
+            Assert.That(steps[1].WaitForFirstMove, Is.True);
+            Assert.That(Level1TutorialView.ShouldBlockManualAdvanceOnStep(steps[1]), Is.True);
 
-            Assert.That(steps[2].TargetKind, Is.EqualTo(TutorialTargetKind.TerrainHex));
-            Assert.That(steps[2].TerrainType, Is.EqualTo(TerrainType.Hill));
-            Assert.That(steps[2].TargetHex.HasValue, Is.True);
-            Assert.That(session.Grid.GetTile(steps[2].TargetHex.Value).TerrainType, Is.EqualTo(TerrainType.Hill));
-            Assert.That(steps[2].BodyRichText, Does.Contain("Archer").And.Contain("+1 tầm bắn"));
+            Assert.That(steps[2].StepId, Is.EqualTo("mp_attack_mechanic"));
+            Assert.That(steps[2].TargetKind, Is.EqualTo(TutorialTargetKind.SelectedUnitMpBadge));
+            Assert.That(steps[2].Title, Does.Contain("MP"));
+            Assert.That(steps[2].BodyRichText, Does.Contain("MP").And.Contain("+8% ATK"));
 
-            Assert.That(steps[3].TerrainType, Is.EqualTo(TerrainType.Forest));
+            Assert.That(steps[3].TargetKind, Is.EqualTo(TutorialTargetKind.TerrainHex));
+            Assert.That(steps[3].TerrainType, Is.EqualTo(TerrainType.Hill));
             Assert.That(steps[3].TargetHex.HasValue, Is.True);
-            Assert.That(session.Grid.GetTile(steps[3].TargetHex.Value).TerrainType, Is.EqualTo(TerrainType.Forest));
-            Assert.That(steps[3].BodyRichText, Does.Contain("+3 DEF"));
+            Assert.That(session.Grid.GetTile(steps[3].TargetHex.Value).TerrainType, Is.EqualTo(TerrainType.Hill));
+            Assert.That(steps[3].BodyRichText, Does.Contain("Cung thủ").And.Contain("+1 tầm bắn"));
 
-            Assert.That(steps[4].TerrainType, Is.EqualTo(TerrainType.Obstacle));
+            Assert.That(steps[4].TerrainType, Is.EqualTo(TerrainType.Forest));
             Assert.That(steps[4].TargetHex.HasValue, Is.True);
-            Assert.That(session.Grid.GetTile(steps[4].TargetHex.Value).TerrainType, Is.EqualTo(TerrainType.Obstacle));
-            Assert.That(steps[4].BodyRichText, Does.Contain("không thể đi qua"));
+            Assert.That(session.Grid.GetTile(steps[4].TargetHex.Value).TerrainType, Is.EqualTo(TerrainType.Forest));
+            Assert.That(steps[4].BodyRichText, Does.Contain("+3 DEF"));
 
-            Assert.That(steps[5].TargetKind, Is.EqualTo(TutorialTargetKind.UnitSkillButtons));
-            Assert.That(steps[5].BodyRichText, Does.Contain("1 lần/trận").And.Contain("+2 HP").And.Contain("trừ 1 MP"));
+            Assert.That(steps[5].TerrainType, Is.EqualTo(TerrainType.Obstacle));
+            Assert.That(steps[5].TargetHex.HasValue, Is.True);
+            Assert.That(session.Grid.GetTile(steps[5].TargetHex.Value).TerrainType, Is.EqualTo(TerrainType.Obstacle));
+            Assert.That(steps[5].BodyRichText, Does.Contain("không thể đi qua"));
 
-            Assert.That(steps[6].TargetKind, Is.EqualTo(TutorialTargetKind.PlayerTacticalSkillButtons));
-            Assert.That(steps[6].BodyRichText, Does.Contain("Pháo Bắn Đá").And.Contain("Mưa Tên Lửa"));
+            Assert.That(steps[6].TargetKind, Is.EqualTo(TutorialTargetKind.UnitSkillButtons));
+            Assert.That(steps[6].BodyRichText, Does.Contain("1 lần/trận").And.Contain("+2 HP").And.Contain("-1 MP"));
+
+            Assert.That(steps[7].TargetKind, Is.EqualTo(TutorialTargetKind.PlayerTacticalSkillButtons));
+            Assert.That(steps[7].BodyRichText, Does.Contain("Pháo Bắn Đá").And.Contain("Mưa Tên Lửa"));
 
             for (int i = 0; i < steps.Count; i++)
             {
@@ -88,8 +94,9 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             }
 
             Assert.That(helpCards.Length, Is.EqualTo(4));
-            Assert.That(helpCards[0].BodyRichText, Does.Contain("+8%"));
+            Assert.That(helpCards[0].BodyRichText, Does.Contain("+8%").And.Contain("Thành trì Thủ thành"));
             Assert.That(helpCards[1].BodyRichText, Does.Contain("+2 HP").And.Contain("-1 MP"));
+            Assert.That(helpCards[2].BodyRichText, Does.Contain("Dễ / Trung bình / Khó"));
             for (int i = 0; i < helpCards.Length; i++)
             {
                 string combined = $"{helpCards[i].Title} {helpCards[i].BodyRichText}";
@@ -224,7 +231,7 @@ namespace HexStrategy.Tests.EditMode.UnitTests
 
             Assert.That(steps[0].StepId, Is.EqualTo("squad_add"));
             Assert.That(steps[0].TargetKind, Is.EqualTo(TutorialTargetKind.SquadPrepAddButton));
-            Assert.That(steps[0].BodyRichText, Does.Contain("+ Thêm").And.Contain("4 slot"));
+            Assert.That(steps[0].BodyRichText, Does.Contain("+ Thêm").And.Contain("4 đơn vị"));
 
             Assert.That(steps[1].StepId, Is.EqualTo("squad_remove"));
             Assert.That(steps[1].TargetKind, Is.EqualTo(TutorialTargetKind.SquadPrepRemoveOrQueue));
@@ -239,13 +246,13 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             Assert.That(steps[2].TargetKind, Is.EqualTo(TutorialTargetKind.SquadPrepEnemyPreview));
             Assert.That(
                 steps[2].BodyRichText,
-                Does.Contain("Kiếm (Sword) > Rìu (Axe) > Thương (Lance) > Kiếm")
+                Does.Contain("Kiếm > Rìu > Thương > Kiếm")
                     .And.Contain("Cung thủ")
                     .And.Contain("không bị cận chiến phản công")
                     .And.Contain("Đồi")
                     .And.Contain("Hiệp sĩ Khiên")
                     .And.Contain("quanh 1 ô")
-                    .And.Contain("đỡ 1 lần sát thương"));
+                    .And.Contain("đỡ 1 đòn"));
 
             Assert.That(steps[3].StepId, Is.EqualTo("squad_start"));
             Assert.That(steps[3].TargetKind, Is.EqualTo(TutorialTargetKind.SquadPrepStartBattleButton));
@@ -312,7 +319,7 @@ namespace HexStrategy.Tests.EditMode.UnitTests
         }
 
         [Test]
-        public void BattleStep1_BlocksManualAdvanceDuringSquadPrep_AndAutoAdvancesOnlyOnPlayerPhase()
+        public void BattleSteps_DeploymentWaitsForStart_FirstMoveWaitsForMove_AndShowsMpDeductionHighlight()
         {
             // Arrange
             string streamingRoot = Application.streamingAssetsPath;
@@ -324,31 +331,43 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             session.RegisterUnit(unitFactory.CreateUnit("P01", Faction.Player, UnitClass.Sword, level1.PlayerSpawnTiles[0]));
 
             var hostGo = new GameObject("TestLevel1TutorialView");
+            TutorialMode completedMode = TutorialMode.None;
             try
             {
                 var tutorialView = hostGo.AddComponent<Level1TutorialView>();
+                tutorialView.OnTutorialCompleted += mode => completedMode = mode;
                 tutorialView.StartForLevel1(session, battleView: null, hudView: null, battleCamera: null);
 
-                // Act & Assert: Step 1 remains locked while arranging units on the grid
+                // Act & Assert 1: Step 1 (Deployment) locks manual click until Start Battle
                 Assert.That(tutorialView.IsActive, Is.True);
                 Assert.That(tutorialView.ActiveMode, Is.EqualTo(TutorialMode.Battle));
                 Assert.That(tutorialView.CurrentStepIndex, Is.EqualTo(0));
                 Assert.That(tutorialView.IsCurrentStepWaitingForDeploymentConfirm(), Is.True);
+                Assert.That(tutorialView.TryAdvanceFromUserInteraction(), Is.False);
 
-                bool manualFirstClick = tutorialView.TryAdvanceFromUserInteraction();
-                bool manualSecondClick = tutorialView.TryAdvanceFromUserInteraction();
-                Assert.That(manualFirstClick, Is.False);
-                Assert.That(manualSecondClick, Is.False);
-                Assert.That(tutorialView.CurrentStepIndex, Is.EqualTo(0));
-
-                // Act & Assert: Confirming deployment advances automatically to Step 2
+                // Act & Assert 2: Confirming deployment advances automatically to Step 2 (First Move)
                 tutorialView.NotifyPhaseChanged(TurnPhase.PlayerPhase);
                 Assert.That(tutorialView.CurrentStepIndex, Is.EqualTo(1));
                 Assert.That(tutorialView.IsCurrentStepWaitingForDeploymentConfirm(), Is.False);
+                Assert.That(tutorialView.IsCurrentStepWaitingForFirstMove(), Is.True);
+                Assert.That(tutorialView.TryAdvanceFromUserInteraction(), Is.False);
 
-                bool step2Advance = tutorialView.TryAdvanceFromUserInteraction();
-                Assert.That(step2Advance, Is.True);
+                // Act & Assert 3: Completing first player move transitions directly to Step 3 (MP deduction highlight)
+                tutorialView.NotifyFirstPlayerUnitMoved("P01", mpSpent: 1, remainingMp: 2, maxMp: 3);
                 Assert.That(tutorialView.CurrentStepIndex, Is.EqualTo(2));
+                Assert.That(tutorialView.IsCurrentStepWaitingForFirstMove(), Is.False);
+
+                // Verify advancing manually now succeeds cleanly through remaining steps and fires OnTutorialCompleted
+                bool step3Advance = tutorialView.TryAdvanceFromUserInteraction();
+                Assert.That(step3Advance, Is.True);
+                Assert.That(tutorialView.CurrentStepIndex, Is.EqualTo(3));
+
+                while (tutorialView.IsActive)
+                {
+                    tutorialView.TryAdvanceFromUserInteraction();
+                }
+
+                Assert.That(completedMode, Is.EqualTo(TutorialMode.Battle));
             }
             finally
             {
@@ -357,7 +376,7 @@ namespace HexStrategy.Tests.EditMode.UnitTests
         }
 
         [Test]
-        public void BattleStep1_HidesHandAndFocusRingImmediatelyOnFirstFriendlyUnitClick_AndShowsAgainOnStep2()
+        public void BattleStep1_HidesHandAndFocusRingImmediatelyOnFirstFriendlyUnitClick_AndBuildsOpaqueTopOverlay()
         {
             // Arrange
             string streamingRoot = Application.streamingAssetsPath;
@@ -393,12 +412,23 @@ namespace HexStrategy.Tests.EditMode.UnitTests
 
                 Transform overlayTf = canvasGo.transform.Find("Level1TutorialOverlay");
                 Assert.That(overlayTf, Is.Not.Null);
+                Canvas overlayCanvas = overlayTf.GetComponent<Canvas>();
+                Transform scrimTf = overlayTf.Find("TutorialDimScrim");
+                Transform opaqueBackingTf = overlayTf.Find("TutorialCard/CardOpaqueBacking");
+                Transform bodyTf = overlayTf.Find("TutorialCard/BodyText");
                 Transform handTf = overlayTf.Find("HandPointer");
                 Transform ringTf = overlayTf.Find("TargetFocusRing");
-                Assert.That(handTf, Is.Not.Null);
-                Assert.That(ringTf, Is.Not.Null);
 
-                // Assert 1: Hand pointer & focus ring visible before first friendly unit click
+                // Assert 1: Nested sorting Canvas, DimScrim, OpaqueCardBacking, Truncate wrapping & hand pointer visible
+                Assert.That(overlayCanvas, Is.Not.Null);
+                Assert.That(overlayCanvas.overrideSorting, Is.True);
+                Assert.That(overlayCanvas.sortingOrder, Is.GreaterThanOrEqualTo(50));
+                Assert.That(scrimTf, Is.Not.Null);
+                Assert.That(scrimTf.GetComponent<UnityEngine.UI.Image>().raycastTarget, Is.False);
+                Assert.That(opaqueBackingTf, Is.Not.Null);
+                Assert.That(opaqueBackingTf.GetComponent<UnityEngine.UI.Image>().color.a, Is.EqualTo(1f).Within(0.001f));
+                Assert.That(bodyTf.GetComponent<UnityEngine.UI.Text>().verticalOverflow, Is.EqualTo(VerticalWrapMode.Truncate));
+
                 Assert.That(tutorialView.IsActive, Is.True);
                 Assert.That(tutorialView.CurrentStepIndex, Is.EqualTo(0));
                 Assert.That(tutorialView.IsDeploymentPointerDismissed, Is.False);
@@ -419,15 +449,145 @@ namespace HexStrategy.Tests.EditMode.UnitTests
                 Assert.That(tutorialView.IsCurrentStepWaitingForDeploymentConfirm(), Is.True);
                 Assert.That(tutorialView.TryAdvanceFromUserInteraction(), Is.False);
 
-                // Act 3: Player clicks BẮT ĐẦU TRẬN [Enter] -> PlayerPhase starts -> Step 2
+                // Act 3: Player clicks BẮT ĐẦU TRẬN [Enter] -> PlayerPhase starts -> Step 2 (First Move)
                 tutorialView.NotifyPhaseChanged(TurnPhase.PlayerPhase);
-
-                // Assert 3: Transitions to Step 2 and shows hand pointer & focus ring again
                 Assert.That(tutorialView.CurrentStepIndex, Is.EqualTo(1));
-                Assert.That(tutorialView.IsCurrentStepWaitingForDeploymentConfirm(), Is.False);
-                Assert.That(tutorialView.ShouldShowCurrentStepTargetPointer(), Is.True);
+                Assert.That(tutorialView.IsCurrentStepWaitingForFirstMove(), Is.True);
                 Assert.That(handTf.gameObject.activeSelf, Is.True);
                 Assert.That(ringTf.gameObject.activeSelf, Is.True);
+
+                // Act 4: First move triggers Step 3 (MP deduction highlight showing exact MP deducted)
+                tutorialView.NotifyFirstPlayerUnitMoved("P01", 1, 2, 3);
+                Assert.That(tutorialView.CurrentStepIndex, Is.EqualTo(2));
+                Assert.That(bodyTf.GetComponent<UnityEngine.UI.Text>().text, Does.Contain("tốn 1 MP").And.Contain("2/3 MP"));
+            }
+            finally
+            {
+                battleView.ClearBoard();
+                UnityEngine.Object.DestroyImmediate(hostGo);
+                UnityEngine.Object.DestroyImmediate(battleViewGo);
+                UnityEngine.Object.DestroyImmediate(camGo);
+                UnityEngine.Object.DestroyImmediate(canvasGo);
+            }
+        }
+
+        [Test]
+        public void ResolveCornerDockedCardRect_InteractiveBoardStepsDockCompactlyAtRightCornerWithoutCoveringPlayerUnitsOrForwardHexes()
+        {
+            // Arrange (1920x1080 canvas centered at 0,0; left player units & forward reachable hexes + Top-Right CombatPreviewPanel)
+            string streamingRoot = Application.streamingAssetsPath;
+            BalanceConfig balance = new JsonBalanceLoader(streamingRoot).LoadBalanceConfig();
+            LevelDefinition level1 = new JsonLevelLoader(streamingRoot).LoadLevel("level_01");
+            var unitFactory = new UnitFactory(balance, new RuleEngine(balance));
+            var session = new BattleSession(level1, balance, unitFactory.CreatePlayerTacticalSkills(), TurnPhase.SquadPrep);
+            session.RegisterUnit(unitFactory.CreateUnit("P01", Faction.Player, UnitClass.Sword, level1.PlayerSpawnTiles[0]));
+            List<TutorialStepSpec> steps = Level1TutorialView.BuildStepsForSession(session);
+
+            var safeArea = Rect.MinMaxRect(-936f, -392f, 936f, 436f);
+            var playerUnitAvoid = new Rect(-680f, -90f, 160f, 160f);
+            var leftHandAvoid = new Rect(-800f, -60f, 96f, 96f);
+            var forwardHexAvoid = new Rect(-500f, -240f, 640f, 480f);
+            var combatPreviewRect = Rect.MinMaxRect(426f, 262f, 936f, 436f);
+            var extras = new List<Rect> { forwardHexAvoid, combatPreviewRect };
+
+            TutorialStepSpec[] interactiveSteps = { steps[0], steps[1] };
+
+            // Act & Assert
+            for (int i = 0; i < interactiveSteps.Length; i++)
+            {
+                Vector2 compactSize = Level1TutorialView.GetCardSizeForStep(interactiveSteps[i]);
+                Rect result = Level1TutorialView.ResolveCornerDockedCardRect(
+                    safeArea,
+                    compactSize,
+                    playerUnitAvoid,
+                    leftHandAvoid,
+                    extras);
+
+                Assert.That(Level1TutorialView.IsInteractiveBoardStep(interactiveSteps[i]), Is.True);
+                Assert.That(compactSize.x, Is.LessThanOrEqualTo(440f));
+                Assert.That(result.xMax, Is.EqualTo(safeArea.xMax).Within(0.5f));
+                Assert.That(result.yMin, Is.EqualTo(safeArea.yMin).Within(0.5f));
+                Assert.That(result.Overlaps(playerUnitAvoid), Is.False, $"Step {i} card must not cover player unit.");
+                Assert.That(result.Overlaps(leftHandAvoid), Is.False, $"Step {i} card must not cover hand pointer.");
+                Assert.That(result.Overlaps(forwardHexAvoid), Is.False, $"Step {i} card must not cover forward reachable hexes.");
+                Assert.That(result.Overlaps(combatPreviewRect), Is.False, $"Step {i} card must not overlap CombatPreviewPanel.");
+            }
+        }
+
+        [Test]
+        public void InteractiveBoardSteps_DisableRaycastOnScrimAndCardBackground_KeepSkipClickable_AndAdvanceAfterFirstMove()
+        {
+            // Arrange
+            string streamingRoot = Application.streamingAssetsPath;
+            BalanceConfig balance = new JsonBalanceLoader(streamingRoot).LoadBalanceConfig();
+            LevelDefinition level1 = new JsonLevelLoader(streamingRoot).LoadLevel("level_01");
+            var unitFactory = new UnitFactory(balance, new RuleEngine(balance));
+            var session = new BattleSession(level1, balance, unitFactory.CreatePlayerTacticalSkills(), TurnPhase.SquadPrep);
+            session.RegisterUnit(unitFactory.CreateUnit("P01", Faction.Player, UnitClass.Sword, level1.PlayerSpawnTiles[0]));
+
+            var canvasGo = new GameObject("TestInteractiveCanvas", typeof(RectTransform), typeof(Canvas));
+            var canvas = canvasGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            canvasGo.GetComponent<RectTransform>().sizeDelta = new Vector2(1920f, 1080f);
+            var camGo = new GameObject("TestInteractiveCamera", typeof(Camera));
+            var cam = camGo.GetComponent<Camera>();
+            cam.orthographic = true;
+            cam.orthographicSize = 7f;
+            camGo.transform.position = new Vector3(0f, 0f, -10f);
+            canvas.worldCamera = cam;
+
+            var battleViewGo = new GameObject("TestInteractiveBattleView", typeof(BattleView));
+            var battleView = battleViewGo.GetComponent<BattleView>();
+            battleView.BindSession(session);
+
+            var hostGo = new GameObject("TestInteractiveTutorialHost", typeof(Level1TutorialView));
+            try
+            {
+                var tutorialView = hostGo.GetComponent<Level1TutorialView>();
+
+                // Act 1: Step 0 (Deployment)
+                tutorialView.StartForLevel1(session, battleView, hudView: null, battleCamera: cam);
+                Transform overlayTf = canvasGo.transform.Find("Level1TutorialOverlay");
+                Transform cardTf = overlayTf.Find("TutorialCard");
+                var scrimImg = overlayTf.Find("TutorialDimScrim").GetComponent<UnityEngine.UI.Image>();
+                var cardBgImg = cardTf.GetComponent<UnityEngine.UI.Image>();
+                var cardOpaqueImg = cardTf.Find("CardOpaqueBacking").GetComponent<UnityEngine.UI.Image>();
+                var cardBorderImg = cardTf.Find("CardGoldBorder").GetComponent<UnityEngine.UI.Image>();
+                var handImg = overlayTf.Find("HandPointer").GetComponent<UnityEngine.UI.Image>();
+                var skipBtn = cardTf.Find("HeaderRow/BtnSkipTutorial").GetComponent<UnityEngine.UI.Button>();
+                var nextBtnTf = cardTf.Find("FooterRow/BtnNextStep");
+                RectTransform cardRt = cardTf.GetComponent<RectTransform>();
+
+                // Assert 1: Step 0 compact + raycast-transparent except BtnSkipTutorial
+                Assert.That(cardRt.sizeDelta.x, Is.EqualTo(436f).Within(0.5f));
+                Assert.That(scrimImg.raycastTarget, Is.False);
+                Assert.That(cardBgImg.raycastTarget, Is.False);
+                Assert.That(cardOpaqueImg.raycastTarget, Is.False);
+                Assert.That(cardBorderImg.raycastTarget, Is.False);
+                Assert.That(handImg.raycastTarget, Is.False);
+                Assert.That(skipBtn.targetGraphic.raycastTarget, Is.True);
+                Assert.That(nextBtnTf.gameObject.activeSelf, Is.False);
+
+                // Act 2: Enter PlayerPhase -> Step 1 (First Move) -> select unit -> execute move
+                tutorialView.NotifyPhaseChanged(TurnPhase.PlayerPhase);
+                Assert.That(tutorialView.CurrentStepIndex, Is.EqualTo(1));
+                Assert.That(tutorialView.IsCurrentStepWaitingForFirstMove(), Is.True);
+                Assert.That(cardRt.sizeDelta.x, Is.EqualTo(436f).Within(0.5f));
+                Assert.That(scrimImg.raycastTarget, Is.False);
+                Assert.That(cardBgImg.raycastTarget, Is.False);
+                Assert.That(skipBtn.targetGraphic.raycastTarget, Is.True);
+
+                tutorialView.NotifyFirstMoveUnitSelected();
+                Assert.That(tutorialView.IsFirstMovePointerDismissed, Is.True);
+                Assert.That(overlayTf.Find("HandPointer").gameObject.activeSelf, Is.False);
+                Assert.That(overlayTf.Find("TargetFocusRing").gameObject.activeSelf, Is.False);
+
+                // Complete move -> automatically reveals Step 2 (MP deduction info card with tap-to-continue enabled)
+                tutorialView.NotifyFirstPlayerUnitMoved("P01", 1, 2, 3);
+                Assert.That(tutorialView.CurrentStepIndex, Is.EqualTo(2));
+                Assert.That(cardRt.sizeDelta.x, Is.EqualTo(590f).Within(0.5f));
+                Assert.That(cardBgImg.raycastTarget, Is.True);
+                Assert.That(nextBtnTf.gameObject.activeSelf, Is.True);
             }
             finally
             {
