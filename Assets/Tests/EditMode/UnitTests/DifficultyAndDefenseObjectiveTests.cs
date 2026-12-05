@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using HexStrategy.App.View;
 using HexStrategy.Core.AI;
 using HexStrategy.Core.Entities;
 using HexStrategy.Core.Exceptions;
@@ -55,14 +56,17 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             Assert.AreEqual(0.85f, easy.EnemyStatMultiplier, 0.001f);
             Assert.AreEqual(0.45f, easy.AiTacticalFocusMultiplier, 0.001f);
             Assert.AreEqual(-40.0f, easy.AiSkillUsageBonus, 0.001f);
+            Assert.AreEqual(0.80f, easy.ScoreMultiplier, 0.001f);
 
             Assert.AreEqual(1.00f, normal.EnemyStatMultiplier, 0.001f);
             Assert.AreEqual(1.00f, normal.AiTacticalFocusMultiplier, 0.001f);
             Assert.AreEqual(0.0f, normal.AiSkillUsageBonus, 0.001f);
+            Assert.AreEqual(1.00f, normal.ScoreMultiplier, 0.001f);
 
             Assert.AreEqual(1.15f, hard.EnemyStatMultiplier, 0.001f);
             Assert.AreEqual(1.30f, hard.AiTacticalFocusMultiplier, 0.001f);
             Assert.AreEqual(25.0f, hard.AiSkillUsageBonus, 0.001f);
+            Assert.AreEqual(1.50f, hard.ScoreMultiplier, 0.001f);
 
             Assert.AreEqual(89, easySword.MaxHp);
             Assert.AreEqual(20, easySword.Atk);
@@ -276,6 +280,80 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             Assert.AreEqual(0, level1AfterReset.Count);
             Assert.AreEqual(2, level2AfterReset.Count);
             Assert.AreEqual("M2_Best", level2AfterReset[0].PlayerName);
+        }
+
+        [Test]
+        public void ScoreCalculator_AppliesDifficultyMultiplierFromBalanceJson_HardGreaterThanNormalGreaterThanEasy()
+        {
+            // Arrange — Identical Victory conditions across Easy (0.80x), Normal (1.00x), Hard (1.50x):
+            // BaseClear=750, Kills=3 (3*50=150), Survivors=4 (4*150=600), ParSaved=9-7=2 (2*100=200), Flanks=2 (2*30=60)
+            // Hand-calculated RawScore = 750 + 150 + 600 + 200 + 60 = 1760
+            // Hand-calculated TotalScore:
+            //   Easy:   round(1760 * 0.80) = 1408
+            //   Normal: round(1760 * 1.00) = 1760
+            //   Hard:   round(1760 * 1.50) = 2640
+            const int expectedRaw = 1760;
+            const int expectedEasy = 1408;
+            const int expectedNormal = 1760;
+            const int expectedHard = 2640;
+
+            BattleSession easySession = CreateScoredBattleSession(DifficultyLevel.Easy);
+            BattleSession normalSession = CreateScoredBattleSession(DifficultyLevel.Normal);
+            BattleSession hardSession = CreateScoredBattleSession(DifficultyLevel.Hard);
+            var calculator = new ScoreCalculator(_balance);
+
+            // Act
+            ScoreBreakdown easyScore = calculator.Calculate(easySession, BattleOutcome.Victory);
+            ScoreBreakdown normalScore = calculator.Calculate(normalSession, BattleOutcome.Victory);
+            ScoreBreakdown hardScore = calculator.Calculate(hardSession, BattleOutcome.Victory);
+            ScoreBreakdown hardDefeat = calculator.Calculate(hardSession, BattleOutcome.Defeat);
+            string victorySummary = HudView.FormatVictorySummary(hardScore);
+
+            // Assert
+            Assert.AreEqual(expectedRaw, easyScore.RawScore);
+            Assert.AreEqual(expectedRaw, normalScore.RawScore);
+            Assert.AreEqual(expectedRaw, hardScore.RawScore);
+
+            Assert.AreEqual(DifficultyLevel.Easy, easyScore.Difficulty);
+            Assert.AreEqual(0.80f, easyScore.DifficultyMultiplier, 0.001f);
+            Assert.AreEqual(expectedEasy, easyScore.TotalScore);
+
+            Assert.AreEqual(DifficultyLevel.Normal, normalScore.Difficulty);
+            Assert.AreEqual(1.00f, normalScore.DifficultyMultiplier, 0.001f);
+            Assert.AreEqual(expectedNormal, normalScore.TotalScore);
+
+            Assert.AreEqual(DifficultyLevel.Hard, hardScore.Difficulty);
+            Assert.AreEqual(1.50f, hardScore.DifficultyMultiplier, 0.001f);
+            Assert.AreEqual(expectedHard, hardScore.TotalScore);
+
+            Assert.Greater(hardScore.TotalScore, normalScore.TotalScore);
+            Assert.Greater(normalScore.TotalScore, easyScore.TotalScore);
+            Assert.AreEqual(0, hardDefeat.TotalScore);
+
+            Assert.IsTrue(victorySummary.Contains("Độ khó: Khó (x1.5 điểm)", StringComparison.Ordinal));
+            Assert.IsTrue(victorySummary.Contains("1760", StringComparison.Ordinal));
+            Assert.IsTrue(victorySummary.Contains("2640", StringComparison.Ordinal));
+        }
+
+        private BattleSession CreateScoredBattleSession(DifficultyLevel difficulty)
+        {
+            BattleSession session = TestDataBuilder.CreateEmptySession(
+                _balance,
+                parTurns: 9,
+                maxTurnLimit: 13,
+                baseClearScore: 750,
+                difficulty: difficulty);
+            session.RegisterUnit(_factory.CreateUnit("P1", Faction.Player, UnitClass.Sword, new HexCoord(0, 0)));
+            session.RegisterUnit(_factory.CreateUnit("P2", Faction.Player, UnitClass.Axe, new HexCoord(0, 1)));
+            session.RegisterUnit(_factory.CreateUnit("P3", Faction.Player, UnitClass.Lance, new HexCoord(0, 2)));
+            session.RegisterUnit(_factory.CreateUnit("P4", Faction.Player, UnitClass.Archer, new HexCoord(0, 3)));
+            for (int r = 1; r < 7; r++)
+            {
+                session.AdvanceRound();
+            }
+
+            session.Metrics.Restore(kills: 3, flanks: 2);
+            return session;
         }
 
         private static LevelDefinition CreateCustomDefenseLevel(

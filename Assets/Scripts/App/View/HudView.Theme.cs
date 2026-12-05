@@ -16,14 +16,14 @@ namespace HexStrategy.App.View
             return existing != null ? existing : target.gameObject.AddComponent<T>();
         }
 
-        private Sprite ResolveUnitSprite(UnitClass unitClass)
+        private Sprite ResolveUnitSprite(UnitClass unitClass, Faction faction = Faction.Player)
         {
             if (_visualSource != null)
             {
-                return _visualSource.GetUnitDisplaySprite(unitClass);
+                return _visualSource.GetUnitDisplaySprite(unitClass, faction);
             }
 
-            return EnsureFallbackSprites().GetUnitClassEmblemSprite(unitClass);
+            return EnsureFallbackSprites().GetWarriorSprite(unitClass, faction);
         }
 
         private bool HasCustomUnitSprite(UnitClass unitClass)

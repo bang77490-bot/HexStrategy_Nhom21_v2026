@@ -1542,6 +1542,78 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             }
         }
 
+        [Test]
+        public void HighScores_PersistsDifficultyLabelWithMultipliedScore_AndSafelyDefaultsLegacyEntriesWithoutDifficulty()
+        {
+            // Arrange — Legacy v2.0 entry missing "difficulty" + fresh Easy/Normal/Hard entries on level_02
+            var storage = new JsonSaveStorage(_tempPersistentDir);
+            string highScoresPath = Path.Combine(_tempPersistentDir, "highscores.json");
+            const string legacyV2WithoutDifficulty = @"{
+  ""schemaVersion"": ""2.0"",
+  ""maxEntriesPerLevel"": 10,
+  ""levels"": {
+    ""level_01"": [
+      { ""playerName"": ""LegacyCmdr"", ""levelId"": ""level_01"", ""score"": 1200, ""turnsUsed"": 6, ""survivingUnits"": 4, ""achievedAt"": ""2026-11-10T10:00:00Z"" }
+    ]
+  }
+}";
+            File.WriteAllText(highScoresPath, legacyV2WithoutDifficulty);
+
+            var service = new HighScoreService(storage);
+            var timestamp = new DateTime(2026, 12, 5, 8, 0, 0, DateTimeKind.Utc);
+            GameObject canvasGo = CreateMinimalHighScoresCanvas("DiffHighScoresCanvas", out GameObject highScoresPanel, out UnityEngine.UI.Text scoresText);
+            var hostGo = new GameObject("DiffHighScoresHud");
+
+            try
+            {
+                // Act
+                IReadOnlyList<HighScoreEntry> legacyLoaded = service.GetTopScoresForLevel("level_01");
+                service.SubmitScore(new HighScoreEntry("EasyRun", "level_02", 1408, turnsUsed: 7, survivingUnits: 4, timestamp, DifficultyLevel.Easy));
+                service.SubmitScore(new HighScoreEntry("NormalRun", "level_02", 1760, turnsUsed: 7, survivingUnits: 4, timestamp, DifficultyLevel.Normal));
+                service.SubmitScore(new HighScoreEntry("HardRun", "level_02", 2640, turnsUsed: 7, survivingUnits: 4, timestamp, DifficultyLevel.Hard));
+
+                string persistedJson = File.ReadAllText(highScoresPath);
+                IReadOnlyDictionary<string, IReadOnlyList<HighScoreEntry>> reloadedByLevel =
+                    new HighScoreService(new JsonSaveStorage(_tempPersistentDir)).GetTopScoresByLevel();
+
+                HudView hud = hostGo.AddComponent<HudView>();
+                SetPrivateField(hud, "_highScoresPanel", highScoresPanel);
+                SetPrivateField(hud, "_highScoresText", scoresText);
+                hud.ShowHighScoresByLevel(reloadedByLevel, initialLevelIndex: 2);
+
+                // Assert — Legacy entry safely defaults to Normal; level_02 entries keep Hard > Normal > Easy + labels
+                Assert.AreEqual(1, legacyLoaded.Count);
+                Assert.AreEqual(DifficultyLevel.Normal, legacyLoaded[0].Difficulty);
+
+                IReadOnlyList<HighScoreEntry> level2Scores = reloadedByLevel["level_02"];
+                Assert.AreEqual(3, level2Scores.Count);
+                Assert.AreEqual("HardRun", level2Scores[0].PlayerName);
+                Assert.AreEqual(DifficultyLevel.Hard, level2Scores[0].Difficulty);
+                Assert.AreEqual(2640, level2Scores[0].Score);
+
+                Assert.AreEqual("NormalRun", level2Scores[1].PlayerName);
+                Assert.AreEqual(DifficultyLevel.Normal, level2Scores[1].Difficulty);
+                Assert.AreEqual(1760, level2Scores[1].Score);
+
+                Assert.AreEqual("EasyRun", level2Scores[2].PlayerName);
+                Assert.AreEqual(DifficultyLevel.Easy, level2Scores[2].Difficulty);
+                Assert.AreEqual(1408, level2Scores[2].Score);
+
+                Assert.IsTrue(persistedJson.Contains("\"difficulty\": \"Hard\"", StringComparison.Ordinal));
+                Assert.IsTrue(persistedJson.Contains("\"difficulty\": \"Normal\"", StringComparison.Ordinal));
+                Assert.IsTrue(persistedJson.Contains("\"difficulty\": \"Easy\"", StringComparison.Ordinal));
+
+                Assert.IsTrue(scoresText.text.Contains("HardRun [Khó] | 2640 điểm", StringComparison.Ordinal));
+                Assert.IsTrue(scoresText.text.Contains("NormalRun [Trung bình] | 1760 điểm", StringComparison.Ordinal));
+                Assert.IsTrue(scoresText.text.Contains("EasyRun [Dễ] | 1408 điểm", StringComparison.Ordinal));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(hostGo);
+                UnityEngine.Object.DestroyImmediate(canvasGo);
+            }
+        }
+
         private static GameObject CreateMinimalHighScoresCanvas(
             string name,
             out GameObject highScoresPanel,

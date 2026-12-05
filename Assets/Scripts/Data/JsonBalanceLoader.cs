@@ -114,7 +114,8 @@ namespace HexStrategy.Data
                     JsonValidationHelper.RequireString(obj, "displayName", ctx, exFactory),
                     JsonValidationHelper.RequireFloat(obj, "enemyStatMultiplier", ctx, exFactory),
                     JsonValidationHelper.RequireFloat(obj, "aiTacticalFocusMultiplier", ctx, exFactory),
-                    JsonValidationHelper.RequireFloat(obj, "aiSkillUsageBonus", ctx, exFactory));
+                    JsonValidationHelper.RequireFloat(obj, "aiSkillUsageBonus", ctx, exFactory),
+                    JsonValidationHelper.RequireFloat(obj, "scoreMultiplier", ctx, exFactory));
             }
 
             return result;

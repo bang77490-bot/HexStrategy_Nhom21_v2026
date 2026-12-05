@@ -705,11 +705,15 @@ namespace HexStrategy.App.View
             divLe.preferredHeight = 10f;
             divLe.minHeight = 10f;
 
+            DifficultyConfig easyCfg = _balanceConfig != null ? _balanceConfig.GetDifficultyConfig(DifficultyLevel.Easy) : null;
+            DifficultyConfig normalCfg = _balanceConfig != null ? _balanceConfig.GetDifficultyConfig(DifficultyLevel.Normal) : null;
+            DifficultyConfig hardCfg = _balanceConfig != null ? _balanceConfig.GetDifficultyConfig(DifficultyLevel.Hard) : null;
+
             (string objName, string label, DifficultyLevel level)[] specs =
             {
-                ("BtnDifficultyModalEasy", "Dễ  —  Nhẹ nhàng, phù hợp làm quen", DifficultyLevel.Easy),
-                ("BtnDifficultyModalNormal", "Trung bình  —  Cân bằng chuẩn mực", DifficultyLevel.Normal),
-                ("BtnDifficultyModalHard", "Khó  —  Địch mạnh, AI công thành sắc bén", DifficultyLevel.Hard)
+                ("BtnDifficultyModalEasy", $"Dễ  —  Nhẹ nhàng (x{FormatScoreMultiplierText(easyCfg != null ? easyCfg.ScoreMultiplier : 0.80f)} điểm)", DifficultyLevel.Easy),
+                ("BtnDifficultyModalNormal", $"Trung bình  —  Cân bằng chuẩn mực (x{FormatScoreMultiplierText(normalCfg != null ? normalCfg.ScoreMultiplier : 1.00f)} điểm)", DifficultyLevel.Normal),
+                ("BtnDifficultyModalHard", $"Khó  —  Địch mạnh, AI sắc bén (x{FormatScoreMultiplierText(hardCfg != null ? hardCfg.ScoreMultiplier : 1.50f)} điểm)", DifficultyLevel.Hard)
             };
 
             _difficultyModalButtons = new Button[specs.Length];
@@ -869,16 +873,18 @@ namespace HexStrategy.App.View
             {
                 DifficultyConfig cfg = _balanceConfig != null ? _balanceConfig.GetDifficultyConfig(_selectedDifficulty) : null;
                 int statPct = cfg != null ? Mathf.RoundToInt(cfg.EnemyStatMultiplier * 100f) : (_selectedDifficulty == DifficultyLevel.Easy ? 85 : (_selectedDifficulty == DifficultyLevel.Hard ? 115 : 100));
+                float scoreMult = cfg != null ? cfg.ScoreMultiplier : (_selectedDifficulty == DifficultyLevel.Easy ? 0.80f : (_selectedDifficulty == DifficultyLevel.Hard ? 1.50f : 1.00f));
+                string scoreMultText = FormatScoreMultiplierText(scoreMult);
                 switch (_selectedDifficulty)
                 {
                     case DifficultyLevel.Easy:
-                        _difficultyDescriptionText.text = $"Dễ: Chỉ số quân địch {statPct}% — AI dàn trải mục tiêu, phù hợp làm quen chiến thuật.";
+                        _difficultyDescriptionText.text = $"Dễ: Chỉ số quân địch {statPct}%, điểm BXH x{scoreMultText} — AI dàn trải mục tiêu, phù hợp làm quen chiến thuật.";
                         break;
                     case DifficultyLevel.Hard:
-                        _difficultyDescriptionText.text = $"Khó: Chỉ số quân địch {statPct}% — AI sắc bén ưu tiên khắc chế, đánh sườn & công thành mạnh mẽ.";
+                        _difficultyDescriptionText.text = $"Khó: Chỉ số quân địch {statPct}%, điểm BXH x{scoreMultText} — AI sắc bén ưu tiên khắc chế, đánh sườn & công thành mạnh mẽ.";
                         break;
                     default:
-                        _difficultyDescriptionText.text = $"Trung bình: Chỉ số quân địch {statPct}% — Trải nghiệm cân bằng chuẩn mực theo thiết kế.";
+                        _difficultyDescriptionText.text = $"Trung bình: Chỉ số quân địch {statPct}%, điểm BXH x{scoreMultText} — Trải nghiệm cân bằng chuẩn mực theo thiết kế.";
                         break;
                 }
             }

@@ -682,6 +682,9 @@ namespace HexStrategy.App.Bootstrap
                 ISkill tacticalSkill = session.GetPlayerTacticalSkillById(_activeTacticalSkillId);
                 if (tacticalSkill != null && tacticalSkill.CanExecute(session, null, coord))
                 {
+                    _battleView?.ShowHoverSkillArea(
+                        CollectSkillPreviewCoords(session, casterPos: coord, targetCoord: coord, tacticalSkill.SkillType),
+                        TileHighlightKind.SkillAreaPreview);
                     SkillPreview preview = tacticalSkill.PreviewEffect(session, null, coord, coord);
                     _hudView?.ShowSkillPreview(preview, tacticalSkill.SkillId);
                     return;
@@ -709,6 +712,9 @@ namespace HexStrategy.App.Bootstrap
                 ISkill skill = selected.GetSkillById(_activeSkillId);
                 if (skill != null && skill.CanExecute(session, selected, coord))
                 {
+                    _battleView?.ShowHoverSkillArea(
+                        CollectSkillPreviewCoords(session, casterPos: selected.Position, targetCoord: coord, skill.SkillType),
+                        TileHighlightKind.SkillAreaPreview);
                     SkillPreview skillPreview = skill.PreviewEffect(session, selected, selected.Position, coord);
                     _hudView?.ShowSkillPreview(skillPreview, skill.SkillId);
                     return;
@@ -873,6 +879,75 @@ namespace HexStrategy.App.Bootstrap
             {
                 RefreshSelectionHighlights();
             }
+        }
+
+        private static List<HexCoord> CollectSkillPreviewCoords(
+            BattleSession session,
+            HexCoord casterPos,
+            HexCoord targetCoord,
+            SkillType skillType)
+        {
+            var coords = new List<HexCoord>(7);
+            if (session == null)
+            {
+                return coords;
+            }
+
+            switch (skillType)
+            {
+                case SkillType.StoneBarrage:
+                case SkillType.FireArrowVolley:
+                case SkillType.Guard:
+                case SkillType.SiegeQuake:
+                case SkillType.Whirlwind:
+                {
+                    bool includeCenter = skillType != SkillType.Whirlwind;
+                    if (includeCenter && session.Grid.IsInBounds(targetCoord))
+                    {
+                        coords.Add(targetCoord);
+                    }
+
+                    for (int i = 0; i < HexCoord.Directions.Count; i++)
+                    {
+                        HexCoord neighbor = targetCoord.Add(HexCoord.Directions[i]);
+                        if (session.Grid.IsInBounds(neighbor))
+                        {
+                            coords.Add(neighbor);
+                        }
+                    }
+
+                    break;
+                }
+
+                case SkillType.PiercingThrust:
+                {
+                    if (casterPos.TryGetRayDirection(targetCoord, 2, out HexCoord dir, out _))
+                    {
+                        for (int step = 1; step <= 2; step++)
+                        {
+                            HexCoord rayCoord = new HexCoord(casterPos.Q + dir.Q * step, casterPos.R + dir.R * step);
+                            if (!session.Grid.IsInBounds(rayCoord) || !session.Grid.GetTile(rayCoord).IsPassable)
+                            {
+                                break;
+                            }
+
+                            coords.Add(rayCoord);
+                        }
+                    }
+
+                    break;
+                }
+
+                default:
+                    if (session.Grid.IsInBounds(targetCoord))
+                    {
+                        coords.Add(targetCoord);
+                    }
+
+                    break;
+            }
+
+            return coords;
         }
 
         private static bool HasAnyValidTacticalTarget(BattleSession session, ISkill tacticalSkill)

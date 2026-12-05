@@ -831,7 +831,8 @@ namespace HexStrategy.Data
                 ["score"] = entry.Score,
                 ["turnsUsed"] = entry.TurnsUsed,
                 ["survivingUnits"] = entry.SurvivingUnits,
-                ["achievedAt"] = entry.AchievedAtUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)
+                ["achievedAt"] = entry.AchievedAtUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+                ["difficulty"] = entry.Difficulty.ToString()
             };
         }
 
@@ -950,7 +951,8 @@ namespace HexStrategy.Data
                 JsonValidationHelper.RequireInt(entryObj, "score", ctx, exFactory),
                 JsonValidationHelper.RequireInt(entryObj, "turnsUsed", ctx, exFactory),
                 JsonValidationHelper.RequireInt(entryObj, "survivingUnits", ctx, exFactory),
-                JsonValidationHelper.RequireUtcDateTime(entryObj, "achievedAt", ctx, exFactory));
+                JsonValidationHelper.RequireUtcDateTime(entryObj, "achievedAt", ctx, exFactory),
+                ParseOptionalDifficulty(entryObj, ctx, exFactory));
         }
 
         private static void WriteFileAtomic(string targetPath, string content)

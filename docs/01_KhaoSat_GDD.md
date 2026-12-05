@@ -45,7 +45,7 @@
 
 ## 2. Bảng Luật chơi định danh (`R01`–`R12`) & Vòng lặp theo lượt (Output A)
 
-> Mọi luật chơi từ `R01` đến `R12` đều được định nghĩa toán học rõ ràng, không mơ hồ, khớp 100% với `HexStrategy.Core` và được xác minh bằng **103 ca kiểm thử NUnit EditMode** độc lập (tính `expected` bằng tay).
+> Mọi luật chơi từ `R01` đến `R12` đều được định nghĩa toán học rõ ràng, không mơ hồ, khớp 100% với `HexStrategy.Core` và được xác minh bằng **113 ca kiểm thử NUnit EditMode** độc lập (tính `expected` bằng tay).
 
 ### 2.1. Bảng Đặc tả Luật chơi Định danh (`R01`–`R12`)
 
@@ -61,7 +61,7 @@
 | **R08** | **Chuẩn bị Đội hình theo Slot cố định (khởi đầu `0/N`) & Pha Dàn quân (`SquadPrep`)** | Mỗi màn chơi quy định `maxSquadSlots` (`4–6`) và danh sách `playerSpawnTiles`. Khi mở màn Chọn quân mới, hàng chờ đội hình bắt đầu ở trạng thái **trống `0/N`** để người chơi tự thêm `1..maxSquadSlots` đơn vị thuộc 5 lớp (`Sword`, `Axe`, `Lance`, `Archer`, `Shield`). Trong pha `SquadPrep`, người chơi được phép đặt/di chuyển/hoán đổi quân tự do trong **2 cột đầu bản đồ** (`col ∈ {0, 1}`, không phải `Obstacle` và không đè lên `DefenseStructure`); vi phạm vùng dàn quân hoặc trùng ô ném `InvalidMoveException`. | `SquadSetupValidator`, `BattleSession`, `TurnManager` |
 | **R09** | **Trật tự Vòng lượt, Độ khó & Thực thi AI** | Mỗi vòng lượt (`Round` bắt đầu từ `1`) diễn ra theo trình tự: `SquadPrep` (1 lần đầu trận) → `PlayerPhase` → `EnemyPhase` → `RoundResolution`. Trong `PlayerPhase`, người chơi tự do chọn thứ tự hành động các quân và 2 kỹ năng chiến thuật; pha kết thúc khi toàn bộ quân phe `Player` đã `HasActed == true` hoặc người chơi chọn `End Turn`. Trong `EnemyPhase`, quân địch (đã nhân chỉ số theo **Độ khó `Dễ` `0.85×` / `Trung bình` `1.00×` / `Khó` `1.15×`**) hành động tuần tự theo `instanceId` tăng dần qua `IAIStrategy` (`AggressiveAI`, `TriangleHunterAI`, `BossAI`, kết hợp tham số tập trung chiến thuật & dùng kỹ năng từ `DifficultyConfig`). `BossUnit` tự động khóa 1 chiều sang Pha 2 (`IsEnragedPhase = true`) ngay khi `CurrentHp > 0 && CurrentHp * 2 <= MaxHp`. | `TurnManager`, `DifficultyConfig`, `IAIStrategy`, `AIStrategyBase`, `BossUnit` |
 | **R10** | **Điều kiện Thắng / Thua (gồm Thành trì Thủ thành HP/DEF) & Biên Đồng thời** | 3 mục tiêu (`ObjectiveType`): **`Elimination`** (thắng khi số địch sống `== 0`), **`Defense`** (mỗi màn Thủ thành đặt một **Thành trì / Cổng thành cố định `DefenseStructure`** đứng yên, không tấn công, có `MaxHp`/`Def` riêng từ JSON; địch có thể tấn công gây sát thương qua `RuleEngine.ResolveAttackOnDefenseStructure`; thắng khi hoàn thành đủ `targetTurns` vòng mà Thành trì còn `HP > 0` hoặc diệt hết địch sớm hơn), **`BossKill`** (thắng ngay khi `BossUnit.CurrentHp == 0`). **Điều kiện Thua:** (a) Toàn bộ quân người chơi bị diệt (`AlivePlayers == 0`), (b) Ở màn `Defense`, **`DefenseStructure.CurrentHp == 0` (`IsDestroyed`)**, (c) Kết thúc `EnemyPhase` của lượt `maxTurnLimit` mà chưa đạt mục tiêu. **Quy tắc ưu tiên biên đồng thời (Deterministic Precedence):** (1) Nếu `AlivePlayers == 0` → **`Defeat`** (ưu tiên cao nhất); (2) Ngược lại nếu `DefenseStructure.IsDestroyed` → **`Defeat`**; (3) Ngược lại nếu thỏa điều kiện Thắng của mục tiêu màn → **`Victory`**; (4) Ngược lại nếu chạm `MaxTurnLimit` tại cuối `EnemyPhase` → **`Defeat`**; (5) Ngược lại → `Ongoing`. | `VictoryEvaluator`, `DefenseStructure`, `RuleEngine`, `BattleSession` |
-| **R11** | **Công thức Tính điểm (`Score`) & Bảng Xếp hạng Top 10 Riêng Từng Màn (`HighScore`)** | Điểm màn khi **`Victory`** được tính hoàn toàn bằng số nguyên xác định (hệ số nạp từ `balance.json`): $$\text{LevelScore} = \text{BaseClearScore} + (\text{EnemyKills} \times 50) + (\text{SurvivingUnits} \times 150) + (\max(0, \text{ParTurns} - \text{TurnsUsed}) \times 100) + (\text{FlankCount} \times 30)$$ Khi **`Defeat`**, điểm màn bằng `0`. Bảng xếp hạng (`highscores.json` `schemaVersion: "2.0"`) lưu Top `10` bản ghi **độc lập cho từng màn (`level_01`..`level_07`)** (hỗ trợ tự động di trú dữ liệu `v1.0` cũ), sắp xếp giảm dần theo `score` → hòa ưu tiên `turnsUsed` ít hơn → hòa tiếp ưu tiên `achievedAt` mới hơn. | `ScoreCalculator`, `HighScoreService`, `HighScoreEntry` |
+| **R11** | **Công thức Tính điểm (`Score`) Theo Độ khó & Bảng Xếp hạng Top 10 Riêng Từng Màn (`HighScore`)** | Điểm gốc khi **`Victory`** được tính hoàn toàn bằng số nguyên xác định (hệ số nạp từ `balance.json`): $$\text{RawScore} = \text{BaseClearScore} + (\text{EnemyKills} \times 50) + (\text{SurvivingUnits} \times 150) + (\max(0, \text{ParTurns} - \text{TurnsUsed}) \times 100) + (\text{FlankCount} \times 30)$$ Sau đó nhân với **Hệ số Độ khó** (`DifficultyConfig.ScoreMultiplier` đọc từ `balance.json`: **`Dễ = 0.80×`**, **`Trung bình = 1.00×`**, **`Khó = 1.50×`**) và làm tròn `AwayFromZero`: $$\text{LevelScore} = \text{Round}(\text{RawScore} \times \text{DifficultyScoreMultiplier})$$ Khi **`Defeat`**, điểm màn bằng `0`. Bảng xếp hạng (`highscores.json` `schemaVersion: "2.0"`) lưu Top `10` bản ghi **độc lập cho từng màn (`level_01`..`level_07`)** gồm cả nhãn `difficulty` (tự mặc định `Normal` với bản ghi cũ chưa có trường độ khó, và tự di trú dữ liệu `v1.0` cũ), sắp xếp giảm dần theo `score` → hòa ưu tiên `turnsUsed` ít hơn → hòa tiếp ưu tiên `achievedAt` mới hơn. | `ScoreCalculator`, `HighScoreService`, `HighScoreEntry` |
 | **R12** | **Toàn vẹn Dữ liệu, Save/Load & Cây Ngoại lệ** | Mọi chỉ số cân bằng và bố cục màn đọc từ tệp JSON ngoài (cấm hard-code). Dữ liệu JSON sai cấu trúc hoặc vi phạm bất biến (`MaxHp <= 0`, tọa độ ngoài lưới, đơn vị nằm trên `Obstacle`, `maxSquadSlots <= 0`) ném `InvalidLevelDataException`. Hành động chiến thuật trái luật ném `InvalidMoveException` mà không làm sai lệch trạng thái trận. Tệp lưu hỏng/thiếu trường/sai phiên bản ném `SaveCorruptedException`; tầng `App` bắt ngoại lệ tường minh (cấm `catch {}` rỗng) và hiển thị thông báo thân thiện cho người chơi. | `GameException`, `InvalidMoveException`, `InvalidLevelDataException`, `SaveCorruptedException` |
 
 ### 2.2. Sơ đồ Vòng lặp Theo lượt (Turn Loop — Tách rời Core thuần C# khỏi Engine)
@@ -98,7 +98,7 @@ flowchart TD
 
 **Chứng minh tách biệt Core – Engine (`A ↔ B`):**
 - `HexStrategy.Core.asmdef` bật `"noEngineReferences": true` với **0** tham chiếu Unity/IO/JSON/Audio.
-- Bộ kiểm thử NUnit EditMode gồm **103 test cases** chạy toàn bộ lõi chiến đấu, MP/địa hình, kỹ năng, 3 mức độ khó, Thành trì Thủ thành HP/DEF, tiến trình mở khóa màn, AI, Tutorial và Save/Load 5 ô bằng `FakeInputProvider`, `FakeGameObserver`, `FakeSaveStorage`, `FakeAIStrategy`, `TestDataBuilder` mà không cần dựng Unity Scene.
+- Bộ kiểm thử NUnit EditMode gồm **113 test cases** (**79 Unit + 34 Integration & Regression**) chạy toàn bộ lõi chiến đấu, MP/địa hình, kỹ năng, 3 mức độ khó & hệ số điểm BXH, Thành trì Thủ thành HP/DEF, tiến trình mở khóa màn, AI, Tutorial, đồ họa/chuyển động đơn vị và Save/Load 5 ô bằng `FakeInputProvider`, `FakeGameObserver`, `FakeSaveStorage`, `FakeAIStrategy`, `TestDataBuilder` mà không cần dựng Unity Scene.
 
 ---
 
@@ -193,11 +193,11 @@ flowchart TD
 
 #### Bảng 4.2.5: 3 Mức Độ khó & Thông số Thành trì Thủ thành (`balance.json`, `level_05/06.json`)
 
-| Thiết lập | `enemyStatMultiplier` | `aiTacticalFocusMultiplier` | `aiSkillUsageBonus` | Tác động thực tế lên chỉ số (`Sword 105/23/8`) |
-| :--- | :---: | :---: | :---: | :--- |
-| **`Easy` (Dễ)** | `0.85×` | `0.45×` | `-40.0` | Địch `89 HP / 20 ATK / 7 DEF`, AI ít hội đồng dồn mục tiêu yếu và ít lạm dụng kỹ năng. |
-| **`Normal` (Trung bình)** | `1.00×` | `1.00×` | `0.0` | Địch giữ nguyên chỉ số chuẩn `105 HP / 23 ATK / 8 DEF` và logic AI tiêu chuẩn. |
-| **`Hard` (Khó)** | `1.15×` | `1.30×` | `+25.0` | Địch `121 HP / 26 ATK / 9 DEF`, AI sắc bén ưu tiên kết liễu, khai thác khắc chế & dùng kỹ năng tích cực hơn. |
+| Thiết lập | `enemyStatMultiplier` | `aiTacticalFocusMultiplier` | `aiSkillUsageBonus` | `scoreMultiplier` | Tác động thực tế lên chỉ số (`Sword 105/23/8`) & Điểm BXH |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **`Easy` (Dễ)** | `0.85×` | `0.45×` | `-40.0` | `0.80×` | Địch `89 HP / 20 ATK / 7 DEF`, AI ít dồn mục tiêu yếu; điểm thắng `×0.80` (ví dụ gốc `1760` → `1408`). |
+| **`Normal` (Trung bình)** | `1.00×` | `1.00×` | `0.0` | `1.00×` | Địch giữ nguyên chỉ số chuẩn `105 HP / 23 ATK / 8 DEF` và logic AI tiêu chuẩn; điểm thắng `×1.00` (`1760`). |
+| **`Hard` (Khó)** | `1.15×` | `1.30×` | `+25.0` | `1.50×` | Địch `121 HP / 26 ATK / 9 DEF`, AI sắc bén dùng kỹ năng tích cực hơn; điểm thắng `×1.50` (`1760` → `2640`). |
 
 - **Thành trì Thủ thành (`DefenseStructure`):** Mặc định `defenseObjective` trong `balance.json` là `"Thành Trì IronHex" (250 HP, 10 DEF)`. Trong chiến dịch: Màn 5 có `"Cổng Thành Phía Bắc"` `(0,4)` với `260 HP / 10 DEF`; Màn 6 có `"Pháo Đài Trung Tâm"` `(1,5)` với `320 HP / 12 DEF`. Sát thương lên Thành trì tính bằng $\max(1, \lfloor \text{Atk}_{\text{eff}} \rfloor - (\text{Keep.Def} + \text{Tile.DefBonus}))$, không kích hoạt `Flanking` hay phản công.
 
@@ -216,7 +216,7 @@ Tệp cấu hình thực tế đặt tại `Assets/StreamingAssets/config/balanc
 - `schemaVersion`: `"1.0"`
 - `combat`: `triangleAdvantageMultiplier (1.25)`, `triangleDisadvantageMultiplier (0.80)`, `flankingMultiplier (1.20)`, `counterAttackMultiplier (0.75)`, `minFinalDamage (1)`, `remainingMpAttackBonusPerPoint (0.08)`.
 - `scoring`: `killBonus (50)`, `survivingUnitBonus (150)`, `parTurnSavedBonus (100)`, `flankHitBonus (30)`.
-- `difficulties`: 3 mức `Easy`, `Normal`, `Hard` (`displayName`, `enemyStatMultiplier`, `aiTacticalFocusMultiplier`, `aiSkillUsageBonus`).
+- `difficulties`: 3 mức `Easy`, `Normal`, `Hard` (`displayName`, `enemyStatMultiplier`, `aiTacticalFocusMultiplier`, `aiSkillUsageBonus`, `scoreMultiplier`).
 - `defenseObjective`: cấu hình mặc định Thành trì Thủ thành (`defaultName`, `defaultMaxHp`, `defaultDef`).
 - `terrains`: 4 loại `Plain`, `Forest`, `Hill`, `Obstacle` (`moveCost`, `defenseBonus`, `attackMultiplier`, `archerRangeBonus`, `isPassable`).
 - `playerTacticalSkills`: `["StoneBarrageSkill", "FireArrowVolleySkill"]`.
@@ -296,7 +296,7 @@ Mọi tệp màn chơi dùng chung schema chuẩn hóa:
 
 ### 5.4. Schema `<persistentDataPath>/highscores.json`
 
-Sử dụng **`schemaVersion: "2.0"`**, lưu `maxEntriesPerLevel` (`10`) và từ điển `levels` tách **7 mảng Top 10 độc lập cho từng màn (`level_01`..`level_07`)** (mỗi mục gồm `playerName`, `levelId`, `score`, `turnsUsed`, `survivingUnits`, `achievedAt`), sắp xếp chuẩn `R11` bởi `HighScoreEntry.CompareTo`. Tự động đọc và di trú an toàn dữ liệu `schemaVersion: "1.0"` cũ (`entries[]`).
+Sử dụng **`schemaVersion: "2.0"`**, lưu `maxEntriesPerLevel` (`10`) và từ điển `levels` tách **7 mảng Top 10 độc lập cho từng màn (`level_01`..`level_07`)** (mỗi mục gồm `playerName`, `levelId`, `score`, `turnsUsed`, `survivingUnits`, `achievedAt`, `difficulty`), sắp xếp chuẩn `R11` bởi `HighScoreEntry.CompareTo`. Tự động mặc định `DifficultyLevel.Normal` nếu bản ghi cũ thiếu trường `difficulty` và tự động di trú an toàn dữ liệu `schemaVersion: "1.0"` cũ (`entries[]`).
 
 ### 5.5. Tài nguyên Đồ họa & Âm thanh (Asset + Procedural Synthesis)
 

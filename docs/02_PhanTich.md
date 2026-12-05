@@ -93,11 +93,12 @@ flowchart TD
 
 #### `UC06` — Tổng kết Thắng / Thua & Chuyển màn
 - `VictoryEvaluator` chuyển pha sang `TurnPhase.Victory` hoặc `TurnPhase.Defeat`, phát `OnBattleEnded(outcome, breakdown)`.
-- `HudView.FormatVictorySummary(breakdown)` hiển thị chi tiết 5 hạng mục điểm (`BaseClearScore`, `Kills`, `Survivors`, `ParTurnSaved`, `Flank`).
-- Khi `Victory`: mở khóa màn kế tiếp và ghi Top 10 riêng cho màn vừa thắng qua `HighScoreService.SubmitScore()`.
+- `ScoreCalculator.Calculate` tính điểm gốc từ 5 thành phần rồi nhân hệ số `DifficultyConfig.ScoreMultiplier` từ `balance.json` (`Dễ ×0.80`, `Trung bình ×1.00`, `Khó ×1.50`).
+- `HudView.FormatVictorySummary(breakdown)` hiển thị chi tiết 5 hạng mục điểm (`BaseClearScore`, `Kills`, `Survivors`, `ParTurnSaved`, `Flank`), dòng `Độ khó: <Tên> (x<Hệ số> điểm)` và `TỔNG ĐIỂM`.
+- Khi `Victory`: mở khóa màn kế tiếp và ghi bản ghi kèm `Difficulty` vào Top 10 riêng cho màn vừa thắng qua `HighScoreService.SubmitScore()`.
 
 #### `UC07` — Xem Bảng Xếp hạng 7 Tab Kiểu Chrome (High Scores)
-- Đọc Top 10 bản ghi độc lập từng màn (`level_01..level_07`) từ `highscores.json` (`schemaVersion: "2.0"`, tự di trú `v1.0`), sắp xếp chuẩn `R11` (`score` giảm → `turnsUsed` tăng → `achievedAt` mới). `HighScoresPanel` hiển thị thanh **7 Tab kiểu Google Chrome (`Màn 1`..`Màn 7`)** nối liền khung danh sách; hỗ trợ đặt lại riêng từng màn (`ResetScoresForLevel`). Xử lý an toàn cả khi chưa có tệp lẫn khi tệp hỏng (`SaveCorruptedException`).
+- Đọc Top 10 bản ghi độc lập từng màn (`level_01..level_07`) từ `highscores.json` (`schemaVersion: "2.0"`, tự di trú `v1.0`, tự mặc định `Normal` với bản ghi cũ thiếu trường `difficulty`), sắp xếp chuẩn `R11` (`score` giảm → `turnsUsed` tăng → `achievedAt` mới). `HighScoresPanel` hiển thị thanh **7 Tab kiểu Google Chrome (`Màn 1`..`Màn 7`)** nối liền khung danh sách kèm huy hiệu mức độ khó (`[Dễ]`, `[Trung bình]`, `[Khó]`) bên cạnh mỗi kỷ lục; hỗ trợ đặt lại riêng từng màn (`ResetScoresForLevel`). Xử lý an toàn cả khi chưa có tệp lẫn khi tệp hỏng (`SaveCorruptedException`).
 
 ---
 
@@ -142,8 +143,8 @@ flowchart TD
 | **`MovePreview`** | `readonly struct` | `_destination`, `_terrainType`, `_tileMoveCost`, `_terrainDefenseBonus`, `_terrainAttackMultiplier`, `_pathMoveCost`, `_remainingMovePointsBefore`, `_maxMovePoints`, `_remainingMovePointsAfter`, `_stepCount`, `_blockReason`, `_path` | Dự báo chi phí MP đường đi, địa hình, MP còn lại hoặc lý do bị chặn (`MoveBlockReason`, `MissingMovePoints`) hoàn toàn trong Core | `_tileMoveCost >= 1`, `_pathMoveCost >= 0`, `RemainingMovePointsBefore/After >= 0`, `CanMove == (_blockReason == MoveBlockReason.None)`. |
 | **`SkillPreview`** | `readonly struct` | `_skillType`, `_estimatedDamage`, `_estimatedHeal`, `_affectedTargetsCount`, `_grantedDamageReduction`, `_grantedDefenseBonus`, `_grantedAttackBonusMultiplier`, `_retreatDistance`, `_durationRounds`, `_grantedBlockHits` | Cho phép `IAIStrategy` chấm điểm mọi kỹ năng hoàn toàn đa hình (0 downcast) | `_estimatedDamage >= 0`, `_estimatedHeal >= 0`, `_affectedTargetsCount >= 0`, `0 <= _grantedDamageReduction <= 1`. |
 | **`AIAction`** | `readonly struct` | `_actionType`, `_moveDestination`, `_movePath`, `_skillId`, `_targetCoord`, `_evaluationScore` | `CreateWait(...)`, `CreateAttack(...)`, `CreateSkill(...)` | `Attack`/`UseSkill` bắt buộc có `_targetCoord != null`; `UseSkill` bắt buộc có `_skillId`. |
-| **`ScoreBreakdown`** | `readonly struct` | `_baseClearScore`, `_killScore`, `_survivalScore`, `_parTurnScore`, `_flankScore` | `TotalScore` | Mọi thành phần điểm $\ge 0$; `TotalScore == 0` khi `Defeat`. |
-| **`HighScoreEntry`** | `sealed class` | `_playerName`, `_levelId`, `_score`, `_turnsUsed`, `_survivingUnits`, `_achievedAtUtc` | `CompareTo(HighScoreEntry)` theo chuẩn hòa điểm `R11` | `_playerName` không rỗng, `_score >= 0`, `_turnsUsed >= 1`, `_survivingUnits >= 0`. |
+| **`ScoreBreakdown`** | `readonly struct` | `_baseClearScore`, `_killScore`, `_survivalScore`, `_parTurnScore`, `_flankScore`, `_difficulty`, `_difficultyMultiplier` | `RawScore`, `TotalScore` (nhân hệ số độ khó `AwayFromZero`) | Mọi thành phần điểm $\ge 0$, `DifficultyMultiplier > 0`; `TotalScore == 0` khi `Defeat`. |
+| **`HighScoreEntry`** | `sealed class` | `_playerName`, `_levelId`, `_score`, `_turnsUsed`, `_survivingUnits`, `_achievedAtUtc`, `_difficulty` | `CompareTo(HighScoreEntry)` theo chuẩn hòa điểm `R11` | `_playerName` không rỗng, `_score >= 0`, `_turnsUsed >= 1`, `_survivingUnits >= 0`, `Enum.IsDefined(Difficulty)`. |
 | **`BattleCommand`** | `readonly struct` | `_commandType`, `_actorUnitId`, `_targetUnitId`, `_skillId`, `_targetCoord` | Factory tĩnh tạo đủ 8 loại lệnh (`Move`, `Attack`, `UseSkill`, `Wait`, `EndTurn`, `UseTacticalSkill`, `RepositionDeployment`, `ConfirmDeployment`) | Tách tuyệt đối input Unity khỏi lõi `TurnManager`. |
 | **`DamageRequest` / `DamageCalculation`** | `readonly struct` | Đầu vào & bộ tích lũy trung gian cho chuỗi Decorator | `ComputeFinalDamage(minFinalDamage)` | Giữ chính xác công thức 2 bước `Floor` và kiểm tra khiên chặn đòn `R04`. |
 

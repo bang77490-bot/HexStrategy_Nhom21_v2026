@@ -3,15 +3,15 @@
 > **Dự án:** `IronHex: Tactical Siege` (`HexStrategy_Nhom21_v2026`)
 > **Học phần:** Bài tập lớn Lập trình hướng đối tượng (MI4090 – ĐHBK Hà Nội), nhóm 01 sinh viên
 > **Tiêu chí đáp ứng:** Trục II mục **5.1** (Unit Test AAA + Stub/Fake), **5.2** (Integration Test: Save/Load round-trip 5 ô lưu, file hỏng, biên Thắng/Thua, hủy Observer), **5.3** (Playtest $\ge 8$ kịch bản, Bug Log $\ge 4$ lỗi đủ 6 cột, Regression Test $\ge 2$ lỗi gắn Bug-ID) và Cổng **`G_Epistemic`** (Kiểm định sống).
-> **Tổng quy mô bộ kiểm thử tự động:** **103 ca kiểm thử NUnit EditMode** (72 Unit Test cases + 31 Integration & Regression Test cases) trên 12 tệp kiểm thử + 5 lớp giả lập/hỗ trợ xác định trong `Assets/Tests/EditMode/Fakes/`.
+> **Tổng quy mô bộ kiểm thử tự động:** **113 ca kiểm thử NUnit EditMode** (79 Unit Test cases + 34 Integration & Regression Test cases) trên 13 tệp kiểm thử + 5 lớp giả lập/hỗ trợ xác định trong `Assets/Tests/EditMode/Fakes/`.
 
 ---
 
-## 1. Ma trận Truy vết Kiểm thử (Traceability Matrix — Luật `R01–R12` ↔ `TC-01..TC-103`)
+## 1. Ma trận Truy vết Kiểm thử (Traceability Matrix — Luật `R01–R12` ↔ `TC-01..TC-110`)
 
 > Mọi ca kiểm thử đều tuân thủ cấu trúc **AAA** (`// Arrange`, `// Act`, `// Assert`), tính `expected` bằng tay độc lập (0 Tautology Test, 0 test getter/setter rỗng) và sử dụng bản giả lập xác định qua interface (`FakeInputProvider`, `FakeGameObserver`, `FakeSaveStorage`, `FakeAIStrategy`, `TestDataBuilder`).
 
-### 1.1. Nhóm Unit Tests (`Assets/Tests/EditMode/UnitTests/` — 72 test cases)
+### 1.1. Nhóm Unit Tests (`Assets/Tests/EditMode/UnitTests/` — 79 test cases)
 
 | TC-ID | Luật / Hạng mục | Tệp kiểm thử | Tên phương thức kiểm thử NUnit | Nội dung xác minh & Biên kiểm tra |
 | :---: | :---: | :--- | :--- | :--- |
@@ -65,7 +65,7 @@
 | `TC-50` | Audio | `AudioControllerTests.cs` | `ProceduralAudioClipFactory_GeneratesFiniteNonSilentNonClippingSfxForAllCues` | Xác nhận toàn bộ **23 SFX cues** (gồm `SkillReady`) hữu hạn, không im lặng, không clipping. |
 | `TC-50b` | Audio | `AudioControllerTests.cs` | `AudioController_PlaySkillReadyChime_PlaysNonNullClipSafely` | Xác nhận `PlaySkillReadyChime()` phát âm thanh thông báo hồi chiêu an toàn trên Unity component. |
 | `TC-51` | UI | `ProceduralUiSpriteFactoryTests.cs` | `GetSpec_AllUiSpriteKindsHaveValidDimensionsAndNineSliceBorders` | Mọi **14 loại `UiSpriteKind`** (gồm `ChromeTab`) có kích thước & viền 9-slice hợp lệ. |
-| `TC-52` | UI | `ProceduralUiSpriteFactoryTests.cs` | `GeneratePixels_ProducesValidChamferedPanelsButtonsHexPatternAndHollowSelectionFrame` *(bổ sung `ChromeTab`, `GameLogo`, `DefenseStructure`, `ReadyStar`)* | Kiểm tra pixel panel vát cạnh, nút, `ChromeTab`, logo khiên/kiếm `GameLogo` (256×256), công trình Thành trì (192×192), sao Ready (64×64) và khung chọn rỗng ruột. |
+| `TC-52` | UI | `ProceduralUiSpriteFactoryTests.cs` | `GeneratePixels_ProducesMedievalWarriorBackdropsFramesAndDistinctColoredButtons` | Kiểm tra pixel nền/viền/nút trung cổ, `ChromeTab`, logo khiên/kiếm `GameLogo` (256×256), công trình Thành trì (192×192), sao Ready (64×64) và khung chọn rỗng ruột. |
 | `TC-53` | Tutorial | `Level1TutorialTests.cs` | `ShouldActivateForLevel_OnlyTrueForLevel1SquadPrep` | Chỉ kích hoạt hướng dẫn tương tác ở Màn 1 pha `SquadPrep`, không hiện lại khi nạp giữa trận hoặc từ Màn 2–7. |
 | `TC-54` | Tutorial | `Level1TutorialTests.cs` | `BuildStepsForSession_Level1ContainsAllEightRequiredTopicsIncludingFirstMoveAndMpBadgeAndZeroForbiddenTerms` | Đủ **8 bước** hướng dẫn trong trận (xếp quân, **di chuyển đầu tiên**, **chỉ huy hiệu MP bị trừ & +8% ATK/MP**, Đồi, Rừng, Đá, Skill 1/2, Kỹ năng chiến thuật) + kiểm tra `HelpReferencePanel` 4 thẻ, 0 từ cấm. |
 | `TC-55` | Tutorial | `Level1TutorialTests.cs` | `BuildStepsForSession_Level2ReturnsEmptyList` | Màn 2 trả danh sách rỗng (không kích hoạt hướng dẫn Màn 1). |
@@ -76,14 +76,21 @@
 | `TC-90` | Tutorial | `Level1TutorialTests.cs` | `ResolveBestCardRect_SquadPrepScenariosAvoidTargetHandClassCardsQueueAndFooter` | Kiểm tra hình học đặt khung hướng dẫn Chọn quân Màn 1 không đè thẻ binh chủng, hàng chờ đội hình, xem trước địch, thanh footer hay bàn tay chỉ. |
 | `TC-91` | Tutorial | `Level1TutorialTests.cs` | `BattleSteps_DeploymentWaitsForStart_FirstMoveWaitsForMove_AndShowsMpDeductionHighlight` | Bước 1 (`SquadPrep`) khóa chuyển tay và sang Bước 2 khi bắt đầu trận; Bước 2 (`first_move`) đợi người chơi di chuyển lần đầu mới sang Bước 3 (`SelectedUnitMpBadge`) và bắn `OnTutorialCompleted`. |
 | `TC-92` | Tutorial | `Level1TutorialTests.cs` | `BattleStep1_HidesHandAndFocusRingImmediatelyOnFirstFriendlyUnitClick_AndBuildsOpaqueTopOverlay` | Kiểm tra ẩn bàn tay/vòng focus khi nhấp quân lần đầu, kiểm tra `Canvas.overrideSorting` (`>= 50`), `TutorialDimScrim`, `CardOpaqueBacking` alpha `1.0` & `VerticalWrapMode.Truncate`. |
-| `TC-93` | Độ khó | `DifficultyAndDefenseObjectiveTests.cs` | `DifficultyConfig_AndUnitScaling_MatchHandCalculatedMultipliersFromBalanceJson` | Kiểm tra 3 mức `Easy (0.85×)` / `Normal (1.00×)` / `Hard (1.15×)` từ `balance.json`: Sword `89/20/7` vs `105/23/8` vs `121/26/9` tính tay chính xác. |
+| `TC-92b` | Tutorial | `Level1TutorialTests.cs` | `ResolveCornerDockedCardRect_InteractiveBoardStepsDockCompactlyAtRightCornerWithoutCoveringBoardCenter` | Kiểm tra thẻ hướng dẫn bước tương tác neo gọn góc phải màn hình, không che bàn cờ trung tâm hay các ô mục tiêu. |
+| `TC-92c` | Tutorial | `Level1TutorialTests.cs` | `InteractiveBoardSteps_DisableRaycastOnScrimAndCardBackground_KeepSkipClickable_AndCompleteMoveFlowSafely` | Kiểm tra bước tương tác tắt `raycastTarget` trên nền/scrim để người chơi bấm thẳng vào ô hex trong khi nút `Bỏ qua` vẫn bấm được. |
+| `TC-93` | Độ khó | `DifficultyAndDefenseObjectiveTests.cs` | `DifficultyConfig_AndUnitScaling_MatchHandCalculatedMultipliersFromBalanceJson` | Kiểm tra 3 mức `Easy (0.85×, điểm 0.80×)` / `Normal (1.00×, điểm 1.00×)` / `Hard (1.15×, điểm 1.50×)` từ `balance.json`: Sword `89/20/7` vs `105/23/8` vs `121/26/9` tính tay chính xác. |
 | `TC-94` | Độ khó AI | `DifficultyAndDefenseObjectiveTests.cs` | `TriangleHunterAI_UnderHardDifficulty_ExhibitsSharperFocusThanEasy` | `TriangleHunterAI` ở mức `Hard` đạt `EvaluationScore` ưu tiên mục tiêu dứt điểm cao hơn `Easy`. |
 | `TC-95` | Thủ thành | `DifficultyAndDefenseObjectiveTests.cs` | `DefenseStructure_EnforcesHpInvariantsAndBlocksMovementPathfindingAndDeployment` | Kiểm tra bất biến `0 <= CurrentHp <= MaxHp` (ném `SaveCorruptedException` khi khôi phục ngoài biên), chặn xếp quân/di chuyển/A* đi qua Thành trì còn sống. |
 | `TC-96` | `R10` | `DifficultyAndDefenseObjectiveTests.cs` | `DefenseKeep_HandCalculatedDamageAndEnemySiegeTurn_TransitionsToDefeatAtZeroHp` | Tính tay `floor(28*1.16) - 10 = 22` sát thương công thành; khi `Keep.CurrentHp == 0` chuyển ngay sang `TurnPhase.Defeat` & phát `OnBattleEnded(Defeat)`. |
 | `TC-97` | `R07` | `DifficultyAndDefenseObjectiveTests.cs` | `CooldownReadyTracking_CollectsJustReadySkillsOnTurnStart_AndConsumesWhenCast` | `TickTurnStartAndCollectReadySkills()` thu thập kỹ năng vừa hồi xong (`1 -> 0`) vào `BattleSession` và tiêu hao trạng thái khi thi triển. |
 | `TC-98` | `R11` | `DifficultyAndDefenseObjectiveTests.cs` | `HighScoreService_ManagesIndependentTop10PerLevel_AndResetsOnlyTargetedLevel` | Lưu Top 10 độc lập từng màn (`level_01` vs `level_02`), `ResetScoresForLevel` chỉ xóa đúng màn được chọn. |
+| `TC-103` | `UI/View` | `BattleVisualUpgradeTests.cs` | `GetWarriorSprite_GeneratesGroundedFactionColoredSilhouettesForAllClassesAndFactions` | Kiểm tra sprite 6 binh chủng × 2 phe đặt pivot chính giữa đáy bàn chân `(0.5, 0)` và phân biệt màu Xanh hoàng gia / Đỏ chiến kỳ. |
+| `TC-104` | `UI/View` | `BattleVisualUpgradeTests.cs` | `GetTerrainAndCombatVfxSprites_GenerateCleanlyAndDisposeWithoutErrors` | Kiểm tra đủ 4×4 biến thể địa hình trung cổ và bộ sprite VFX chiến đấu/kỹ năng sinh sạch và `Dispose` an toàn. |
+| `TC-105` | `UI/View` | `BattleVisualUpgradeTests.cs` | `BattleView_BindSession_AnchorsGroundLockedUnitsInHexBoundsAndOrdersSortingByRow` | Kiểm tra nhân vật neo chân dưới mặt đất, gọn trong kích thước ô hex và sắp xếp `sortingOrder` đúng theo hàng Y. |
+| `TC-106` | `UI/View` | `BattleVisualUpgradeTests.cs` | `BattleView_ArmoredMotionProfiles_EnforceHeavySlowBreathingAndWeightedMarchAndAttackCurves` | Kiểm tra nhịp thở giáp sắt uy nghi dễ quan sát (1.15–1.75s, co giãn dọc 2.4–3.8%, ngang <= 0.9%, nghiêng thế thủ <= 1.1°), bước hành quân đầm chắc (2.6–4.0°, chạm đất hạ bụi sát chân) và đòn đánh 3 pha (lấy đà → ra đòn → thu thế). |
+| `TC-107` | `R11`, Độ khó | `DifficultyAndDefenseObjectiveTests.cs` | `ScoreCalculator_AppliesDifficultyMultiplierFromBalanceJson_HardGreaterThanNormalGreaterThanEasy` | Cùng một kết quả màn (gốc `1760`): `Khó (×1.50 = 2640)` > `Trung bình (×1.00 = 1760)` > `Dễ (×0.80 = 1408)`, `Defeat == 0`, và kiểm tra `HudView.FormatVictorySummary`. |
 
-### 1.2. Nhóm Integration & Regression Tests (`Assets/Tests/EditMode/IntegrationTests/` — 31 test cases)
+### 1.2. Nhóm Integration & Regression Tests (`Assets/Tests/EditMode/IntegrationTests/` — 34 test cases)
 
 | TC-ID | Luật / Bug-ID | Tệp kiểm thử | Tên phương thức kiểm thử NUnit | Nội dung xác minh |
 | :---: | :---: | :--- | :--- | :--- |
@@ -105,6 +112,9 @@
 | `TC-100` | `R11`, `UC07` | `SaveLoadAndConfigIntegrationTests.cs` | `HighScores_SchemaV2PersistenceAndLegacyV1Migration_SeparatesTop10ByLevelSafely` | Nạp `highscores.json` schema `v1.0` cũ tự động phân tách vào từng màn `level_01` / `level_03` rồi lưu nâng cấp sạch lên `schemaVersion: "2.0"`. |
 | `TC-101` | `UC01`, `UC02` | `SaveLoadAndConfigIntegrationTests.cs` | `CampaignProfile_PersistsDifficultyAndFirstTimeTutorialFlags_DisablingAutoReplayOnSecondRun` | Lưu bền vững `DifficultyLevel` và cờ hoàn thành 2 chuỗi hướng dẫn Màn 1; lần chạy thứ 2 tự tắt hướng dẫn tự động. |
 | `TC-102` | `UC01`, `UC02` | `SaveLoadAndConfigIntegrationTests.cs` | `GameBootstrap_EmptyInitialSquadPrepAndContinueHighestUnlockedLevel_BehavesCleanly` | Xác nhận mở `SquadPrepPanel` mới luôn bắt đầu ở `0/N` (chặn vào trận với `0` quân), và `"Tiếp tục"` mở thẳng màn cao nhất đã mở khóa sau khi thắng Màn 1. |
+| `TC-108` | `UC01` | `SaveLoadAndConfigIntegrationTests.cs` | `MainMenuDifficultySelector_SyncsTwoWayWithSettings_PersistsAndAppliesToNewCampaignAndContinue` | Kiểm tra chọn độ khó trên Menu chính đồng bộ 2 chiều với Settings, lưu bền vững qua `campaign_profile.json` và áp dụng đúng vào chiến dịch. |
+| `TC-109` | `UC07` | `SaveLoadAndConfigIntegrationTests.cs` | `HighScoresPanel_TabOrderStaysFixedLeftToRightAndActiveTabHasHighContrastText` | Kiểm tra thứ tự 7 tab `Màn 1`..`Màn 7` cố định trái sang phải khi bấm chuyển tab và độ tương phản chữ tab đang chọn. |
+| `TC-110` | `R11`, `UC07` | `SaveLoadAndConfigIntegrationTests.cs` | `HighScores_PersistsDifficultyLabelWithMultipliedScore_AndSafelyDefaultsLegacyEntriesWithoutDifficulty` | Lưu/đọc BXH `highscores.json` bảo toàn điểm đã nhân hệ số + nhãn độ khó (`[Khó]`, `[Trung bình]`, `[Dễ]`), đồng thời tương thích an toàn dữ liệu cũ thiếu trường `difficulty` (mặc định `Normal`). |
 | `TC-68` | `R09`, `UC03` | `TurnLifecycleAndObserverIntegrationTests.cs` | `FullTurnLifecycle_MoveAttackEnemyPhaseAndVictory_NotifiesObserversWithAccuratePayloads` | Vòng lặp hoàn chỉnh `Move → Attack → EnemyPhase → Victory` qua `TurnManager` + kiểm tra toàn bộ payload của `FakeGameObserver`. |
 | `TC-69` | `4.6`, `5.2` | `TurnLifecycleAndObserverIntegrationTests.cs` | `UnsubscribingObserver_BeforeAndDuringCallback_CausesZeroNullReferenceAndZeroLeakedEvents` | Hủy `Unsubscribe` cả trước lẫn ngay bên trong callback sự kiện → **0 `NullReferenceException`, 0 event rò rỉ**. |
 | `TC-70` | `UC04`, `5.2` | `TurnLifecycleAndObserverIntegrationTests.cs` | `CleanReplayIsolation_FreshSessionHasZeroCarryOverStateFromPreviousRun` | Khởi tạo lại phiên mới sau trận cũ → 0 tàn dư HP, MP, cooldown, buff, metrics hay observer. |
@@ -193,5 +203,5 @@ Tự thử tiêm 1 lỗi nhỏ rồi chạy EditMode Test Runner xem test nào l
 - **Strategy (`IAIStrategy`):** Dễ thêm AI mới & đổi hành vi Runtime; *đánh đổi:* thêm lớp & đăng ký DI, khó phối hợp đa đơn vị nếu không có lớp điều phối đội.
 - **Template Method (`AIStrategyBase`, `SkillBase`, `TacticalAoESkillBase`):** Tái sử dụng khung chung & giữ DRY tuyệt đối (xóa ~210 dòng lặp ở `TacticalAoESkillBase`); *đánh đổi:* lớp con phụ thuộc chặt vào trình tự bước của lớp cha.
 - **Decorator (`IDamageCalculator` + 7 Decorators):** Lắp ghép động tổ hợp công thức `R03–R07` sạch, dễ thêm luật mới theo OCP; *đánh đổi:* cấp phát đối tượng ngắn hạn (GC nhỏ) khi AI mô phỏng nhiều cặp và nhạy cảm thứ tự bọc với phép tính không giao hoán.
-- **Observer (`IGameObserver`):** Giữ `HexStrategy.Core` 0% `UnityEngine` và chạy **103 NUnit test headless**; *đánh đổi:* nguy cơ Event Leak nếu quên `Unsubscribe` trong `OnDestroy()` (đã khóa bằng `TC-69`).
+- **Observer (`IGameObserver`):** Giữ `HexStrategy.Core` 0% `UnityEngine` và chạy **113 NUnit test headless**; *đánh đổi:* nguy cơ Event Leak nếu quên `Unsubscribe` trong `OnDestroy()` (đã khóa bằng `TC-69`).
 - **Factory (`UnitFactory`):** Tập trung hóa khởi tạo 6 lớp `Unit` + 9 lớp `ISkill` trực tiếp từ `balance.json`; *đánh đổi:* Factory tập trung tri thức nhiều lớp cụ thể và cần `BalanceConfig` mẫu khi test lẻ (giải quyết bằng `TestDataBuilder`).

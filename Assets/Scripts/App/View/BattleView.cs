@@ -18,14 +18,15 @@ namespace HexStrategy.App.View
         EnemyActor = 6,
         EnemyTarget = 7,
         MovePath = 8,
-        MoveBlocked = 9
+        MoveBlocked = 9,
+        SkillAreaPreview = 10
     }
 
     /// <summary>
     /// Thin 2D Battlefield View Adapter implementing IGameObserver.
-    /// Renders layered HexGrid tiles (base + biome border + terrain feature + defense flag),
-    /// proportionally sized Unit tokens (~75% hex for normal units, ~98% hex for Boss),
-    /// tactical highlights, status auras, and lightweight non-blocking combat/skill VFX.
+    /// Renders layered HexGrid tiles (base + biome border + multi-variant terrain feature + defense flag),
+    /// grounded medieval warrior silhouettes sized cleanly inside their hex cells with heavy armored idle breathing,
+    /// weighted marching steps, row-ordered sorting, tactical highlights, and medieval combat/skill VFX.
     /// Contains ZERO game rules, damage formulas, or pathfinding logic.
     /// </summary>
     public sealed partial class BattleView : MonoBehaviour, IGameObserver
@@ -34,37 +35,44 @@ namespace HexStrategy.App.View
         private const float HexHeightUnit = 2.0f;
 
         private const int SortTileBase = 0;
-        private const int SortTileBorder = 1;
-        private const int SortTerrainFeature = 2;
-        private const int SortDefenseFlag = 3;
-        private const int SortTileHighlight = 4;
-        private const int SortTileVfxFlash = 5;
-        private const int SortUnitAura = 6;
-        private const int SortUnitPedestal = 7;
-        private const int SortNormalUnitBody = 8;
-        private const int SortBossUnitBody = 9;
-        private const int SortHpBarBg = 10;
-        private const int SortHpBarFill = 11;
-        private const int SortUnitBadge = 12;
-        private const int SortCombatVfx = 14;
-        private const int SortFloatingText = 16;
+        private const int SortTileBorder = 10;
+        private const int SortTerrainFeatureBase = 20;
+        private const int SortDefenseFlag = 45;
+        private const int SortTileHighlight = 50;
+        private const int SortTileCostLabel = 55;
+        private const int SortTileVfxFlash = 60;
+        private const int SortGroundVfx = 28500;
+        private const int SortCombatVfx = 29200;
+        private const int SortFloatingText = 30500;
 
         [Header("Layout & Sizing")]
         [SerializeField] private float _hexSize = 1.0f;
-        [Tooltip("Tỉ lệ kích thước quân thường (Sword, Axe, Lance, Archer, Shield) so với ô lục giác (~0.75 để chừa viền nhìn rõ địa hình).")]
+        [Tooltip("Tỉ lệ kích thước quân thường (Sword, Axe, Lance, Archer, Shield) so với ô lục giác (~0.75 để nằm gọn và thấy rõ địa hình).")]
         [Range(0.50f, 0.90f)]
         [SerializeField] private float _normalUnitHexRatio = 0.75f;
-        [Tooltip("Tỉ lệ kích thước Boss so với ô lục giác (~0.98 để lấp kín và nổi bật trên ô).")]
+        [Tooltip("Tỉ lệ kích thước Boss so với ô lục giác (~0.98 để nổi bật nhưng vẫn gọn trong ô).")]
         [Range(0.85f, 1.15f)]
         [SerializeField] private float _bossHexRatio = 0.98f;
         [Tooltip("Tỉ lệ ảnh địa hình tùy chỉnh bên trong ô lục giác.")]
         [Range(0.65f, 1.00f)]
         [SerializeField] private float _terrainFeatureHexRatio = 0.94f;
-        [Tooltip("Hiện nhãn mã quân (SWD/AXE/...) ngay cả khi đã gán Sprite quân tùy chỉnh.")]
+        [Tooltip("Hiện nhãn mã quân (SWD/AXE/...) dưới chân nhân vật.")]
         [SerializeField] private bool _showClassLabelOnCustomSprite = false;
 
+        [Header("Armored Idle Breathing (Ground-Locked)")]
+        [Tooltip("Hệ số nhịp thở giáp sắt tổng thể (1.0 = chuẩn 1.15–1.75 giây/nhịp, mượt liên tục).")]
+        [Range(0.5f, 1.5f)]
+        [SerializeField] private float _idleBreathSpeedScale = 1.0f;
+        [Tooltip("Hệ số biên độ nhấp nhô nhịp thở (1.0 = chuẩn 2.4%–3.8% theo độ nặng binh chủng).")]
+        [Range(0.5f, 1.5f)]
+        [SerializeField] private float _idleBreathAmplitudeScale = 1.0f;
+
+        [Header("Camera Micro-Shake")]
+        [SerializeField] private Camera _battleCamera;
+        [SerializeField] private bool _enableCameraShake = true;
+
         [Header("Animation & VFX Timing")]
-        [SerializeField] private float _moveStepDuration = 0.12f;
+        [SerializeField] private float _moveStepDuration = 0.14f;
         [SerializeField] private float _floatingTextLifetime = 0.85f;
         [Tooltip("Thời gian dừng ngắn sau khi một quân AI di chuyển xong (giây).")]
         [SerializeField] private float _enemyMoveBeatDelay = 0.18f;
@@ -90,17 +98,17 @@ namespace HexStrategy.App.View
         [SerializeField] private Sprite _defenseStructureSprite;
 
         [Header("Optional Unit Sprites")]
-        [Tooltip("Ảnh quân Kiếm (Sword). Tự căn theo tỉ lệ NormalUnitHexRatio (~75% ô).")]
+        [Tooltip("Ảnh quân Kiếm (Sword). Tự căn gọn theo đáy bàn chân trong ô.")]
         [SerializeField] private Sprite _swordSprite;
-        [Tooltip("Ảnh quân Rìu (Axe). Tự căn theo tỉ lệ NormalUnitHexRatio (~75% ô).")]
+        [Tooltip("Ảnh quân Rìu (Axe). Tự căn gọn theo đáy bàn chân trong ô.")]
         [SerializeField] private Sprite _axeSprite;
-        [Tooltip("Ảnh quân Thương (Lance). Tự căn theo tỉ lệ NormalUnitHexRatio (~75% ô).")]
+        [Tooltip("Ảnh quân Thương (Lance). Tự căn gọn theo đáy bàn chân trong ô.")]
         [SerializeField] private Sprite _lanceSprite;
-        [Tooltip("Ảnh quân Cung (Archer). Tự căn theo tỉ lệ NormalUnitHexRatio (~75% ô).")]
+        [Tooltip("Ảnh quân Cung (Archer). Tự căn gọn theo đáy bàn chân trong ô.")]
         [SerializeField] private Sprite _archerSprite;
-        [Tooltip("Ảnh quân Khiên (Shield). Tự căn theo tỉ lệ NormalUnitHexRatio (~75% ô).")]
+        [Tooltip("Ảnh quân Khiên (Shield). Tự căn gọn theo đáy bàn chân trong ô.")]
         [SerializeField] private Sprite _shieldSprite;
-        [Tooltip("Ảnh Boss. Tự căn theo tỉ lệ BossHexRatio (~98% ô để lấp kín ô lục giác).")]
+        [Tooltip("Ảnh Boss. Tự căn gọn theo đáy bàn chân trong ô.")]
         [SerializeField] private Sprite _bossSprite;
 
         private readonly Dictionary<HexCoord, SpriteRenderer> _highlightRenderers = new Dictionary<HexCoord, SpriteRenderer>();
@@ -148,16 +156,38 @@ namespace HexStrategy.App.View
         private BattleOutcome _pendingBattleOutcome;
         private ScoreBreakdown _pendingScoreBreakdown;
 
+        private float _cameraShakeDelay;
+        private float _cameraShakeRemaining;
+        private float _cameraShakeDuration;
+        private float _cameraShakeAmplitude;
+        private Vector3 _appliedCameraShakeOffset;
+        private float _cameraShakeSeed;
+
         public HexCoordinateMapper Mapper => _mapper ?? (_mapper = new HexCoordinateMapper(_hexSize));
         public float NormalUnitHexRatio => _normalUnitHexRatio;
         public float BossHexRatio => _bossHexRatio;
         public bool IsPlayingEnemyTurn => _isRecordingEnemyTurn || _isPlayingEnemyTurn;
 
+        public void BindCamera(Camera battleCamera)
+        {
+            if (_battleCamera != battleCamera)
+            {
+                ResetCameraShake();
+                _battleCamera = battleCamera;
+            }
+        }
+
         public Sprite GetUnitDisplaySprite(UnitClass unitClass)
+        {
+            Faction defaultFaction = unitClass == UnitClass.Boss ? Faction.Enemy : Faction.Player;
+            return GetUnitDisplaySprite(unitClass, defaultFaction);
+        }
+
+        public Sprite GetUnitDisplaySprite(UnitClass unitClass, Faction faction)
         {
             EnsureSpriteFactory();
             Sprite custom = GetUnitSprite(unitClass);
-            return custom != null ? custom : _spriteFactory.GetUnitClassEmblemSprite(unitClass);
+            return custom != null ? custom : _spriteFactory.GetWarriorSprite(unitClass, faction);
         }
 
         public bool HasCustomUnitSprite(UnitClass unitClass)
@@ -259,6 +289,10 @@ namespace HexStrategy.App.View
         public void SetPlaybackPaused(bool paused)
         {
             _isPlaybackPaused = paused;
+            if (paused)
+            {
+                ResetCameraShake();
+            }
         }
 
         private void EnsureSpriteFactory()
@@ -269,6 +303,18 @@ namespace HexStrategy.App.View
             }
         }
 
+        private int ComputeUnitDepthSortBase(float worldY)
+        {
+            int yBucket = Mathf.Clamp(Mathf.RoundToInt((-worldY / Mathf.Max(0.1f, _hexSize)) * 8f), -400, 1400);
+            return 5000 + yBucket * 10;
+        }
+
+        private int ComputeHpSortBase(float worldY)
+        {
+            int yBucket = Mathf.Clamp(Mathf.RoundToInt((-worldY / Mathf.Max(0.1f, _hexSize)) * 8f), -400, 1400);
+            return 22000 + yBucket * 4;
+        }
+
         private void Awake()
         {
             _spriteFactory = new ProceduralHexSpriteFactory();
@@ -277,18 +323,28 @@ namespace HexStrategy.App.View
 
         private void Update()
         {
+            if (_isPlaybackPaused)
+            {
+                ResetCameraShake();
+                return;
+            }
+
             float dt = Time.deltaTime;
             UpdateMoveAnimations(dt);
             UpdateEnemyPlayback(dt);
             UpdateTileFlashes(dt);
             UpdateSpriteVfxs(dt);
             UpdateUnitMotions(dt);
+            UpdateUnitHitFlashes(dt);
+            UpdateUnitIdleBobbing();
             UpdateAmbientAuras();
             UpdateFloatingTexts(dt);
+            UpdateCameraShake(dt);
         }
 
         private void OnDestroy()
         {
+            ResetCameraShake();
             ClearBoard();
             if (_spriteFactory != null)
             {
@@ -327,6 +383,7 @@ namespace HexStrategy.App.View
 
         public void ClearBoard()
         {
+            ResetCameraShake();
             _activeMoveAnimations.Clear();
             _activeTileFlashes.Clear();
             _expiredTileFlashes.Clear();
@@ -465,6 +522,31 @@ namespace HexStrategy.App.View
                     visible: true,
                     text: $"-{totalMoveCost} MP",
                     color: new Color(1.0f, 0.94f, 0.42f, 1.0f));
+            }
+        }
+
+        public void ShowHoverSkillArea(IReadOnlyList<HexCoord> affectedCoords, TileHighlightKind kind = TileHighlightKind.SkillAreaPreview)
+        {
+            ClearHoverPathPreview();
+            if (affectedCoords == null || affectedCoords.Count == 0)
+            {
+                return;
+            }
+
+            Color previewColor = GetHighlightColor(kind);
+            for (int i = 0; i < affectedCoords.Count; i++)
+            {
+                HexCoord coord = affectedCoords[i];
+                if (!_activeHoverPreviewCoords.Contains(coord))
+                {
+                    _activeHoverPreviewCoords.Add(coord);
+                }
+
+                if (_highlightRenderers.TryGetValue(coord, out SpriteRenderer sr) && sr != null)
+                {
+                    sr.color = previewColor;
+                    sr.enabled = true;
+                }
             }
         }
 
@@ -719,7 +801,9 @@ namespace HexStrategy.App.View
                     Unit unit = _boundSession.GetUnitById(unitId);
                     if (unit != null)
                     {
-                        handle.Root.position = _mapper.HexToWorld(unit.Position, -0.2f);
+                        Vector3 snapPos = _mapper.HexToWorld(unit.Position, -0.2f);
+                        handle.Root.position = snapPos;
+                        ApplyUnitDepthSorting(handle, snapPos.y);
                     }
                 }
 
@@ -742,11 +826,22 @@ namespace HexStrategy.App.View
                 PlayRetreatHopTrailVfx(path);
             }
 
-            float stepDuration = isRetreatHop
-                ? Mathf.Min(_moveStepDuration, 0.11f)
-                : (isEnemyStep ? Mathf.Max(_moveStepDuration * 1.25f, 0.14f) : _moveStepDuration);
+            float stepDuration;
+            if (isRetreatHop)
+            {
+                stepDuration = Mathf.Min(_moveStepDuration, 0.11f);
+            }
+            else
+            {
+                float baseStep = isEnemyStep
+                    ? Mathf.Max(_moveStepDuration * 1.15f, 0.14f)
+                    : Mathf.Max(_moveStepDuration, 0.12f);
+                stepDuration = baseStep * GetMoveStepDurationMultiplier(handle.UnitClass);
+            }
+
             _activeMoveAnimations.RemoveAll(anim => anim.UnitId == unitId);
-            _activeMoveAnimations.Add(new MoveAnimationState(unitId, handle.Root, waypoints, stepDuration));
+            handle.IsMovingVisual = true;
+            _activeMoveAnimations.Add(new MoveAnimationState(unitId, handle.Root, waypoints, stepDuration, handle.UnitClass, isRetreatHop));
         }
 
         private void PlayUnitDamagedVisual(
@@ -788,7 +883,10 @@ namespace HexStrategy.App.View
                     FlashTile(structureCoord, new Color(1.0f, 0.28f, 0.24f, 0.65f), 0.45f);
                 }
 
+                Vector3 structureWorld = _mapper.HexToWorld(structureCoord, -0.25f);
+                SpawnHitSparks(structureWorld, new Color(1.0f, 0.68f, 0.26f, 1f), count: 7, radius: 0.56f);
                 TriggerDefenseStructureHitShake(0.11f, 0.28f);
+                TriggerCameraShake(0.08f, 0.16f);
                 SpawnFloatingText(
                     structureCoord,
                     $"-{damage} THÀNH TRÌ!",
@@ -803,6 +901,7 @@ namespace HexStrategy.App.View
             {
                 return;
             }
+
             HexCoord targetCoord = ResolveVisualCoord(targetId, target.Position, isPlayback);
             HexCoord attackerCoord = attacker != null
                 ? ResolveVisualCoord(attackerId, attacker.Position, isPlayback)
@@ -848,7 +947,9 @@ namespace HexStrategy.App.View
             {
                 Color shieldColor = new Color(0.32f, 0.96f, 1.0f, 1f);
                 FlashTile(targetCoord, new Color(0.32f, 0.96f, 1.0f, 0.65f), 0.48f);
-                SpawnRingBurst(targetWorld, 0.45f, 1.50f, shieldColor, 0.48f);
+                SpawnRingBurst(targetWorld, 0.45f, 1.42f, shieldColor, 0.46f);
+                SpawnShieldBlockCrest(targetWorld + new Vector3(0f, 0.14f, 0f));
+                SpawnHitSparks(targetWorld, new Color(0.74f, 0.98f, 1.0f, 1f), count: 5, radius: 0.44f);
                 TriggerUnitThump(targetId, 1.08f, 0.22f);
                 SpawnFloatingText(targetCoord, "0 (ĐỠ ĐÒN!)", shieldColor, 0.85f);
                 return;
@@ -867,15 +968,31 @@ namespace HexStrategy.App.View
                 SpawnRingBurst(targetWorld, 0.30f, 1.15f, new Color(1.0f, 0.45f, 0.25f, 0.90f), 0.36f);
             }
 
+            Color sparkColor = isFlanking
+                ? new Color(1.0f, 0.82f, 0.24f, 1f)
+                : (isCounter ? new Color(1.0f, 0.78f, 0.28f, 1f) : new Color(1.0f, 0.94f, 0.72f, 1f));
+            float impactDelay = (!isSkillTriggeredHit && attacker != null) ? 0.065f : 0f;
+            SpawnHitSparks(
+                targetWorld + new Vector3(0f, 0.08f, 0f),
+                sparkColor,
+                isFlanking ? 8 : 5,
+                isFlanking ? 0.62f : 0.46f,
+                delay: impactDelay);
+            TriggerUnitHitFlash(targetId, isFlanking ? new Color(1.0f, 0.56f, 0.22f, 1f) : new Color(1.0f, 0.32f, 0.28f, 1f), 0.19f);
             TriggerUnitHitShake(targetId, isFlanking ? 0.13f : 0.09f, 0.26f);
+
+            if (isFlanking || (attacker != null && attacker.UnitClass == UnitClass.Boss))
+            {
+                TriggerCameraShake(attacker != null && attacker.UnitClass == UnitClass.Boss ? 0.09f : 0.06f, 0.16f);
+            }
 
             if (isFlanking)
             {
                 Color flankColor = new Color(1.0f, 0.58f, 0.12f, 1f);
                 FlashTile(targetCoord, new Color(1.0f, 0.54f, 0.10f, 0.72f), 0.55f);
-                SpawnRingBurst(targetWorld, 0.40f, 1.65f, flankColor, 0.48f);
-                SpawnSlashArc(targetWorld, 45f, 1.40f, flankColor, 0.42f, 220f);
-                SpawnSlashArc(targetWorld, -135f, 1.40f, new Color(1.0f, 0.90f, 0.35f, 1f), 0.42f, -220f);
+                SpawnRingBurst(targetWorld, 0.40f, 1.55f, flankColor, 0.46f);
+                SpawnSlashArc(targetWorld, 45f, 1.32f, flankColor, 0.38f, 240f);
+                SpawnSlashArc(targetWorld, -135f, 1.32f, new Color(1.0f, 0.90f, 0.35f, 1f), 0.38f, -240f);
                 SpawnFloatingText(targetCoord, $"-{damage} FLANK!", flankColor, 0.90f, scaleMultiplier: 1.15f);
                 return;
             }
@@ -933,12 +1050,32 @@ namespace HexStrategy.App.View
                 hasCasterPos = true;
             }
 
+            int healDeltaHint = 0;
+            if (!isPlayback && skillType == SkillType.Heal)
+            {
+                Unit healedTarget = ResolveUnitAtCoordForHealDelta(targetCoord);
+                if (healedTarget != null && _unitVisuals.TryGetValue(healedTarget.Id, out UnitVisualHandle targetHandle))
+                {
+                    healDeltaHint = Mathf.Max(0, healedTarget.CurrentHp - targetHandle.LastDisplayedHp);
+                }
+            }
+
             if (!isPlayback)
             {
                 RefreshAllUnits();
             }
 
-            PlaySkillVfx(caster, casterId, casterCoord, casterVisualPos, hasCasterPos, skillType, targetCoord, isPlayback);
+            PlaySkillVfx(caster, casterId, casterCoord, casterVisualPos, hasCasterPos, skillType, targetCoord, isPlayback, healDeltaHint);
+        }
+
+        private Unit ResolveUnitAtCoordForHealDelta(HexCoord targetCoord)
+        {
+            if (_boundSession == null || !_boundSession.Grid.IsInBounds(targetCoord))
+            {
+                return null;
+            }
+
+            return _boundSession.Grid.GetTile(targetCoord).Occupant;
         }
 
         private void PlayUnitDefeatedVisual(string unitId)
@@ -956,6 +1093,7 @@ namespace HexStrategy.App.View
                         _defenseStructureVisual.Root.position.y,
                         -0.25f);
                     SpawnRingBurst(deathPos, 0.45f, 1.95f, new Color(0.95f, 0.24f, 0.18f, 0.92f), 0.58f);
+                    SpawnDustBurst(deathPos, 6, 0.55f);
                 }
 
                 return;
@@ -965,11 +1103,13 @@ namespace HexStrategy.App.View
             {
                 _activeMoveAnimations.RemoveAll(anim => anim.UnitId == unitId);
                 _activeUnitMotions.RemoveAll(motion => motion.UnitId == unitId);
+                handle.IsMovingVisual = false;
 
                 if (handle.Root != null)
                 {
                     Vector3 deathPos = new Vector3(handle.Root.position.x, handle.Root.position.y, -0.25f);
-                    SpawnRingBurst(deathPos, 0.35f, 1.55f, new Color(0.95f, 0.22f, 0.22f, 0.88f), 0.45f);
+                    SpawnRingBurst(deathPos, 0.35f, 1.45f, new Color(0.95f, 0.22f, 0.22f, 0.88f), 0.45f);
+                    SpawnDustBurst(deathPos + new Vector3(0f, handle.FootGroundY, 0f), 4, 0.36f);
                     handle.Root.gameObject.SetActive(false);
                 }
             }
@@ -1002,11 +1142,12 @@ namespace HexStrategy.App.View
             Vector3 bossWorld = _mapper.HexToWorld(bossCoord, -0.25f);
             Color enrageColor = new Color(1.0f, 0.16f, 0.18f, 1f);
             FlashRingAround(bossCoord, radius: 1, includeCenter: true, new Color(1.0f, 0.14f, 0.18f, 0.65f), 0.68f);
-            SpawnRingBurst(bossWorld, 0.55f, 2.80f, enrageColor, 0.68f);
-            SpawnRingBurst(bossWorld, 0.30f, 2.00f, new Color(1.0f, 0.65f, 0.15f, 0.95f), 0.52f);
+            SpawnRingBurst(bossWorld, 0.55f, 2.70f, enrageColor, 0.64f);
+            SpawnRingBurst(bossWorld, 0.30f, 1.95f, new Color(1.0f, 0.65f, 0.15f, 0.95f), 0.50f);
+            SpawnFlameBurst(bossWorld + new Vector3(0f, -0.20f, 0f), 5);
             TriggerUnitThump(bossId, 1.18f, 0.40f);
+            TriggerCameraShake(0.14f, 0.24f);
             SpawnFloatingText(bossCoord, "PHASE 2: CUỒNG NỘ!", enrageColor, 0.92f, scaleMultiplier: 1.18f);
         }
-
     }
 }

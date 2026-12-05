@@ -68,6 +68,8 @@ namespace HexStrategy.App.View
             }
 
             handle.Root.gameObject.SetActive(true);
+            handle.IsEnragedVisual = state.IsEnraged;
+            handle.LastDisplayedHp = state.Hp;
 
             float hpRatio = Mathf.Clamp01((float)state.Hp / Mathf.Max(1, state.MaxHp));
             handle.HpFillTransform.localScale = new Vector3(handle.HpFillFullWidth * hpRatio, handle.HpFillHeight, 1f);
@@ -265,11 +267,17 @@ namespace HexStrategy.App.View
                 case EnemyStepKind.Skill:
                 {
                     ClearHighlights();
+                    int healDeltaHint = 0;
                     if (!string.IsNullOrEmpty(step.CasterId) &&
                         _playbackUnitStates.TryGetValue(step.CasterId, out PlaybackUnitState casterState))
                     {
                         SetTileHighlight(casterState.Position, TileHighlightKind.EnemyActor);
+                        int prevHp = casterState.Hp;
                         ApplySkillPlaybackStateMutation(step, casterState);
+                        if (step.SkillType == SkillType.Heal && casterState.Hp > prevHp)
+                        {
+                            healDeltaHint = casterState.Hp - prevHp;
+                        }
                     }
 
                     SetTileHighlight(step.TargetCoord, TileHighlightKind.EnemyTarget);
@@ -277,6 +285,19 @@ namespace HexStrategy.App.View
                         $"Lượt AI — {FormatUnitDisplayName(step.CasterId)}: {FormatSkillActionDescription(step.SkillType)}");
 
                     PlaySkillUsedVisual(step.CasterId, step.SkillType, step.TargetCoord, isPlayback: true);
+                    if (healDeltaHint > 0 && _floatingTexts.Count > 0)
+                    {
+                        FloatingTextState lastText = _floatingTexts[_floatingTexts.Count - 1];
+                        if (lastText.TextMesh != null && lastText.TextMesh.text == "+HỒI MÁU")
+                        {
+                            lastText.TextMesh.text = $"+{healDeltaHint} HP";
+                            if (lastText.ShadowMesh != null)
+                            {
+                                lastText.ShadowMesh.text = lastText.TextMesh.text;
+                            }
+                        }
+                    }
+
                     ForwardSkillUsed(step.CasterId, step.SkillType, step.TargetCoord);
 
                     // Co-play immediate skill-triggered hit records in the same visual beat so damage numbers align with skill VFX

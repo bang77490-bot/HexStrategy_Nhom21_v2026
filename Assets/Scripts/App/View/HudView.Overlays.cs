@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using HexStrategy.Core.Entities;
 using HexStrategy.Core.Interfaces;
@@ -145,8 +146,9 @@ namespace HexStrategy.App.View
             for (int i = 0; i < entries.Count; i++)
             {
                 HighScoreEntry e = entries[i];
+                string diffLabel = FormatDifficultyDisplayName(e.Difficulty);
                 sb.AppendLine(
-                    $"#{i + 1}  {e.PlayerName} | {e.Score} điểm | {e.TurnsUsed} lượt | Sống: {e.SurvivingUnits}");
+                    $"#{i + 1}  {e.PlayerName} [{diffLabel}] | {e.Score} điểm | {e.TurnsUsed} lượt | Sống: {e.SurvivingUnits}");
             }
 
             _highScoresText.text = sb.ToString();
@@ -320,6 +322,21 @@ namespace HexStrategy.App.View
             }
         }
 
+        public static string FormatDifficultyShortLabel(DifficultyLevel difficulty)
+        {
+            switch (difficulty)
+            {
+                case DifficultyLevel.Easy: return "Dễ";
+                case DifficultyLevel.Hard: return "Khó";
+                default: return "Trung bình";
+            }
+        }
+
+        public static string FormatScoreMultiplierText(float multiplier)
+        {
+            return multiplier.ToString("0.0#", CultureInfo.InvariantCulture);
+        }
+
         public static string FormatVictorySummary(ScoreBreakdown breakdown)
         {
             var sb = new StringBuilder();
@@ -328,6 +345,17 @@ namespace HexStrategy.App.View
             sb.AppendLine($"Quân sống sót: +{breakdown.SurvivalScore}");
             sb.AppendLine($"Thưởng vượt lượt chuẩn: +{breakdown.ParTurnScore}");
             sb.AppendLine($"Đánh kẹp đôi (Flank): +{breakdown.FlankScore}");
+
+            string diffLabel = FormatDifficultyShortLabel(breakdown.Difficulty);
+            string multText = FormatScoreMultiplierText(breakdown.DifficultyMultiplier);
+            if (breakdown.RawScore != breakdown.TotalScore)
+            {
+                sb.AppendLine($"Độ khó: {diffLabel} (x{multText} điểm) — Điểm gốc: {breakdown.RawScore}");
+            }
+            else
+            {
+                sb.AppendLine($"Độ khó: {diffLabel} (x{multText} điểm)");
+            }
 
             sb.AppendLine();
             sb.Append($"<color=#FFE066><b>TỔNG ĐIỂM: {breakdown.TotalScore}</b></color>");

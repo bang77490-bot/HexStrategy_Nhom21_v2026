@@ -248,7 +248,7 @@ namespace HexStrategy.App.Editor
             // Wire all serialized references on HudView, Level1TutorialView, BattleView, GameBootstrap, and UnityInputAdapter
             WireHudView(hudView, refs);
             WireLevel1TutorialView(level1TutorialView, refs);
-            WireBattleView(battleView);
+            WireBattleView(battleView, mainCamera);
             WireGameBootstrap(bootstrap, battleController, inputAdapter, battleView, hudView, level1TutorialView, audioController, mainCamera);
             WireUnityInputAdapter(inputAdapter, mainCamera);
 
@@ -2282,7 +2282,7 @@ namespace HexStrategy.App.Editor
             EditorUtility.SetDirty(tutorialView);
         }
 
-        private static void WireBattleView(BattleView battleView)
+        private static void WireBattleView(BattleView battleView, Camera mainCamera)
         {
             if (battleView == null || _activeTheme == null)
             {
@@ -2299,6 +2299,11 @@ namespace HexStrategy.App.Editor
                 {
                     defStructProp.objectReferenceValue = _activeTheme.DefenseStructure;
                 }
+            }
+
+            if (mainCamera != null)
+            {
+                SetObjectProperty(so, "_battleCamera", mainCamera);
             }
 
             so.ApplyModifiedPropertiesWithoutUndo();

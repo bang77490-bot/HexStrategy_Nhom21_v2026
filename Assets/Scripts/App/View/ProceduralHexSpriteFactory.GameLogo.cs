@@ -210,14 +210,16 @@ namespace HexStrategy.App.View
             var pixels = new Color[size * size];
             float half = size * 0.5f;
 
-            Color colOutline = new Color(0.10f, 0.08f, 0.07f, 1.0f);
-            Color colStoneLight = new Color(0.76f, 0.72f, 0.66f, 1.0f);
-            Color colStoneMid = new Color(0.56f, 0.52f, 0.48f, 1.0f);
-            Color colStoneDark = new Color(0.38f, 0.35f, 0.33f, 1.0f);
-            Color colAzureBanner = new Color(0.16f, 0.50f, 0.92f, 1.0f);
-            Color colGold = new Color(0.95f, 0.78f, 0.28f, 1.0f);
-            Color colWoodGate = new Color(0.36f, 0.22f, 0.11f, 1.0f);
-            Color colIronBar = new Color(0.18f, 0.19f, 0.22f, 1.0f);
+            Color colOutline = new Color(0.08f, 0.06f, 0.05f, 1.0f);
+            Color colStoneLight = new Color(0.80f, 0.76f, 0.70f, 1.0f);
+            Color colStoneMid = new Color(0.57f, 0.53f, 0.49f, 1.0f);
+            Color colStoneDark = new Color(0.35f, 0.32f, 0.30f, 1.0f);
+            Color colAzureBanner = new Color(0.14f, 0.48f, 0.94f, 1.0f);
+            Color colGold = new Color(0.97f, 0.80f, 0.28f, 1.0f);
+            Color colWoodGate = new Color(0.36f, 0.21f, 0.10f, 1.0f);
+            Color colIronBar = new Color(0.16f, 0.17f, 0.21f, 1.0f);
+            Color colTorchOuter = new Color(1.00f, 0.48f, 0.10f, 1.0f);
+            Color colTorchCore = new Color(1.00f, 0.92f, 0.48f, 1.0f);
 
             for (int y = 0; y < size; y++)
             {
@@ -227,11 +229,11 @@ namespace HexStrategy.App.View
                     float nx = (x + 0.5f - half) / half;
                     Color c = Color.clear;
 
-                    // Soft stone base shadow ellipse
-                    float shadowDist = (nx * nx) / 0.62f + ((ny + 0.66f) * (ny + 0.66f)) / 0.048f;
+                    // Soft stone base shadow ellipse (keeps corner pixel 0 transparent)
+                    float shadowDist = (nx * nx) / 0.66f + ((ny + 0.68f) * (ny + 0.68f)) / 0.052f;
                     if (shadowDist <= 1.0f)
                     {
-                        c = new Color(0.08f, 0.06f, 0.05f, 0.42f * (1f - shadowDist));
+                        c = new Color(0.06f, 0.05f, 0.04f, 0.48f * (1f - shadowDist));
                     }
 
                     // Main central keep wall & crenellated parapet
@@ -250,20 +252,22 @@ namespace HexStrategy.App.View
                     bool inUpperSpire = Mathf.Abs(nx) <= 0.26f && ny > 0.34f && ny <= 0.58f;
                     bool inRoofTriangle = ny > 0.58f && ny <= 0.84f && Mathf.Abs(nx) <= (0.84f - ny) * 1.15f;
 
-                    // Twin azure/gold heraldic flags atop towers
-                    bool onPole = ((Mathf.Abs(nx + 0.56f) <= 0.016f || Mathf.Abs(nx - 0.56f) <= 0.016f) &&
-                                   ny >= 0.56f && ny <= 0.88f) ||
-                                  (Mathf.Abs(nx) <= 0.018f && ny >= 0.82f && ny <= 0.96f);
-                    bool onLeftPennant = nx >= -0.55f && nx <= -0.31f && ny >= 0.70f && ny <= 0.86f &&
-                        ny <= 0.86f - (nx + 0.55f) * 0.25f && ny >= 0.70f + (nx + 0.55f) * 0.25f;
-                    bool onRightPennant = nx >= 0.57f && nx <= 0.80f && ny >= 0.70f && ny <= 0.86f &&
-                        ny <= 0.86f - (nx - 0.57f) * 0.25f && ny >= 0.70f + (nx - 0.57f) * 0.25f;
+                    // Twin azure/gold heraldic flags atop towers & royal keep spire
+                    bool onPole = ((Mathf.Abs(nx + 0.56f) <= 0.018f || Mathf.Abs(nx - 0.56f) <= 0.018f) &&
+                                   ny >= 0.56f && ny <= 0.89f) ||
+                                  (Mathf.Abs(nx) <= 0.019f && ny >= 0.82f && ny <= 0.97f);
+                    bool onLeftPennant = nx >= -0.55f && nx <= -0.29f && ny >= 0.70f && ny <= 0.87f &&
+                        ny <= 0.87f - (nx + 0.55f) * 0.24f && ny >= 0.70f + (nx + 0.55f) * 0.24f;
+                    bool onRightPennant = nx >= 0.57f && nx <= 0.82f && ny >= 0.70f && ny <= 0.87f &&
+                        ny <= 0.87f - (nx - 0.57f) * 0.24f && ny >= 0.70f + (nx - 0.57f) * 0.24f;
+                    bool onCrownPennant = nx >= 0.015f && nx <= 0.24f && ny >= 0.84f && ny <= 0.96f &&
+                        ny <= 0.96f - (nx - 0.015f) * 0.22f && ny >= 0.84f + (nx - 0.015f) * 0.22f;
 
                     if (inRoofTriangle)
                     {
-                        float roofSide = nx < 0f ? 1.0f : 0.75f;
-                        c = new Color(0.20f * roofSide, 0.38f * roofSide, 0.66f * roofSide, 1.0f);
-                        if (Mathf.Abs(nx) > (0.84f - ny) * 1.15f - 0.03f)
+                        float roofSide = nx < 0f ? 1.0f : 0.74f;
+                        c = new Color(0.18f * roofSide, 0.38f * roofSide, 0.68f * roofSide, 1.0f);
+                        if (Mathf.Abs(nx) > (0.84f - ny) * 1.15f - 0.032f || ny < 0.61f)
                         {
                             c = colGold;
                         }
@@ -282,16 +286,20 @@ namespace HexStrategy.App.View
                             : (nx > 0.38f ? colStoneDark : colStoneMid);
                         if (mortar)
                         {
-                            stoneBase *= 0.76f;
+                            stoneBase *= 0.74f;
                             stoneBase.a = 1f;
                         }
                         else if (((col * 13 + row * 29) & 3) == 0)
                         {
-                            stoneBase *= 0.94f;
+                            stoneBase *= 0.93f;
                             stoneBase.a = 1f;
                         }
 
-                        c = stoneBase;
+                        // Crisp outer wrought-iron edge along exterior masonry silhouettes
+                        bool outerSilhouette =
+                            (inTowerCol && (Mathf.Abs(nx) > 0.695f || ny < -0.655f)) ||
+                            (inMainWall && ny < -0.635f);
+                        c = outerSilhouette ? colOutline : stoneBase;
 
                         // Bronze/gold parapet trim belt
                         if (Mathf.Abs(ny - 0.18f) <= 0.025f && Mathf.Abs(nx) <= 0.56f)
@@ -303,11 +311,11 @@ namespace HexStrategy.App.View
                         float gateWidth = ny < -0.22f
                             ? 0.24f
                             : (ny <= 0.02f ? Mathf.Sqrt(Mathf.Max(0f, 0.24f * 0.24f - (ny + 0.22f) * (ny + 0.22f))) : -1f);
-                        if (gateWidth > 0f && Mathf.Abs(nx) <= gateWidth + 0.04f && ny >= -0.66f)
+                        if (gateWidth > 0f && Mathf.Abs(nx) <= gateWidth + 0.045f && ny >= -0.66f)
                         {
                             if (Mathf.Abs(nx) > gateWidth)
                             {
-                                c = colStoneDark;
+                                c = colOutline;
                             }
                             else
                             {
@@ -321,9 +329,27 @@ namespace HexStrategy.App.View
                             }
                         }
 
+                        // Twin glowing fortress torch sconces flanking the castle gate
+                        for (int s = -1; s <= 1; s += 2)
+                        {
+                            float tx = s * 0.32f;
+                            if (Mathf.Abs(nx - tx) <= 0.018f && ny >= -0.32f && ny <= -0.18f)
+                            {
+                                c = colIronBar;
+                            }
+                            else
+                            {
+                                float flameDist = Vector2.Distance(new Vector2(nx, ny), new Vector2(tx, -0.14f));
+                                if (flameDist <= 0.055f)
+                                {
+                                    c = flameDist <= 0.026f ? colTorchCore : colTorchOuter;
+                                }
+                            }
+                        }
+
                         // Arrow slit embrasures on left & right watchtowers
-                        if ((Mathf.Abs(nx + 0.56f) <= 0.022f || Mathf.Abs(nx - 0.56f) <= 0.022f) &&
-                            ny >= -0.05f && ny <= 0.24f)
+                        if ((Mathf.Abs(nx + 0.56f) <= 0.024f || Mathf.Abs(nx - 0.56f) <= 0.024f) &&
+                            ny >= -0.05f && ny <= 0.26f)
                         {
                             c = colOutline;
                         }
@@ -333,9 +359,10 @@ namespace HexStrategy.App.View
                     {
                         c = colGold;
                     }
-                    else if (onLeftPennant || onRightPennant)
+                    else if (onLeftPennant || onRightPennant || onCrownPennant)
                     {
-                        c = colAzureBanner;
+                        bool goldEdge = ny < 0.725f || ny > 0.855f;
+                        c = goldEdge ? colGold : colAzureBanner;
                     }
 
                     pixels[y * size + x] = c;

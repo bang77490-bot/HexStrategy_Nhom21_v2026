@@ -11,6 +11,7 @@ namespace HexStrategy.Core.Entities
         private readonly int _turnsUsed;
         private readonly int _survivingUnits;
         private readonly DateTime _achievedAtUtc;
+        private readonly DifficultyLevel _difficulty;
 
         public HighScoreEntry(
             string playerName,
@@ -18,7 +19,8 @@ namespace HexStrategy.Core.Entities
             int score,
             int turnsUsed,
             int survivingUnits,
-            DateTime achievedAtUtc)
+            DateTime achievedAtUtc,
+            DifficultyLevel difficulty = DifficultyLevel.Normal)
         {
             if (string.IsNullOrWhiteSpace(playerName))
             {
@@ -45,6 +47,11 @@ namespace HexStrategy.Core.Entities
                 throw new SaveCorruptedException($"HighScoreEntry survivingUnits cannot be negative: {survivingUnits}.");
             }
 
+            if (!Enum.IsDefined(typeof(DifficultyLevel), difficulty))
+            {
+                throw new SaveCorruptedException($"Unsupported HighScoreEntry difficulty: {difficulty}.");
+            }
+
             _playerName = playerName.Trim();
             _levelId = levelId.Trim();
             _score = score;
@@ -53,6 +60,7 @@ namespace HexStrategy.Core.Entities
             _achievedAtUtc = achievedAtUtc.Kind == DateTimeKind.Utc
                 ? achievedAtUtc
                 : achievedAtUtc.ToUniversalTime();
+            _difficulty = difficulty;
         }
 
         public string PlayerName => _playerName;
@@ -61,6 +69,7 @@ namespace HexStrategy.Core.Entities
         public int TurnsUsed => _turnsUsed;
         public int SurvivingUnits => _survivingUnits;
         public DateTime AchievedAtUtc => _achievedAtUtc;
+        public DifficultyLevel Difficulty => _difficulty;
 
         /// <summary>
         /// Deterministic R11 ordering: higher Score first -> fewer TurnsUsed -> newer AchievedAtUtc.

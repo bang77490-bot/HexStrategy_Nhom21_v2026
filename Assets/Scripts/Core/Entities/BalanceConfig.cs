@@ -470,13 +470,15 @@ namespace HexStrategy.Core.Entities
         private readonly float _enemyStatMultiplier;
         private readonly float _aiTacticalFocusMultiplier;
         private readonly float _aiSkillUsageBonus;
+        private readonly float _scoreMultiplier;
 
         public DifficultyConfig(
             DifficultyLevel difficulty,
             string displayName,
             float enemyStatMultiplier,
             float aiTacticalFocusMultiplier,
-            float aiSkillUsageBonus)
+            float aiSkillUsageBonus,
+            float scoreMultiplier = 1.0f)
         {
             if (!Enum.IsDefined(typeof(DifficultyLevel), difficulty))
             {
@@ -500,11 +502,18 @@ namespace HexStrategy.Core.Entities
                     $"Difficulty '{difficulty}' aiTacticalFocusMultiplier must be in [0, 3], got {aiTacticalFocusMultiplier}.");
             }
 
+            if (scoreMultiplier <= 0f || scoreMultiplier > 5f || float.IsNaN(scoreMultiplier) || float.IsInfinity(scoreMultiplier))
+            {
+                throw new InvalidLevelDataException(
+                    $"Difficulty '{difficulty}' scoreMultiplier must be in (0, 5], got {scoreMultiplier}.");
+            }
+
             _difficulty = difficulty;
             _displayName = displayName.Trim();
             _enemyStatMultiplier = enemyStatMultiplier;
             _aiTacticalFocusMultiplier = aiTacticalFocusMultiplier;
             _aiSkillUsageBonus = aiSkillUsageBonus;
+            _scoreMultiplier = scoreMultiplier;
         }
 
         public DifficultyLevel Difficulty => _difficulty;
@@ -512,6 +521,7 @@ namespace HexStrategy.Core.Entities
         public float EnemyStatMultiplier => _enemyStatMultiplier;
         public float AiTacticalFocusMultiplier => _aiTacticalFocusMultiplier;
         public float AiSkillUsageBonus => _aiSkillUsageBonus;
+        public float ScoreMultiplier => _scoreMultiplier;
     }
 
     public sealed class DefenseObjectiveDefaultsConfig
@@ -674,9 +684,9 @@ namespace HexStrategy.Core.Entities
             }
             else
             {
-                _difficulties[DifficultyLevel.Easy] = new DifficultyConfig(DifficultyLevel.Easy, "Dễ", 0.85f, 0.45f, -40f);
-                _difficulties[DifficultyLevel.Normal] = new DifficultyConfig(DifficultyLevel.Normal, "Trung bình", 1.00f, 1.00f, 0f);
-                _difficulties[DifficultyLevel.Hard] = new DifficultyConfig(DifficultyLevel.Hard, "Khó", 1.15f, 1.30f, 25f);
+                _difficulties[DifficultyLevel.Easy] = new DifficultyConfig(DifficultyLevel.Easy, "Dễ", 0.85f, 0.45f, -40f, 0.80f);
+                _difficulties[DifficultyLevel.Normal] = new DifficultyConfig(DifficultyLevel.Normal, "Trung bình", 1.00f, 1.00f, 0f, 1.00f);
+                _difficulties[DifficultyLevel.Hard] = new DifficultyConfig(DifficultyLevel.Hard, "Khó", 1.15f, 1.30f, 25f, 1.50f);
             }
 
             _defenseObjective = defenseObjective ?? new DefenseObjectiveDefaultsConfig("Thành Trì IronHex", 250, 10);

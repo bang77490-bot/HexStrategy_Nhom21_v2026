@@ -19,19 +19,22 @@
       "displayName": "Dễ",
       "enemyStatMultiplier": 0.85,
       "aiTacticalFocusMultiplier": 0.45,
-      "aiSkillUsageBonus": -40.0
+      "aiSkillUsageBonus": -40.0,
+      "scoreMultiplier": 0.80
     },
     "Normal": {
       "displayName": "Trung bình",
       "enemyStatMultiplier": 1.00,
       "aiTacticalFocusMultiplier": 1.00,
-      "aiSkillUsageBonus": 0.0
+      "aiSkillUsageBonus": 0.0,
+      "scoreMultiplier": 1.00
     },
     "Hard": {
       "displayName": "Khó",
       "enemyStatMultiplier": 1.15,
       "aiTacticalFocusMultiplier": 1.30,
-      "aiSkillUsageBonus": 25.0
+      "aiSkillUsageBonus": 25.0,
+      "scoreMultiplier": 1.50
     }
   },
   "defenseObjective": {

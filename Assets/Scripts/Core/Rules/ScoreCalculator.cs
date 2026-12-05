@@ -13,9 +13,10 @@ namespace HexStrategy.Core.Rules
         }
 
         /// <summary>
-        /// R11 exact integer scoring formula:
-        /// LevelScore = BaseClearScore + EnemyKills * 50 + SurvivingUnits * 150
-        ///              + max(0, ParTurns - TurnsUsed) * 100 + FlankCount * 30
+        /// R11 exact integer scoring formula with difficulty multiplier:
+        /// RawScore = BaseClearScore + EnemyKills * killBonus + SurvivingUnits * survivingUnitBonus
+        ///            + max(0, ParTurns - TurnsUsed) * parTurnSavedBonus + FlankCount * flankHitBonus
+        /// LevelScore = round_away_from_zero(RawScore * DifficultyConfig.ScoreMultiplier)
         /// Returns ScoreBreakdown.Zero when outcome != Victory.
         /// </summary>
         public ScoreBreakdown Calculate(BattleSession session, BattleOutcome outcome)
@@ -31,6 +32,7 @@ namespace HexStrategy.Core.Rules
             }
 
             ScoringBalance scoring = _balance.Scoring;
+            DifficultyConfig difficultyConfig = _balance.GetDifficultyConfig(session.Difficulty);
             int baseClear = session.BaseClearScore;
             int killScore = session.Metrics.EnemyKills * scoring.KillBonus;
             int survivalScore = session.GetAliveUnits(Faction.Player).Count * scoring.SurvivingUnitBonus;
@@ -43,7 +45,9 @@ namespace HexStrategy.Core.Rules
                 killScore,
                 survivalScore,
                 parTurnScore,
-                flankScore);
+                flankScore,
+                session.Difficulty,
+                difficultyConfig.ScoreMultiplier);
         }
     }
 }

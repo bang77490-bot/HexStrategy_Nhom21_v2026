@@ -704,9 +704,7 @@ namespace HexStrategy.App.View
                         if (bdImg != null)
                         {
                             bdImg.sprite = ResolveUnitDiscSprite();
-                            bdImg.color = HasCustomUnitSprite(uc)
-                                ? new Color(0.18f, 0.44f, 0.84f, 0.40f)
-                                : new Color(0.20f, 0.54f, 0.96f, 0.94f);
+                            bdImg.color = new Color(0.11f, 0.18f, 0.34f, 0.92f);
                         }
 
                         Transform nestedIconTf = backdropTf.Find("ClassIcon");
@@ -743,7 +741,7 @@ namespace HexStrategy.App.View
                     drt.sizeDelta = new Vector2(44f, 44f);
                     Image discImg = discGo.GetComponent<Image>();
                     discImg.sprite = ResolveUnitDiscSprite();
-                    discImg.color = new Color(0.20f, 0.52f, 0.94f, 0.92f);
+                    discImg.color = new Color(0.11f, 0.18f, 0.34f, 0.92f);
 
                     var imgGo = new GameObject("ClassIcon", typeof(RectTransform), typeof(Image));
                     imgGo.transform.SetParent(discGo.transform, worldPositionStays: false);
@@ -758,7 +756,7 @@ namespace HexStrategy.App.View
 
                 if (iconImg != null)
                 {
-                    iconImg.sprite = ResolveUnitSprite(uc);
+                    iconImg.sprite = ResolveUnitSprite(uc, Faction.Player);
                     iconImg.color = Color.white;
                     iconImg.preserveAspect = true;
                 }
@@ -837,20 +835,18 @@ namespace HexStrategy.App.View
                     badgeRt.sizeDelta = new Vector2(44f, 44f);
                     Image badgeImg = badgeGo.GetComponent<Image>();
                     badgeImg.sprite = discSprite;
-                    badgeImg.color = HasCustomUnitSprite(uc)
-                        ? new Color(0.18f, 0.46f, 0.88f, 0.40f)
-                        : new Color(0.20f, 0.54f, 0.96f, 0.96f);
+                    badgeImg.color = new Color(0.11f, 0.18f, 0.34f, 0.92f);
                     badgeImg.raycastTarget = false;
 
                     var logoGo = new GameObject("UnitLogo", typeof(RectTransform), typeof(Image));
                     logoGo.transform.SetParent(badgeGo.transform, worldPositionStays: false);
                     RectTransform logoRt = logoGo.GetComponent<RectTransform>();
-                    logoRt.anchorMin = new Vector2(0.10f, 0.10f);
-                    logoRt.anchorMax = new Vector2(0.90f, 0.90f);
+                    logoRt.anchorMin = new Vector2(0.08f, 0.08f);
+                    logoRt.anchorMax = new Vector2(0.92f, 0.92f);
                     logoRt.offsetMin = Vector2.zero;
                     logoRt.offsetMax = Vector2.zero;
                     Image logoImg = logoGo.GetComponent<Image>();
-                    logoImg.sprite = ResolveUnitSprite(uc);
+                    logoImg.sprite = ResolveUnitSprite(uc, Faction.Player);
                     logoImg.color = Color.white;
                     logoImg.preserveAspect = true;
                     logoImg.raycastTarget = false;
@@ -990,20 +986,20 @@ namespace HexStrategy.App.View
                 Image discImg = discGo.GetComponent<Image>();
                 discImg.sprite = discSprite;
                 discImg.color = isBoss
-                    ? new Color(0.64f, 0.10f, 0.24f, 0.96f)
-                    : new Color(0.84f, 0.22f, 0.24f, 0.94f);
+                    ? new Color(0.24f, 0.08f, 0.14f, 0.94f)
+                    : new Color(0.28f, 0.11f, 0.12f, 0.94f);
                 discImg.raycastTarget = false;
 
                 var logoGo = new GameObject("EnemyLogo", typeof(RectTransform), typeof(Image));
                 logoGo.transform.SetParent(discGo.transform, worldPositionStays: false);
                 RectTransform lrt = logoGo.GetComponent<RectTransform>();
-                lrt.anchorMin = new Vector2(0.10f, 0.10f);
-                lrt.anchorMax = new Vector2(0.90f, 0.90f);
+                lrt.anchorMin = new Vector2(0.08f, 0.08f);
+                lrt.anchorMax = new Vector2(0.92f, 0.92f);
                 lrt.offsetMin = Vector2.zero;
                 lrt.offsetMax = Vector2.zero;
                 Image logoImg = logoGo.GetComponent<Image>();
-                logoImg.sprite = ResolveUnitSprite(uc);
-                logoImg.color = isBoss && !HasCustomUnitSprite(uc) ? new Color(1.0f, 0.90f, 0.48f, 1f) : Color.white;
+                logoImg.sprite = ResolveUnitSprite(uc, Faction.Enemy);
+                logoImg.color = Color.white;
                 logoImg.preserveAspect = true;
                 logoImg.raycastTarget = false;
 

@@ -745,7 +745,8 @@ namespace HexStrategy.App.Bootstrap
                 _lastScoreBreakdown.TotalScore,
                 session.CurrentRound,
                 session.GetAliveUnits(Faction.Player).Count,
-                DateTime.UtcNow);
+                DateTime.UtcNow,
+                session.Difficulty);
 
             try
             {
@@ -892,6 +893,10 @@ namespace HexStrategy.App.Bootstrap
             HexCoordinateMapper mapper = _battleView != null ? _battleView.Mapper : new HexCoordinateMapper();
             Bounds gridBounds = mapper.ComputeGridWorldBounds(level.GridWidth, level.GridHeight);
             Camera cam = _battleCamera != null ? _battleCamera : Camera.main;
+            if (_battleView != null)
+            {
+                _battleView.BindCamera(cam);
+            }
             if (cam != null)
             {
                 Vector3 camPos = cam.transform.position;

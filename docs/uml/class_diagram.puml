@@ -146,6 +146,9 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       - _survivalScore : int
       - _parTurnScore : int
       - _flankScore : int
+      - _difficulty : DifficultyLevel
+      - _difficultyMultiplier : float
+      + RawScore : int
       + TotalScore : int
     }
 
@@ -156,6 +159,8 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       - _turnsUsed : int
       - _survivingUnits : int
       - _achievedAtUtc : DateTime
+      - _difficulty : DifficultyLevel
+      + Difficulty : DifficultyLevel
       + CompareTo(other : HighScoreEntry) : int
     }
 
@@ -193,6 +198,8 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       - _enemyStatMultiplier : float
       - _aiTacticalFocusMultiplier : float
       - _aiSkillUsageBonus : float
+      - _scoreMultiplier : float
+      + ScoreMultiplier : float
     }
 
     class DefenseObjectiveDefinition {

@@ -1,14 +1,78 @@
 using System;
 using System.Collections.Generic;
-using HexStrategy.App.Input;
 using HexStrategy.Core.Entities;
-using HexStrategy.Core.Interfaces;
 using UnityEngine;
 
 namespace HexStrategy.App.View
 {
     public sealed partial class BattleView
     {
+        public readonly struct IdleBreathingProfile
+        {
+            public readonly float CycleSeconds;
+            public readonly float VerticalAmplitude;
+            public readonly float HorizontalAmplitude;
+            public readonly float SwayDegrees;
+
+            public IdleBreathingProfile(
+                float cycleSeconds,
+                float verticalAmplitude,
+                float horizontalAmplitude,
+                float swayDegrees = 0f)
+            {
+                CycleSeconds = cycleSeconds;
+                VerticalAmplitude = verticalAmplitude;
+                HorizontalAmplitude = horizontalAmplitude;
+                SwayDegrees = swayDegrees;
+            }
+        }
+
+        public readonly struct MarchStepSample
+        {
+            public readonly float HorizontalProgress;
+            public readonly float LiftHeight;
+            public readonly float ForwardLeanDeg;
+            public readonly float ScaleX;
+            public readonly float ScaleY;
+            public readonly bool IsBootPlantPhase;
+
+            public MarchStepSample(
+                float horizontalProgress,
+                float liftHeight,
+                float forwardLeanDeg,
+                float scaleX,
+                float scaleY,
+                bool isBootPlantPhase)
+            {
+                HorizontalProgress = horizontalProgress;
+                LiftHeight = liftHeight;
+                ForwardLeanDeg = forwardLeanDeg;
+                ScaleX = scaleX;
+                ScaleY = scaleY;
+                IsBootPlantPhase = isBootPlantPhase;
+            }
+        }
+
+        public readonly struct WeightedAttackSample
+        {
+            public readonly float ForwardProgress;
+            public readonly float LeanProgress;
+            public readonly float ScaleX;
+            public readonly float ScaleY;
+
+            public WeightedAttackSample(
+                float forwardProgress,
+                float leanProgress,
+                float scaleX,
+                float scaleY)
+            {
+                ForwardProgress = forwardProgress;
+                LeanProgress = leanProgress;
+                ScaleX = scaleX;
+                ScaleY = scaleY;
+            }
+        }
+
         private enum EnemyStepKind
         {
             Move = 0,
@@ -142,11 +206,17 @@ namespace HexStrategy.App.View
 
         private sealed class UnitVisualHandle
         {
+            public readonly UnitClass UnitClass;
             public readonly Transform Root;
             public readonly Transform VisualAnchor;
+            public readonly Transform BodyPivot;
+            public readonly SpriteRenderer GroundShadowRenderer;
+            public readonly Vector3 BaseShadowScale;
             public readonly SpriteRenderer PedestalRenderer;
             public readonly SpriteRenderer BodyRenderer;
             public readonly bool HasCustomSprite;
+            public readonly SpriteRenderer HpBarRimRenderer;
+            public readonly SpriteRenderer HpBarBgRenderer;
             public readonly Transform HpFillTransform;
             public readonly SpriteRenderer HpFillRenderer;
             public readonly float HpFillFullWidth;
@@ -155,17 +225,39 @@ namespace HexStrategy.App.View
             public readonly SpriteRenderer GuardBadgeRenderer;
             public readonly SpriteRenderer ReadySkillEmblemRenderer;
             public readonly float ReadySkillEmblemBaseScale;
+            public readonly MeshRenderer ClassLabelRenderer;
             public readonly SpriteRenderer StatusAuraRenderer;
             public readonly float StatusAuraBaseScale;
             public readonly SpriteRenderer EnrageAuraRenderer;
             public readonly float EnrageAuraBaseScale;
+            public readonly float FootGroundY;
+            public readonly float IdlePhaseOffset;
+
+            public int FacingSign = 1;
+            public bool HasActedVisual;
+            public bool IsEnragedVisual;
+            public Color BaseBodyColor = Color.white;
+            public float HitFlashTimer;
+            public float HitFlashDuration;
+            public Color HitFlashColor = Color.white;
+            public int LastDisplayedHp;
+            public float MotionScaleX = 1f;
+            public float MotionScaleY = 1f;
+            public float MotionTiltDeg;
+            public bool IsMovingVisual;
 
             public UnitVisualHandle(
+                UnitClass unitClass,
                 Transform root,
                 Transform visualAnchor,
+                Transform bodyPivot,
+                SpriteRenderer groundShadowRenderer,
+                Vector3 baseShadowScale,
                 SpriteRenderer pedestalRenderer,
                 SpriteRenderer bodyRenderer,
                 bool hasCustomSprite,
+                SpriteRenderer hpBarRimRenderer,
+                SpriteRenderer hpBarBgRenderer,
                 Transform hpFillTransform,
                 SpriteRenderer hpFillRenderer,
                 float hpFillFullWidth,
@@ -174,16 +266,27 @@ namespace HexStrategy.App.View
                 SpriteRenderer guardBadgeRenderer,
                 SpriteRenderer readySkillEmblemRenderer,
                 float readySkillEmblemBaseScale,
+                MeshRenderer classLabelRenderer,
                 SpriteRenderer statusAuraRenderer,
                 float statusAuraBaseScale,
                 SpriteRenderer enrageAuraRenderer,
-                float enrageAuraBaseScale)
+                float enrageAuraBaseScale,
+                float footGroundY,
+                float idlePhaseOffset,
+                int initialFacingSign,
+                int initialHp)
             {
+                UnitClass = unitClass;
                 Root = root;
                 VisualAnchor = visualAnchor;
+                BodyPivot = bodyPivot;
+                GroundShadowRenderer = groundShadowRenderer;
+                BaseShadowScale = baseShadowScale;
                 PedestalRenderer = pedestalRenderer;
                 BodyRenderer = bodyRenderer;
                 HasCustomSprite = hasCustomSprite;
+                HpBarRimRenderer = hpBarRimRenderer;
+                HpBarBgRenderer = hpBarBgRenderer;
                 HpFillTransform = hpFillTransform;
                 HpFillRenderer = hpFillRenderer;
                 HpFillFullWidth = hpFillFullWidth;
@@ -192,10 +295,15 @@ namespace HexStrategy.App.View
                 GuardBadgeRenderer = guardBadgeRenderer;
                 ReadySkillEmblemRenderer = readySkillEmblemRenderer;
                 ReadySkillEmblemBaseScale = readySkillEmblemBaseScale;
+                ClassLabelRenderer = classLabelRenderer;
                 StatusAuraRenderer = statusAuraRenderer;
                 StatusAuraBaseScale = statusAuraBaseScale;
                 EnrageAuraRenderer = enrageAuraRenderer;
                 EnrageAuraBaseScale = enrageAuraBaseScale;
+                FootGroundY = footGroundY;
+                IdlePhaseOffset = idlePhaseOffset;
+                FacingSign = initialFacingSign >= 0 ? 1 : -1;
+                LastDisplayedHp = initialHp;
             }
         }
 
@@ -204,36 +312,51 @@ namespace HexStrategy.App.View
             public readonly string StructureId;
             public readonly Transform Root;
             public readonly Transform VisualAnchor;
+            public readonly SpriteRenderer GroundShadowRenderer;
+            public readonly SpriteRenderer PedestalRenderer;
             public readonly SpriteRenderer BodyRenderer;
+            public readonly SpriteRenderer HpBarRimRenderer;
+            public readonly SpriteRenderer HpBarBgRenderer;
             public readonly Transform HpFillTransform;
             public readonly SpriteRenderer HpFillRenderer;
             public readonly float HpFillFullWidth;
             public readonly float HpFillHeight;
             public readonly float HpBarY;
             public readonly TextMesh HpLabelMesh;
+            public readonly MeshRenderer HpLabelRenderer;
 
             public DefenseStructureVisualHandle(
                 string structureId,
                 Transform root,
                 Transform visualAnchor,
+                SpriteRenderer groundShadowRenderer,
+                SpriteRenderer pedestalRenderer,
                 SpriteRenderer bodyRenderer,
+                SpriteRenderer hpBarRimRenderer,
+                SpriteRenderer hpBarBgRenderer,
                 Transform hpFillTransform,
                 SpriteRenderer hpFillRenderer,
                 float hpFillFullWidth,
                 float hpFillHeight,
                 float hpBarY,
-                TextMesh hpLabelMesh)
+                TextMesh hpLabelMesh,
+                MeshRenderer hpLabelRenderer)
             {
                 StructureId = structureId;
                 Root = root;
                 VisualAnchor = visualAnchor;
+                GroundShadowRenderer = groundShadowRenderer;
+                PedestalRenderer = pedestalRenderer;
                 BodyRenderer = bodyRenderer;
+                HpBarRimRenderer = hpBarRimRenderer;
+                HpBarBgRenderer = hpBarBgRenderer;
                 HpFillTransform = hpFillTransform;
                 HpFillRenderer = hpFillRenderer;
                 HpFillFullWidth = hpFillFullWidth;
                 HpFillHeight = hpFillHeight;
                 HpBarY = hpBarY;
                 HpLabelMesh = hpLabelMesh;
+                HpLabelRenderer = hpLabelRenderer;
             }
         }
 
@@ -243,15 +366,29 @@ namespace HexStrategy.App.View
             public readonly Transform TargetTransform;
             public readonly List<Vector3> Waypoints;
             public readonly float StepDuration;
+            public readonly UnitClass UnitClass;
+            public readonly bool IsRetreatHop;
+            public readonly bool FacingLocked;
             public int SegmentIndex;
+            public int LastDustSegment = -1;
+            public int LastLandingDustSegment = -1;
             public float Elapsed;
 
-            public MoveAnimationState(string unitId, Transform targetTransform, List<Vector3> waypoints, float stepDuration)
+            public MoveAnimationState(
+                string unitId,
+                Transform targetTransform,
+                List<Vector3> waypoints,
+                float stepDuration,
+                UnitClass unitClass,
+                bool isRetreatHop = false)
             {
                 UnitId = unitId;
                 TargetTransform = targetTransform;
                 Waypoints = waypoints;
                 StepDuration = stepDuration;
+                UnitClass = unitClass;
+                IsRetreatHop = isRetreatHop;
+                FacingLocked = isRetreatHop;
             }
         }
 
@@ -281,7 +418,13 @@ namespace HexStrategy.App.View
             public readonly float RotationSpeedDeg;
             public readonly Color BaseColor;
             public readonly float Duration;
+            public readonly float Delay;
+            public readonly float ArcHeight;
+            public readonly bool AlignRotationToVelocity;
+            public readonly bool UseLinearPosition;
+            public readonly float AlphaFadeStart;
             public float Elapsed;
+            public Vector3 PreviousPos;
 
             public TransientSpriteVfxState(
                 Transform transform,
@@ -292,7 +435,12 @@ namespace HexStrategy.App.View
                 Vector3 endScale,
                 float rotationSpeedDeg,
                 Color baseColor,
-                float duration)
+                float duration,
+                float delay = 0f,
+                float arcHeight = 0f,
+                bool alignRotationToVelocity = false,
+                bool useLinearPosition = false,
+                float alphaFadeStart = 0.0f)
             {
                 Transform = transform;
                 Renderer = renderer;
@@ -302,7 +450,13 @@ namespace HexStrategy.App.View
                 EndScale = endScale;
                 RotationSpeedDeg = rotationSpeedDeg;
                 BaseColor = baseColor;
-                Duration = Mathf.Max(0.08f, duration);
+                Duration = Mathf.Max(0.06f, duration);
+                Delay = Mathf.Max(0f, delay);
+                ArcHeight = arcHeight;
+                AlignRotationToVelocity = alignRotationToVelocity;
+                UseLinearPosition = useLinearPosition;
+                AlphaFadeStart = Mathf.Clamp(alphaFadeStart, 0f, 0.95f);
+                PreviousPos = startPos;
             }
         }
 
@@ -320,7 +474,13 @@ namespace HexStrategy.App.View
             public readonly UnitMotionKind Kind;
             public readonly Vector3 Offset;
             public readonly float Amplitude;
+            public readonly float LeanAngleDeg;
+            public readonly float ScaleX;
+            public readonly float ScaleY;
             public readonly float Duration;
+            public readonly float WindupRatio;
+            public readonly float StrikeEndRatio;
+            public readonly float WindupPullbackRatio;
             public float Elapsed;
 
             private UnitMotionVfxState(
@@ -329,29 +489,84 @@ namespace HexStrategy.App.View
                 UnitMotionKind kind,
                 Vector3 offset,
                 float amplitude,
-                float duration)
+                float leanAngleDeg,
+                float scaleX,
+                float scaleY,
+                float duration,
+                float windupRatio = 0.28f,
+                float strikeEndRatio = 0.54f,
+                float windupPullbackRatio = 0.34f)
             {
                 UnitId = unitId;
                 Anchor = anchor;
                 Kind = kind;
                 Offset = offset;
                 Amplitude = amplitude;
+                LeanAngleDeg = leanAngleDeg;
+                ScaleX = scaleX;
+                ScaleY = scaleY;
                 Duration = Mathf.Max(0.08f, duration);
+                WindupRatio = Mathf.Clamp(windupRatio, 0.10f, 0.45f);
+                StrikeEndRatio = Mathf.Clamp(strikeEndRatio, WindupRatio + 0.12f, 0.85f);
+                WindupPullbackRatio = Mathf.Clamp(windupPullbackRatio, 0f, 0.80f);
             }
 
-            public static UnitMotionVfxState CreateLunge(string unitId, Transform anchor, Vector3 offset, float duration)
+            public static UnitMotionVfxState CreateLunge(
+                string unitId,
+                Transform anchor,
+                Vector3 offset,
+                float duration,
+                float leanAngleDeg = 0f,
+                float windupRatio = 0.28f,
+                float strikeEndRatio = 0.54f,
+                float windupPullbackRatio = 0.34f)
             {
-                return new UnitMotionVfxState(unitId, anchor, UnitMotionKind.Lunge, offset, 0f, duration);
+                return new UnitMotionVfxState(
+                    unitId,
+                    anchor,
+                    UnitMotionKind.Lunge,
+                    offset,
+                    amplitude: 0f,
+                    leanAngleDeg: leanAngleDeg,
+                    scaleX: 1.025f,
+                    scaleY: 0.975f,
+                    duration: duration,
+                    windupRatio: windupRatio,
+                    strikeEndRatio: strikeEndRatio,
+                    windupPullbackRatio: windupPullbackRatio);
             }
 
             public static UnitMotionVfxState CreateShake(string unitId, Transform anchor, float amplitude, float duration)
             {
-                return new UnitMotionVfxState(unitId, anchor, UnitMotionKind.Shake, Vector3.zero, amplitude, duration);
+                return new UnitMotionVfxState(
+                    unitId,
+                    anchor,
+                    UnitMotionKind.Shake,
+                    Vector3.zero,
+                    amplitude,
+                    leanAngleDeg: 0f,
+                    scaleX: 1.025f,
+                    scaleY: 0.975f,
+                    duration: duration);
             }
 
-            public static UnitMotionVfxState CreateThump(string unitId, Transform anchor, float peakScale, float duration)
+            public static UnitMotionVfxState CreateThump(
+                string unitId,
+                Transform anchor,
+                float peakScaleX,
+                float peakScaleY,
+                float duration)
             {
-                return new UnitMotionVfxState(unitId, anchor, UnitMotionKind.Thump, Vector3.zero, peakScale, duration);
+                return new UnitMotionVfxState(
+                    unitId,
+                    anchor,
+                    UnitMotionKind.Thump,
+                    Vector3.zero,
+                    amplitude: peakScaleY,
+                    leanAngleDeg: 0f,
+                    scaleX: peakScaleX,
+                    scaleY: peakScaleY,
+                    duration: duration);
             }
         }
 
@@ -359,14 +574,21 @@ namespace HexStrategy.App.View
         {
             public readonly Transform Transform;
             public readonly TextMesh TextMesh;
+            public readonly TextMesh ShadowMesh;
             public readonly float Lifetime;
             public readonly float BaseScale;
             public float Elapsed;
 
-            public FloatingTextState(Transform transform, TextMesh textMesh, float lifetime, float baseScale)
+            public FloatingTextState(
+                Transform transform,
+                TextMesh textMesh,
+                TextMesh shadowMesh,
+                float lifetime,
+                float baseScale)
             {
                 Transform = transform;
                 TextMesh = textMesh;
+                ShadowMesh = shadowMesh;
                 Lifetime = lifetime;
                 BaseScale = baseScale;
             }
