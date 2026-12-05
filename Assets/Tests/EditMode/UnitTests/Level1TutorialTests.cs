@@ -2,11 +2,16 @@ using System;
 using System.Collections.Generic;
 using HexStrategy.App.View;
 using HexStrategy.Core.Entities;
+using HexStrategy.Core.Interfaces;
 using HexStrategy.Core.Patterns;
 using HexStrategy.Core.Rules;
 using HexStrategy.Data;
+using HexStrategy.Tests.EditMode.Fakes;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 namespace HexStrategy.Tests.EditMode.UnitTests
 {
@@ -45,7 +50,7 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             session.RegisterUnit(unitFactory.CreateUnit("P02", Faction.Player, UnitClass.Archer, level1.PlayerSpawnTiles[1]));
 
             // Act
-            List<TutorialStepSpec> steps = Level1TutorialView.BuildStepsForSession(session);
+            List<TutorialStepSpec> steps = Level1TutorialView.BuildStepsForSession(session, balance);
             HudView.HelpSectionSpec[] helpCards = HudView.GetHelpSectionSpecs();
 
             // Assert — 8 steps (deployment -> first_move -> mp_attack_mechanic pointing to SelectedUnitMpBadge -> terrains -> skills)
@@ -81,7 +86,14 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             Assert.That(steps[5].BodyRichText, Does.Contain("không thể đi qua"));
 
             Assert.That(steps[6].TargetKind, Is.EqualTo(TutorialTargetKind.UnitSkillButtons));
-            Assert.That(steps[6].BodyRichText, Does.Contain("1 lần/trận").And.Contain("+2 HP").And.Contain("-1 MP"));
+            Assert.That(
+                steps[6].BodyRichText,
+                Does.Contain("+25 HP")
+                    .And.Contain("1 lần/trận")
+                    .And.Contain("chuột phải")
+                    .And.Contain("Skill 2"));
+            Assert.That(steps[6].BodyRichText, Does.Not.Contain("Chém 6 ô"));
+            Assert.That(steps[6].BodyRichText, Does.Not.Contain("Đâm 2 ô"));
 
             Assert.That(steps[7].TargetKind, Is.EqualTo(TutorialTargetKind.PlayerTacticalSkillButtons));
             Assert.That(steps[7].BodyRichText, Does.Contain("Pháo Bắn Đá").And.Contain("Mưa Tên Lửa"));
@@ -597,6 +609,287 @@ namespace HexStrategy.Tests.EditMode.UnitTests
                 UnityEngine.Object.DestroyImmediate(camGo);
                 UnityEngine.Object.DestroyImmediate(canvasGo);
             }
+        }
+
+        [Test]
+        public void Skill1HealSubtitle_ReadsDynamicallyFromBalanceConfig_IncludingCustomOverride()
+        {
+            // Arrange
+            BalanceConfig stdBalance = TestDataBuilder.CreateStandardBalance();
+            var customSkills = new Dictionary<string, SkillConfig>(stdBalance.Skills, StringComparer.Ordinal)
+            {
+                ["HealSkill"] = new SkillConfig(
+                    "HealSkill",
+                    SkillType.Heal,
+                    minRange: 0,
+                    maxRange: 1,
+                    cooldownTurns: 0,
+                    maxUsesPerBattle: 1,
+                    healAmount: 42)
+            };
+            var customBalance = new BalanceConfig(
+                stdBalance.SchemaVersion,
+                stdBalance.Combat,
+                stdBalance.Scoring,
+                stdBalance.Terrains,
+                customSkills,
+                stdBalance.Units,
+                stdBalance.PlayerTacticalSkills);
+            var customFactory = new UnitFactory(customBalance, new RuleEngine(customBalance));
+            Unit customSword = customFactory.CreateUnit("P01", Faction.Player, UnitClass.Sword, new HexCoord(0, 0));
+
+            // Act
+            string defaultSubtitle = HudView.FormatHealSubtitle(stdBalance);
+            string customSubtitle = HudView.FormatHealSubtitle(customBalance, customSword.Skills[0]);
+            int nullConfigAmount = HudView.ResolveHealAmount(null);
+
+            // Assert
+            Assert.That(defaultSubtitle, Is.EqualTo("Hồi +25 HP"));
+            Assert.That(customSubtitle, Is.EqualTo("Hồi +42 HP"));
+            Assert.That(nullConfigAmount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void SkillDetailTooltipModel_FormatsAllFivePlayerClassesAndTacticalSkillsDynamicallyFromConfig_AndReflectsCooldownState()
+        {
+            // Arrange
+            BalanceConfig stdBalance = TestDataBuilder.CreateStandardBalance();
+            BattleSession stdSession = TestDataBuilder.CreateEmptySession(stdBalance);
+            var stdFactory = new UnitFactory(stdBalance, new RuleEngine(stdBalance));
+
+            Unit sword = stdFactory.CreateUnit("P01", Faction.Player, UnitClass.Sword, new HexCoord(0, 0));
+            Unit axe = stdFactory.CreateUnit("P02", Faction.Player, UnitClass.Axe, new HexCoord(0, 1));
+            Unit lance = stdFactory.CreateUnit("P03", Faction.Player, UnitClass.Lance, new HexCoord(0, 2));
+            Unit shield = stdFactory.CreateUnit("P04", Faction.Player, UnitClass.Shield, new HexCoord(1, 0));
+            Unit archer = stdFactory.CreateUnit("P05", Faction.Player, UnitClass.Archer, new HexCoord(1, 1));
+            lance.Skills[1].RestoreState(cooldown: 3, usesUsed: 0);
+
+            var customSkills = new Dictionary<string, SkillConfig>(stdBalance.Skills, StringComparer.Ordinal)
+            {
+                ["BladeFocusSkill"] = new SkillConfig("BladeFocusSkill", SkillType.AttackBuff, 0, 0, 2, 0, attackBonusMultiplier: 0.50f, durationRounds: 1),
+                ["WhirlwindSkill"] = new SkillConfig("WhirlwindSkill", SkillType.Whirlwind, 0, 0, 4, 0, damageMultiplier: 0.85f, triggersCounter: false, healPerTargetHit: 5),
+                ["PiercingThrustSkill"] = new SkillConfig("PiercingThrustSkill", SkillType.PiercingThrust, 1, 2, 4, 0, damageMultiplier: 0.90f, lineLength: 2, triggersCounter: false, durationRounds: 1, movePointsPenalty: 2),
+                ["GuardSkill"] = new SkillConfig("GuardSkill", SkillType.Guard, 0, 0, 5, 0, aoeRadius: 1, damageReduction: 1.00f, durationRounds: 0, blockHits: 2),
+                ["RetreatShotSkill"] = new SkillConfig("RetreatShotSkill", SkillType.RetreatShot, 1, 2, 4, 0, damageMultiplier: 0.96f, retreatDistance: 3, triggersCounter: false)
+            };
+            var customBalance = new BalanceConfig(
+                stdBalance.SchemaVersion,
+                stdBalance.Combat,
+                stdBalance.Scoring,
+                stdBalance.Terrains,
+                customSkills,
+                stdBalance.Units,
+                stdBalance.PlayerTacticalSkills);
+            var customFactory = new UnitFactory(customBalance, new RuleEngine(customBalance));
+            Unit customSword = customFactory.CreateUnit("C01", Faction.Player, UnitClass.Sword, new HexCoord(2, 0));
+            Unit customAxe = customFactory.CreateUnit("C02", Faction.Player, UnitClass.Axe, new HexCoord(2, 1));
+            Unit customLance = customFactory.CreateUnit("C03", Faction.Player, UnitClass.Lance, new HexCoord(2, 2));
+            Unit customShield = customFactory.CreateUnit("C04", Faction.Player, UnitClass.Shield, new HexCoord(3, 0));
+            Unit customArcher = customFactory.CreateUnit("C05", Faction.Player, UnitClass.Archer, new HexCoord(3, 1));
+
+            // Act
+            SkillDetailTooltipModel swordModel = HudView.BuildSkillDetailTooltipModel(sword.Skills[1], sword, stdBalance);
+            SkillDetailTooltipModel axeModel = HudView.BuildSkillDetailTooltipModel(axe.Skills[1], axe, stdBalance);
+            SkillDetailTooltipModel lanceModel = HudView.BuildSkillDetailTooltipModel(lance.Skills[1], lance, stdBalance);
+            SkillDetailTooltipModel shieldModel = HudView.BuildSkillDetailTooltipModel(shield.Skills[1], shield, stdBalance);
+            SkillDetailTooltipModel archerModel = HudView.BuildSkillDetailTooltipModel(archer.Skills[1], archer, stdBalance);
+            SkillDetailTooltipModel stoneModel = HudView.BuildSkillDetailTooltipModel(stdSession.PlayerTacticalSkills[0], null, stdBalance);
+            SkillDetailTooltipModel fireModel = HudView.BuildSkillDetailTooltipModel(stdSession.PlayerTacticalSkills[1], null, stdBalance);
+
+            SkillDetailTooltipModel customSwordModel = HudView.BuildSkillDetailTooltipModel(customSword.Skills[1], customSword, customBalance);
+            SkillDetailTooltipModel customAxeModel = HudView.BuildSkillDetailTooltipModel(customAxe.Skills[1], customAxe, customBalance);
+            SkillDetailTooltipModel customLanceModel = HudView.BuildSkillDetailTooltipModel(customLance.Skills[1], customLance, customBalance);
+            SkillDetailTooltipModel customShieldModel = HudView.BuildSkillDetailTooltipModel(customShield.Skills[1], customShield, customBalance);
+            SkillDetailTooltipModel customArcherModel = HudView.BuildSkillDetailTooltipModel(customArcher.Skills[1], customArcher, customBalance);
+
+            // Assert — Standard balance values (100% matching balance.json)
+            Assert.That(swordModel.Title, Does.Contain("Kiếm sĩ"));
+            Assert.That(swordModel.BodyRichText, Does.Contain("+35% ATK").And.Contain("3 lượt"));
+            Assert.That(swordModel.StatusRichText, Does.Contain("Sẵn sàng"));
+
+            Assert.That(axeModel.Title, Does.Contain("Rìu chiến"));
+            Assert.That(axeModel.BodyRichText, Does.Contain("6 ô xung quanh").And.Contain("+2 HP").And.Contain("4 lượt"));
+            Assert.That(axeModel.StatusRichText, Does.Contain("Sẵn sàng"));
+
+            Assert.That(lanceModel.Title, Does.Contain("Thương binh"));
+            Assert.That(lanceModel.BodyRichText, Does.Contain("2 ô liên tiếp").And.Contain("-1 MP").And.Contain("4 lượt"));
+            Assert.That(lanceModel.StatusRichText, Does.Contain("Còn 3 lượt hồi"));
+
+            Assert.That(shieldModel.Title, Does.Contain("Hiệp sĩ Khiên"));
+            Assert.That(shieldModel.BodyRichText, Does.Contain("đỡ 1 đòn").And.Contain("quanh 1 ô").And.Contain("5 lượt"));
+            Assert.That(shieldModel.StatusRichText, Does.Contain("Sẵn sàng"));
+
+            Assert.That(archerModel.Title, Does.Contain("Cung thủ"));
+            Assert.That(archerModel.BodyRichText, Does.Contain("nhảy lùi tối đa 2 ô").And.Contain("1–2 ô").And.Contain("1–3 ô trên Đồi").And.Contain("4 lượt"));
+            Assert.That(archerModel.StatusRichText, Does.Contain("Sẵn sàng"));
+
+            Assert.That(stoneModel.BodyRichText, Does.Contain("26").And.Contain("1–6 ô").And.Contain("5 lượt"));
+            Assert.That(fireModel.BodyRichText, Does.Contain("21").And.Contain("1–7 ô").And.Contain("4 lượt"));
+
+            // Assert — Custom config values reflect dynamically without hardcoded numbers
+            Assert.That(customSwordModel.BodyRichText, Does.Contain("+50% ATK").And.Contain("2 lượt"));
+            Assert.That(customAxeModel.BodyRichText, Does.Contain("+5 HP"));
+            Assert.That(customLanceModel.BodyRichText, Does.Contain("-2 MP"));
+            Assert.That(customShieldModel.BodyRichText, Does.Contain("đỡ 2 đòn"));
+            Assert.That(customArcherModel.BodyRichText, Does.Contain("nhảy lùi tối đa 3 ô"));
+        }
+
+        [Test]
+        public void SkillButtonRightClick_OpensTooltipWithoutTriggeringSkillOrClearingSelection_AndClosesOnRetoggleUnitSwitchTurnChangeOrCancel()
+        {
+            // Arrange
+            BalanceConfig balance = TestDataBuilder.CreateStandardBalance();
+            BattleSession session = TestDataBuilder.CreateEmptySession(balance);
+            var factory = new UnitFactory(balance, new RuleEngine(balance));
+            Unit sword = factory.CreateUnit("P01", Faction.Player, UnitClass.Sword, new HexCoord(0, 0));
+            Unit axe = factory.CreateUnit("P02", Faction.Player, UnitClass.Axe, new HexCoord(0, 1));
+            session.RegisterUnit(sword);
+            session.RegisterUnit(axe);
+
+            var canvasGo = new GameObject("TestSkillHudCanvas", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster));
+            canvasGo.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            canvasGo.GetComponent<RectTransform>().sizeDelta = new Vector2(1920f, 1080f);
+
+            var battleHudGo = new GameObject("BattleHudPanel", typeof(RectTransform));
+            battleHudGo.transform.SetParent(canvasGo.transform, worldPositionStays: false);
+            RectTransform hudRt = battleHudGo.GetComponent<RectTransform>();
+            hudRt.anchorMin = Vector2.zero;
+            hudRt.anchorMax = Vector2.one;
+            hudRt.offsetMin = Vector2.zero;
+            hudRt.offsetMax = Vector2.zero;
+
+            var bottomBarGo = new GameObject("BottomBar", typeof(RectTransform));
+            bottomBarGo.transform.SetParent(battleHudGo.transform, worldPositionStays: false);
+            RectTransform botRt = bottomBarGo.GetComponent<RectTransform>();
+            botRt.anchorMin = new Vector2(0f, 0f);
+            botRt.anchorMax = new Vector2(1f, 0f);
+            botRt.pivot = new Vector2(0.5f, 0f);
+            botRt.sizeDelta = new Vector2(0f, 132f);
+
+            Button btnSkill1 = CreateTestSkillButton("BtnSkill1", bottomBarGo.transform, new Vector2(-100f, 66f));
+            Button btnSkill2 = CreateTestSkillButton("BtnSkill2", bottomBarGo.transform, new Vector2(100f, 66f));
+
+            var hudHostGo = new GameObject("TestHudViewHost");
+            try
+            {
+                var hud = hudHostGo.AddComponent<HudView>();
+                var so = new SerializedObject(hud);
+                so.FindProperty("_battleHudPanel").objectReferenceValue = battleHudGo;
+                so.FindProperty("_skill1Button").objectReferenceValue = btnSkill1;
+                so.FindProperty("_skill2Button").objectReferenceValue = btnSkill2;
+                so.ApplyModifiedPropertiesWithoutUndo();
+
+                int skillActivationCount = 0;
+                hud.OnSkillSlotClicked += _ => skillActivationCount++;
+                hud.BindBalanceConfig(balance);
+                hud.ShowBattleHud(session, "Màn 1");
+                hud.ShowSelectedUnit(sword, TerrainType.Plain);
+
+                Text healSubText = btnSkill1.transform.Find("SkillSubLabel")?.GetComponent<Text>();
+                SkillButtonRightClickHandler rightClickHandler = btnSkill2.GetComponent<SkillButtonRightClickHandler>();
+                Assert.That(healSubText, Is.Not.Null);
+                Assert.That(healSubText.text, Is.EqualTo("Hồi +25 HP"));
+                Assert.That(rightClickHandler, Is.Not.Null);
+
+                // Act 1: Right-click Skill 2 -> opens Sword Skill 2 tooltip WITHOUT firing OnSkillSlotClicked
+                rightClickHandler.OnPointerClick(new PointerEventData(null) { button = PointerEventData.InputButton.Right });
+
+                // Assert 1
+                Assert.That(skillActivationCount, Is.EqualTo(0));
+                Assert.That(hud.IsSkillDetailTooltipOpen, Is.True);
+                Assert.That(hud.ActiveSkillDetailTooltipBody, Does.Contain("+35% ATK"));
+                Assert.That(hud.ActiveSkillDetailTooltipStatus, Does.Contain("Sẵn sàng"));
+
+                // Act 2: Second right-click on Skill 2 toggles tooltip closed
+                rightClickHandler.OnPointerClick(new PointerEventData(null) { button = PointerEventData.InputButton.Right });
+                Assert.That(hud.IsSkillDetailTooltipOpen, Is.False);
+
+                // Act 3: Reopen then dismiss via ConsumeSkillDetailTooltipOnCancel
+                rightClickHandler.OnPointerClick(new PointerEventData(null) { button = PointerEventData.InputButton.Right });
+                Assert.That(hud.IsSkillDetailTooltipOpen, Is.True);
+                bool consumedCancel = hud.ConsumeSkillDetailTooltipOnCancel();
+                Assert.That(consumedCancel, Is.True);
+                Assert.That(hud.IsSkillDetailTooltipOpen, Is.False);
+
+                // Act 4: Reopen then switch selected unit -> tooltip closes; right-clicking again shows Axe's Skill 2
+                rightClickHandler.OnPointerClick(new PointerEventData(null) { button = PointerEventData.InputButton.Right });
+                Assert.That(hud.IsSkillDetailTooltipOpen, Is.True);
+                hud.ShowSelectedUnit(axe, TerrainType.Plain);
+                Assert.That(hud.IsSkillDetailTooltipOpen, Is.False);
+
+                rightClickHandler.OnPointerClick(new PointerEventData(null) { button = PointerEventData.InputButton.Right });
+                Assert.That(hud.IsSkillDetailTooltipOpen, Is.True);
+                Assert.That(hud.ActiveSkillDetailTooltipBody, Does.Contain("6 ô xung quanh").And.Contain("+2 HP"));
+
+                // Act 5: Turn change closes tooltip
+                hud.OnTurnChanged(2, TurnPhase.EnemyPhase);
+                Assert.That(hud.IsSkillDetailTooltipOpen, Is.False);
+                Assert.That(skillActivationCount, Is.EqualTo(0));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(hudHostGo);
+                UnityEngine.Object.DestroyImmediate(canvasGo);
+            }
+        }
+
+        [Test]
+        public void ComputeSkillDetailTooltipAnchoredPosition_ClampsInsideViewportAboveButton()
+        {
+            // Arrange
+            var containerBounds = Rect.MinMaxRect(-960f, -540f, 960f, 540f);
+            var rightEdgeButton = Rect.MinMaxRect(780f, -526f, 958f, -422f);
+            var normalButton = Rect.MinMaxRect(-80f, -526f, 98f, -422f);
+            var tooltipSize = new Vector2(436f, 220f);
+
+            // Hand calculation:
+            // maxX = 960 - 16 - (436 / 2) = 726; rightEdgeButton.center.x = 869 -> clamped to 726.
+            // y = -422 + 14 = -408; (-408 + 220 = -188) <= (540 - 104 = 436) -> stays -408.
+            const float expectedClampedRightX = 726f;
+            const float expectedNormalX = 9f;
+            const float expectedY = -408f;
+
+            // Act
+            Vector2 clampedRightPos = HudView.ComputeSkillDetailTooltipAnchoredPosition(
+                containerBounds,
+                rightEdgeButton,
+                tooltipSize,
+                topBarSafeCut: 104f,
+                edgePadding: 16f,
+                gapAboveButton: 14f);
+            Vector2 normalPos = HudView.ComputeSkillDetailTooltipAnchoredPosition(
+                containerBounds,
+                normalButton,
+                tooltipSize,
+                topBarSafeCut: 104f,
+                edgePadding: 16f,
+                gapAboveButton: 14f);
+
+            // Assert
+            Assert.That(clampedRightPos.x, Is.EqualTo(expectedClampedRightX).Within(0.01f));
+            Assert.That(clampedRightPos.y, Is.EqualTo(expectedY).Within(0.01f));
+            Assert.That(normalPos.x, Is.EqualTo(expectedNormalX).Within(0.01f));
+            Assert.That(normalPos.y, Is.EqualTo(expectedY).Within(0.01f));
+        }
+
+        private static Button CreateTestSkillButton(string name, Transform parent, Vector2 anchoredPos)
+        {
+            var btnGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+            btnGo.transform.SetParent(parent, worldPositionStays: false);
+            RectTransform rt = btnGo.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0f);
+            rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = anchoredPos;
+            rt.sizeDelta = new Vector2(178f, 104f);
+
+            var labelGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            labelGo.transform.SetParent(btnGo.transform, worldPositionStays: false);
+            Text label = labelGo.GetComponent<Text>();
+            label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            label.text = name;
+
+            return btnGo.GetComponent<Button>();
         }
     }
 }

@@ -325,7 +325,7 @@ namespace HexStrategy.App.View
             return ProceduralHexSpriteFactory.GenerateTutorialHandPointerPixels(size);
         }
 
-        public static List<TutorialStepSpec> BuildStepsForSession(BattleSession session)
+        public static List<TutorialStepSpec> BuildStepsForSession(BattleSession session, BalanceConfig balanceConfig = null)
         {
             var steps = new List<TutorialStepSpec>(8);
             if (session == null || session.LevelIndex != 1)
@@ -424,6 +424,12 @@ namespace HexStrategy.App.View
                     cardHeight: 244f));
             }
 
+            int healAmount = HudView.ResolveHealAmount(balanceConfig);
+            if (healAmount <= 0)
+            {
+                healAmount = 25;
+            }
+
             // Step 7: Unit Skills [1] & [2]
             steps.Add(new TutorialStepSpec(
                 stepId: "unit_skills",
@@ -433,9 +439,9 @@ namespace HexStrategy.App.View
                 title: "KỸ NĂNG ĐƠN VỊ [1] & [2]",
                 bodyRichText:
                     "Chọn quân phe ta rồi bấm ô kỹ năng (hoặc phím <b>1 / 2</b>):\n" +
-                    "• <b>Skill 1 [1] Hồi máu (+25 HP):</b> tối đa <b>1 lần/trận</b> cho bản thân hoặc đồng minh đứng cạnh.\n" +
-                    "• <b>Skill 2 [2]:</b> Kiếm (+35% ATK đánh ngay), Rìu (Chém 6 ô, hồi +2 HP/địch), Thương (Đâm 2 ô, -1 MP địch), Khiên (Đỡ 1 đòn quanh 1 ô), Cung (Bắn & nhảy lùi).",
-                cardHeight: 314f));
+                    $"• <b>Skill 1 [1]:</b> Hồi <b>+{healAmount} HP</b> (<b>1 lần/trận</b> cho bản thân hoặc đồng minh đứng cạnh).\n" +
+                    "• <b>Skill 2 [2]:</b> Kỹ năng riêng của từng binh chủng — <color=#FFE066><b>Bấm chuột phải vào ô Skill 2 bất cứ lúc nào trong trận để xem chi tiết thông số kỹ năng của quân đang chọn.</b></color>",
+                cardHeight: 282f));
 
             // Step 8: Player Tactical Skills [3] & [4]
             steps.Add(new TutorialStepSpec(
@@ -581,7 +587,8 @@ namespace HexStrategy.App.View
             ApplyProceduralSprites();
 
             _steps.Clear();
-            _steps.AddRange(BuildStepsForSession(session));
+            BalanceConfig balanceConfig = _hudView != null ? _hudView.BoundBalanceConfig : null;
+            _steps.AddRange(BuildStepsForSession(session, balanceConfig));
             if (_steps.Count == 0)
             {
                 ClearAndHide();

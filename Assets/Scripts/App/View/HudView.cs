@@ -139,6 +139,14 @@ namespace HexStrategy.App.View
         [SerializeField] private Image _skill2Icon;
         [SerializeField] private Image _tacticalSkill1Icon;
         [SerializeField] private Image _tacticalSkill2Icon;
+        [SerializeField] private Text _skill1HealInfoText;
+        [SerializeField] private Text _skill2HintText;
+        [SerializeField] private GameObject _skillDetailTooltipPanel;
+        [SerializeField] private RectTransform _skillDetailTooltipRect;
+        [SerializeField] private Image _skillDetailTooltipIcon;
+        [SerializeField] private Text _skillDetailTooltipTitleText;
+        [SerializeField] private Text _skillDetailTooltipBodyText;
+        [SerializeField] private Text _skillDetailTooltipStatusText;
 
         [Header("Notification Timing")]
         [SerializeField] private float _notificationDuration = 3.5f;
@@ -202,6 +210,7 @@ namespace HexStrategy.App.View
         private GameObject _startupErrorPanel;
         private Text _startupErrorBodyText;
         private string _lastStartupErrorMessage = string.Empty;
+        private Unit _inspectedUnit;
 
         public event Action OnNewCampaignClicked;
         public event Action OnContinueCampaignClicked;
@@ -248,6 +257,7 @@ namespace HexStrategy.App.View
 
         public AppScreenState CurrentScreen => _currentScreen;
         public string CurrentPlayerName => _currentPlayerName;
+        internal BalanceConfig BoundBalanceConfig => _balanceConfig;
         public string LastNotification => _lastNotification;
         public string LastStartupErrorMessage => _lastStartupErrorMessage;
         public float LastNotificationDuration => _lastNotificationDuration;
@@ -312,6 +322,7 @@ namespace HexStrategy.App.View
             _isSettingsModalOpen = false;
             _isDifficultyModalOpen = false;
             _isPlayerNameModalOpen = false;
+            _isSkillDetailTooltipOpen = false;
             SetActiveSafe(_helpReferencePanel, false);
             SetActiveSafe(_saveLoadModalPanel, false);
             SetActiveSafe(_settingsModalPanel, false);
@@ -319,11 +330,13 @@ namespace HexStrategy.App.View
             SetActiveSafe(_playerNameModalPanel, false);
             SetActiveSafe(_combatPreviewPanel, false);
             SetActiveSafe(_notificationPanel, false);
+            SetActiveSafe(_skillDetailTooltipPanel, false);
             ApplyMinimalistUiThemeFallback();
         }
 
         private void OnDestroy()
         {
+            UnbindSkillRightClickHandlers();
             if (_fallbackSprites != null)
             {
                 _fallbackSprites.Dispose();
@@ -339,6 +352,8 @@ namespace HexStrategy.App.View
 
         private void Update()
         {
+            PollSkillDetailTooltipDismiss();
+
             if (!_isAiActionBannerActive && _notificationTimer > 0f)
             {
                 _notificationTimer -= Time.unscaledDeltaTime;
@@ -364,6 +379,11 @@ namespace HexStrategy.App.View
         public void BindBalanceConfig(BalanceConfig balanceConfig)
         {
             _balanceConfig = balanceConfig;
+            bool canAct = _inspectedUnit != null &&
+                          _inspectedUnit.IsAlive &&
+                          _inspectedUnit.Faction == Faction.Player &&
+                          !_inspectedUnit.HasActed;
+            RefreshSkill1HealSubtitle(_inspectedUnit, canAct);
         }
 
         public void SetPlayerName(string playerName)
@@ -380,6 +400,7 @@ namespace HexStrategy.App.View
             HideSettingsModal();
             HideDifficultyModal();
             HidePlayerNameModal();
+            HideSkillDetailTooltip();
             ShowAiActionBanner(null);
             SetScreen(AppScreenState.MainMenu);
             HideLegacyMainMenuSubtitle();
@@ -507,6 +528,7 @@ namespace HexStrategy.App.View
         public void ShowSquadPrep(LevelDefinition level, int unlockedLevelIndex, IReadOnlyList<SquadSlotSelection> currentSelections)
         {
             HideDifficultyModal();
+            HideSkillDetailTooltip();
             ShowAiActionBanner(null);
             SetScreen(AppScreenState.SquadPrep);
             _prepLevel = level;
@@ -536,6 +558,7 @@ namespace HexStrategy.App.View
 
         public void ShowBattleHud(BattleSession session, string levelTitle)
         {
+            HideSkillDetailTooltip();
             SetScreen(AppScreenState.Battle);
             _activeSession = session;
             _activeLevelTitle = levelTitle ?? string.Empty;
@@ -587,6 +610,7 @@ namespace HexStrategy.App.View
         {
             if (paused)
             {
+                HideSkillDetailTooltip();
                 EnsurePauseOverlaySquadPrepButtonBound();
                 SetScreen(AppScreenState.Paused);
                 RefreshAudioButtonStates(_lastBgmMuted, _lastSfxMuted);
@@ -603,10 +627,12 @@ namespace HexStrategy.App.View
             _activeSession = null;
             _activeLevelTitle = string.Empty;
             _activeMaxTurnLimit = 0;
+            _inspectedUnit = null;
             _skillReadyFlashTimer = 0f;
             _isSkill2RecentlyReady = false;
             _isTactical1RecentlyReady = false;
             _isTactical2RecentlyReady = false;
+            HideSkillDetailTooltip();
             HideSaveLoadModal();
             ShowAiActionBanner(null);
             HideCombatPreview();
@@ -738,6 +764,19 @@ namespace HexStrategy.App.View
 
         public void ShowSelectedUnit(Unit unit, TerrainType currentTerrain)
         {
+            if (_isSkillDetailTooltipOpen && _activeTooltipSource == SkillTooltipSource.UnitSkill2)
+            {
+                bool samePlayerUnit = unit != null &&
+                                      _inspectedUnit != null &&
+                                      string.Equals(unit.Id, _inspectedUnit.Id, StringComparison.Ordinal) &&
+                                      unit.Faction == Faction.Player;
+                if (!samePlayerUnit)
+                {
+                    HideSkillDetailTooltip();
+                }
+            }
+
+            _inspectedUnit = unit;
             UpdateSkillButtons(unit);
             EnsureSelectedUnitMpGaugeBound();
 
@@ -832,6 +871,8 @@ namespace HexStrategy.App.View
 
         public void ShowDefenseStructureInfo(DefenseStructure structure, HexTile tile)
         {
+            _inspectedUnit = null;
+            HideSkillDetailTooltip();
             UpdateSkillButtons(null);
             EnsureSelectedUnitMpGaugeBound();
             SetSelectedUnitMpGaugeVisible(false);
@@ -1402,11 +1443,35 @@ namespace HexStrategy.App.View
         public void TriggerLoad() => OnLoadClicked?.Invoke();
         public void TriggerRestart() => OnRestartClicked?.Invoke();
         public void TriggerNextLevel() => OnNextLevelClicked?.Invoke();
-        public void TriggerEndTurn() => OnEndTurnClicked?.Invoke();
-        public void TriggerWait() => OnWaitClicked?.Invoke();
-        public void TriggerCycleNextUnit() => OnCycleUnitClicked?.Invoke();
-        public void TriggerSkillSlot(int slotIndex) => OnSkillSlotClicked?.Invoke(slotIndex);
-        public void TriggerTacticalSkillSlot(int slotIndex) => OnTacticalSkillSlotClicked?.Invoke(slotIndex);
+        public void TriggerEndTurn()
+        {
+            HideSkillDetailTooltip();
+            OnEndTurnClicked?.Invoke();
+        }
+
+        public void TriggerWait()
+        {
+            HideSkillDetailTooltip();
+            OnWaitClicked?.Invoke();
+        }
+
+        public void TriggerCycleNextUnit()
+        {
+            HideSkillDetailTooltip();
+            OnCycleUnitClicked?.Invoke();
+        }
+
+        public void TriggerSkillSlot(int slotIndex)
+        {
+            HideSkillDetailTooltip();
+            OnSkillSlotClicked?.Invoke(slotIndex);
+        }
+
+        public void TriggerTacticalSkillSlot(int slotIndex)
+        {
+            HideSkillDetailTooltip();
+            OnTacticalSkillSlotClicked?.Invoke(slotIndex);
+        }
         public void TriggerRetryBootstrap() => OnRetryBootstrapClicked?.Invoke();
         public void TriggerResetHighScores() => OnResetHighScoresClicked?.Invoke();
         public void TriggerResetActiveLevelHighScores() => OnResetHighScoresForLevelClicked?.Invoke($"level_{_activeHighScoreTabLevelIndex:D2}");
@@ -1421,11 +1486,13 @@ namespace HexStrategy.App.View
         // --- IGameObserver Implementation ---
         public void OnUnitMoved(string unitId, IReadOnlyList<HexCoord> path)
         {
+            HideSkillDetailTooltip();
             HideCombatPreview();
         }
 
         public void OnUnitDamaged(string attackerId, string targetId, int damage, bool isCounter, bool isFlanking)
         {
+            HideSkillDetailTooltip();
             HideCombatPreview();
             if (_activeSession != null &&
                 _activeSession.DefenseStructure != null &&
@@ -1437,6 +1504,7 @@ namespace HexStrategy.App.View
 
         public void OnSkillUsed(string casterId, SkillType skillType, HexCoord targetCoord)
         {
+            HideSkillDetailTooltip();
             HideCombatPreview();
             RefreshTacticalSkillButtons(_activeSession, null);
         }
@@ -1456,6 +1524,7 @@ namespace HexStrategy.App.View
 
         public void OnTurnChanged(int round, TurnPhase phase)
         {
+            HideSkillDetailTooltip();
             UpdateTurnHeader(round, phase, _activeMaxTurnLimit);
             UpdateEndTurnButtonLabel(phase);
             UpdateObjectiveHeader();
@@ -1482,6 +1551,7 @@ namespace HexStrategy.App.View
 
         public void OnBattleEnded(BattleOutcome outcome, ScoreBreakdown breakdown)
         {
+            HideSkillDetailTooltip();
             ShowAiActionBanner(null);
             HideCombatPreview();
         }
@@ -1590,6 +1660,8 @@ namespace HexStrategy.App.View
             bool canAct = unit != null && unit.IsAlive && unit.Faction == Faction.Player && !unit.HasActed;
             UpdateSingleSkillButton(_skill1Button, _skill1Icon, null, unit, 0, canAct, out _);
             UpdateSingleSkillButton(_skill2Button, _skill2Icon, _skill2ReadyGlow, unit, 1, canAct, out _isSkill2RecentlyReady);
+            RefreshSkill1HealSubtitle(unit, canAct);
+            RefreshSkill2HintSubtitle(unit);
         }
 
         private void UpdateSingleSkillButton(
@@ -1607,7 +1679,7 @@ namespace HexStrategy.App.View
                 return;
             }
 
-            Text label = button.GetComponentInChildren<Text>();
+            Text label = FindPrimaryButtonLabel(button);
             if (unit != null && slotIndex < unit.Skills.Count)
             {
                 ISkill skill = unit.Skills[slotIndex];

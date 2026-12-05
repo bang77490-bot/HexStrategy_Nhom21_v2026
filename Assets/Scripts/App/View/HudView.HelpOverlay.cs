@@ -68,7 +68,7 @@ namespace HexStrategy.App.View
                     "Card_ControlsHotkeys",
                     "IV. ĐIỀU KHIỂN & PHÍM TẮT WINDOWS",
                     "<color=#F2A66B><b>• Chuột trái (LMB):</b></color> Chọn quân / Di chuyển (ô xanh) / Tấn công (ô đỏ hoặc cam Flank) / Dùng kỹ năng (ô tím).\n" +
-                    "<color=#F2A66B><b>• Chuột phải (RMB):</b></color> Hủy chọn đơn vị hoặc hủy chế độ chọn mục tiêu kỹ năng.\n" +
+                    "<color=#F2A66B><b>• Chuột phải (RMB):</b></color> Bấm vào ô Skill 2 / [3] / [4] để xem chi tiết thông số kỹ năng; bấm ngoài bản đồ để hủy chọn đơn vị hoặc hủy chế độ chọn mục tiêu.\n" +
                     "<color=#F2A66B><b>• WASD / Mũi tên:</b></color> Di chuyển Camera  |  <color=#F2A66B><b>Cuộn chuột (Scroll):</b></color> Phóng to / thu nhỏ.\n" +
                     "<color=#F2A66B><b>• Tab:</b></color> Đổi nhanh sang đơn vị đồng minh tiếp theo chưa hành động.\n" +
                     "<color=#F2A66B><b>• Phím 1 / 2:</b></color> Bật Skill 1 (Heal) / Skill 2 riêng của đơn vị đang chọn.\n" +
@@ -86,6 +86,11 @@ namespace HexStrategy.App.View
         {
             _isHelpVisible = !_isHelpVisible;
             OnUiFeedbackClicked?.Invoke();
+            if (_isHelpVisible)
+            {
+                HideSkillDetailTooltip();
+            }
+
             if (_helpReferencePanel != null)
             {
                 if (_isHelpVisible)

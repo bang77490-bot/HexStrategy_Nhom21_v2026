@@ -243,6 +243,10 @@ namespace HexStrategy.App.View
             EnsureSingleSkillReadyGlow(_skill2Button, ref _skill2ReadyGlow);
             EnsureSingleSkillReadyGlow(_tacticalSkill1Button, ref _tacticalSkill1ReadyGlow);
             EnsureSingleSkillReadyGlow(_tacticalSkill2Button, ref _tacticalSkill2ReadyGlow);
+
+            EnsureSkill1HealSubtitleBound();
+            EnsureSkill2HintBound();
+            EnsureSkillRightClickHandlersBound();
         }
 
         private void EnsureSingleSkillReadyGlow(Button button, ref Image glowRef)
@@ -344,7 +348,7 @@ namespace HexStrategy.App.View
                     iconRef.preserveAspect = true;
                     iconRef.raycastTarget = false;
 
-                    Text label = button.GetComponentInChildren<Text>();
+                    Text label = FindPrimaryButtonLabel(button);
                     if (label != null)
                     {
                         RectTransform lrt = label.rectTransform;
@@ -422,7 +426,7 @@ namespace HexStrategy.App.View
             }
 
             bool isRecentlyReady = false;
-            Text label = button.GetComponentInChildren<Text>();
+            Text label = FindPrimaryButtonLabel(button);
             if (tacticalSkills != null && index < tacticalSkills.Count)
             {
                 ISkill skill = tacticalSkills[index];

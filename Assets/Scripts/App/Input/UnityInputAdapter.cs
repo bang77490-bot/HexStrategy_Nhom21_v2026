@@ -131,7 +131,8 @@ namespace HexStrategy.App.Input
 
         private void HandleActionHotkeys()
         {
-            if (WasRightMousePressedThisFrame())
+            bool isPointerOverUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+            if (WasRightMousePressedThisFrame() && !isPointerOverUi)
             {
                 OnCancelRequested?.Invoke();
             }

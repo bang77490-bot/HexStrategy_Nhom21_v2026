@@ -284,6 +284,7 @@ namespace HexStrategy.App.Bootstrap
                 return;
             }
 
+            _hudView?.HideSkillDetailTooltip();
             if (_turnManager.Session.CurrentPhase == TurnPhase.SquadPrep)
             {
                 EnqueueOrExecute(BattleCommand.CreateConfirmDeployment());
@@ -300,6 +301,7 @@ namespace HexStrategy.App.Bootstrap
                 return;
             }
 
+            _hudView?.HideSkillDetailTooltip();
             BattleSession session = _turnManager.Session;
             if (session.CurrentPhase != TurnPhase.PlayerPhase)
             {
@@ -353,6 +355,7 @@ namespace HexStrategy.App.Bootstrap
                 return;
             }
 
+            _hudView?.HideSkillDetailTooltip();
             if (string.IsNullOrEmpty(_selectedUnitId))
             {
                 _hudView?.ShowNotification("Hãy chọn 1 đơn vị đồng minh trước khi dùng lệnh Chờ.");
@@ -369,6 +372,7 @@ namespace HexStrategy.App.Bootstrap
                 return;
             }
 
+            _hudView?.HideSkillDetailTooltip();
             if (string.IsNullOrEmpty(_selectedUnitId))
             {
                 _hudView?.ShowNotification("Hãy chọn 1 đơn vị đồng minh trước khi dùng kỹ năng.");
@@ -423,6 +427,7 @@ namespace HexStrategy.App.Bootstrap
                 return;
             }
 
+            _hudView?.HideSkillDetailTooltip();
             IReadOnlyList<Unit> alivePlayers = _turnManager.Session.GetAliveUnits(Faction.Player);
             var readyUnits = new List<Unit>();
             for (int i = 0; i < alivePlayers.Count; i++)
@@ -776,6 +781,12 @@ namespace HexStrategy.App.Bootstrap
 
         private void HandleCancelRequested()
         {
+            if (_hudView != null && _hudView.ConsumeSkillDetailTooltipOnCancel())
+            {
+                _audioController?.PlayUiClick();
+                return;
+            }
+
             if (!string.IsNullOrEmpty(_activeTacticalSkillId))
             {
                 _activeTacticalSkillId = null;
@@ -806,6 +817,13 @@ namespace HexStrategy.App.Bootstrap
             if (_hudView != null && _hudView.IsSaveLoadModalOpen)
             {
                 _hudView.TriggerCancelSaveLoadModal();
+                return;
+            }
+
+            if (_hudView != null && _hudView.IsSkillDetailTooltipOpen)
+            {
+                _hudView.HideSkillDetailTooltip();
+                _audioController?.PlayUiClick();
                 return;
             }
 

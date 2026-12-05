@@ -4,6 +4,7 @@ using HexStrategy.App.Bootstrap;
 using HexStrategy.App.Input;
 using HexStrategy.App.View;
 using HexStrategy.Core.Entities;
+using HexStrategy.Core.Exceptions;
 using HexStrategy.Data;
 using UnityEditor;
 using UnityEditor.Events;
@@ -168,6 +169,14 @@ namespace HexStrategy.App.Editor
             public Image Skill2Icon;
             public Image TacticalSkill1Icon;
             public Image TacticalSkill2Icon;
+            public Text Skill1HealInfoText;
+            public Text Skill2HintText;
+            public GameObject SkillDetailTooltipPanel;
+            public RectTransform SkillDetailTooltipRect;
+            public Image SkillDetailTooltipIcon;
+            public Text SkillDetailTooltipTitleText;
+            public Text SkillDetailTooltipBodyText;
+            public Text SkillDetailTooltipStatusText;
 
             // Level 1 Interactive Tutorial Overlay refs
             public GameObject TutorialOverlayRoot;
@@ -942,25 +951,45 @@ namespace HexStrategy.App.Editor
             Button btnCycle = CreateFixedWidthButton("BtnCycleUnit", bottomBar.transform, font, "Đổi quân\n[Tab]", UiSpriteKind.ButtonStandard, 17, width: 118f);
             BindVoid(btnCycle, hud.TriggerCycleNextUnit);
 
+            BalanceConfig editorBalance = TryLoadEditorBalanceConfig();
+            string healSubtitle = HudView.FormatHealSubtitle(editorBalance);
+
             Button btnSkill1 = CreateFixedWidthSkillButton("BtnSkill1", bottomBar.transform, font, "Kỹ năng 1 [1]\n(Trống)", UiSpriteKind.ButtonBronze, 15, width: 178f, out Image skill1Icon);
             BindInt(btnSkill1, hud.TriggerSkillSlot, 0);
             refs.Skill1Button = btnSkill1;
             refs.Skill1Icon = skill1Icon;
+            refs.Skill1HealInfoText = AttachSkillSubLabel(
+                btnSkill1,
+                healSubtitle,
+                font,
+                fontSize: 13,
+                FontStyle.Bold,
+                new Color(0.56f, 0.95f, 0.66f, 1.0f));
 
             Button btnSkill2 = CreateFixedWidthSkillButton("BtnSkill2", bottomBar.transform, font, "Kỹ năng 2 [2]\n(Trống)", UiSpriteKind.ButtonBronze, 15, width: 178f, out Image skill2Icon);
             BindInt(btnSkill2, hud.TriggerSkillSlot, 1);
             refs.Skill2Button = btnSkill2;
             refs.Skill2Icon = skill2Icon;
+            refs.Skill2HintText = AttachSkillSubLabel(
+                btnSkill2,
+                "Chuột phải: Xem chi tiết",
+                font,
+                fontSize: 11,
+                FontStyle.Italic,
+                new Color(0.95f, 0.85f, 0.58f, 0.94f));
+            GetOrAddComponent<SkillButtonRightClickHandler>(btnSkill2.gameObject);
             refs.Skill2ReadyGlow = CreateSkillReadyGlowOverlay(btnSkill2);
 
             Button btnTactical1 = CreateFixedWidthSkillButton("BtnTacticalSkill1", bottomBar.transform, font, "[3] Pháo Bắn Đá\n(Sẵn sàng)", UiSpriteKind.ButtonIron, 15, width: 184f, out Image tac1Icon);
             BindInt(btnTactical1, hud.TriggerTacticalSkillSlot, 0);
+            GetOrAddComponent<SkillButtonRightClickHandler>(btnTactical1.gameObject);
             refs.TacticalSkill1Button = btnTactical1;
             refs.TacticalSkill1Icon = tac1Icon;
             refs.TacticalSkill1ReadyGlow = CreateSkillReadyGlowOverlay(btnTactical1);
 
             Button btnTactical2 = CreateFixedWidthSkillButton("BtnTacticalSkill2", bottomBar.transform, font, "[4] Mưa Tên Lửa\n(Sẵn sàng)", UiSpriteKind.ButtonCrimson, 15, width: 184f, out Image tac2Icon);
             BindInt(btnTactical2, hud.TriggerTacticalSkillSlot, 1);
+            GetOrAddComponent<SkillButtonRightClickHandler>(btnTactical2.gameObject);
             refs.TacticalSkill2Button = btnTactical2;
             refs.TacticalSkill2Icon = tac2Icon;
             refs.TacticalSkill2ReadyGlow = CreateSkillReadyGlowOverlay(btnTactical2);
@@ -972,7 +1001,231 @@ namespace HexStrategy.App.Editor
             BindVoid(btnEndTurn, hud.TriggerEndTurn);
             refs.EndTurnButton = btnEndTurn;
 
+            BuildSkillDetailTooltipPanel(panel.transform, font, refs);
+
             panel.SetActive(false);
+        }
+
+        private static BalanceConfig TryLoadEditorBalanceConfig()
+        {
+            try
+            {
+                return new JsonBalanceLoader(Application.streamingAssetsPath).LoadBalanceConfig();
+            }
+            catch (InvalidLevelDataException ex)
+            {
+                Debug.LogWarning($"[IronHexSceneUiBuilder] Could not read balance.json while building UI: {ex.Message}");
+                return null;
+            }
+        }
+
+        private static Text AttachSkillSubLabel(
+            Button skillButton,
+            string text,
+            Font font,
+            int fontSize,
+            FontStyle fontStyle,
+            Color color)
+        {
+            if (skillButton == null)
+            {
+                return null;
+            }
+
+            Transform iconTf = skillButton.transform.Find("SkillIcon");
+            if (iconTf is RectTransform irt)
+            {
+                irt.anchoredPosition = new Vector2(8f, 10f);
+                irt.sizeDelta = new Vector2(42f, 42f);
+            }
+
+            Transform labelTf = skillButton.transform.Find("Label");
+            if (labelTf is RectTransform lrt)
+            {
+                lrt.anchorMin = new Vector2(0f, 0.27f);
+                lrt.anchorMax = new Vector2(1f, 1f);
+                lrt.offsetMin = new Vector2(54f, 0f);
+                lrt.offsetMax = new Vector2(-6f, -4f);
+            }
+
+            var subGo = new GameObject("SkillSubLabel", typeof(RectTransform), typeof(Text));
+            subGo.transform.SetParent(skillButton.transform, worldPositionStays: false);
+
+            RectTransform srt = subGo.GetComponent<RectTransform>();
+            srt.anchorMin = new Vector2(0f, 0f);
+            srt.anchorMax = new Vector2(1f, 0.27f);
+            srt.offsetMin = new Vector2(8f, 4f);
+            srt.offsetMax = new Vector2(-8f, 0f);
+
+            Text subTxt = subGo.GetComponent<Text>();
+            subTxt.font = font;
+            subTxt.text = text ?? string.Empty;
+            subTxt.fontSize = fontSize;
+            subTxt.fontStyle = fontStyle;
+            subTxt.color = color;
+            subTxt.alignment = TextAnchor.MiddleCenter;
+            subTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            subTxt.verticalOverflow = VerticalWrapMode.Overflow;
+            subTxt.raycastTarget = false;
+
+            Shadow subShadow = subGo.AddComponent<Shadow>();
+            subShadow.effectColor = HudView.ColMedievalTextShadow;
+            subShadow.effectDistance = new Vector2(1.0f, -1.2f);
+
+            return subTxt;
+        }
+
+        private static void BuildSkillDetailTooltipPanel(Transform battleHudTransform, Font font, WiredUiRefs refs)
+        {
+            var panelGo = new GameObject(
+                "SkillDetailTooltipPanel",
+                typeof(RectTransform),
+                typeof(Image),
+                typeof(VerticalLayoutGroup),
+                typeof(ContentSizeFitter));
+            panelGo.transform.SetParent(battleHudTransform, worldPositionStays: false);
+            panelGo.transform.SetAsLastSibling();
+
+            RectTransform rt = panelGo.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.anchoredPosition = Vector2.zero;
+            rt.sizeDelta = new Vector2(436f, 180f);
+
+            Image bg = panelGo.GetComponent<Image>();
+            ApplySlicedSprite(bg, _activeTheme?.PanelCard);
+            bg.color = Color.white;
+            bg.raycastTarget = true;
+
+            VerticalLayoutGroup vlg = panelGo.GetComponent<VerticalLayoutGroup>();
+            vlg.padding = new RectOffset(18, 18, 14, 12);
+            vlg.spacing = 6f;
+            vlg.childAlignment = TextAnchor.UpperLeft;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+
+            ContentSizeFitter csf = panelGo.GetComponent<ContentSizeFitter>();
+            csf.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var backingGo = new GameObject("TooltipOpaqueBacking", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            backingGo.transform.SetParent(panelGo.transform, worldPositionStays: false);
+            backingGo.GetComponent<LayoutElement>().ignoreLayout = true;
+            RectTransform backingRt = backingGo.GetComponent<RectTransform>();
+            backingRt.anchorMin = Vector2.zero;
+            backingRt.anchorMax = Vector2.one;
+            backingRt.offsetMin = new Vector2(4f, 4f);
+            backingRt.offsetMax = new Vector2(-4f, -4f);
+            Image backingImg = backingGo.GetComponent<Image>();
+            backingImg.color = new Color(0.11f, 0.085f, 0.065f, 0.99f);
+            backingImg.raycastTarget = false;
+
+            var borderGo = new GameObject("TooltipBronzeBorder", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            borderGo.transform.SetParent(panelGo.transform, worldPositionStays: false);
+            borderGo.GetComponent<LayoutElement>().ignoreLayout = true;
+            StretchFull(borderGo.GetComponent<RectTransform>());
+            Image borderImg = borderGo.GetComponent<Image>();
+            ApplySlicedSprite(borderImg, _activeTheme?.SelectionFrame);
+            borderImg.color = new Color(0.84f, 0.62f, 0.30f, 1.0f);
+            borderImg.raycastTarget = false;
+
+            var headerGo = new GameObject("TooltipHeaderRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+            headerGo.transform.SetParent(panelGo.transform, worldPositionStays: false);
+            LayoutElement headerLe = headerGo.GetComponent<LayoutElement>();
+            headerLe.minHeight = 30f;
+            headerLe.preferredHeight = 30f;
+            HorizontalLayoutGroup headerHlg = headerGo.GetComponent<HorizontalLayoutGroup>();
+            headerHlg.spacing = 10f;
+            headerHlg.childAlignment = TextAnchor.MiddleLeft;
+            headerHlg.childControlWidth = true;
+            headerHlg.childControlHeight = true;
+            headerHlg.childForceExpandWidth = false;
+            headerHlg.childForceExpandHeight = false;
+
+            var iconGo = new GameObject("TooltipSkillIcon", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            iconGo.transform.SetParent(headerGo.transform, worldPositionStays: false);
+            LayoutElement iconLe = iconGo.GetComponent<LayoutElement>();
+            iconLe.preferredWidth = 28f;
+            iconLe.minWidth = 28f;
+            iconLe.preferredHeight = 28f;
+            iconLe.minHeight = 28f;
+            Image iconImg = iconGo.GetComponent<Image>();
+            iconImg.preserveAspect = true;
+            iconImg.raycastTarget = false;
+
+            var titleGo = new GameObject("TooltipTitleText", typeof(RectTransform), typeof(Text), typeof(LayoutElement));
+            titleGo.transform.SetParent(headerGo.transform, worldPositionStays: false);
+            titleGo.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            Text titleTxt = titleGo.GetComponent<Text>();
+            titleTxt.font = font;
+            titleTxt.text = string.Empty;
+            titleTxt.fontSize = 18;
+            titleTxt.fontStyle = FontStyle.Bold;
+            titleTxt.color = ColGold;
+            titleTxt.alignment = TextAnchor.MiddleLeft;
+            titleTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            titleTxt.verticalOverflow = VerticalWrapMode.Overflow;
+            titleTxt.raycastTarget = false;
+            Shadow titleShadow = titleGo.AddComponent<Shadow>();
+            titleShadow.effectColor = HudView.ColMedievalTextShadow;
+            titleShadow.effectDistance = new Vector2(1.0f, -1.2f);
+
+            GameObject dividerGo = CreateDividerLine("TooltipDivider", panelGo.transform, ColDividerGold, preferredHeight: 4f);
+            dividerGo.GetComponent<LayoutElement>().minHeight = 4f;
+
+            var bodyGo = new GameObject("TooltipBodyText", typeof(RectTransform), typeof(Text));
+            bodyGo.transform.SetParent(panelGo.transform, worldPositionStays: false);
+            Text bodyTxt = bodyGo.GetComponent<Text>();
+            bodyTxt.font = font;
+            bodyTxt.text = string.Empty;
+            bodyTxt.fontSize = 15;
+            bodyTxt.fontStyle = FontStyle.Normal;
+            bodyTxt.lineSpacing = 1.2f;
+            bodyTxt.supportRichText = true;
+            bodyTxt.color = ColTextPrimary;
+            bodyTxt.alignment = TextAnchor.UpperLeft;
+            bodyTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            bodyTxt.verticalOverflow = VerticalWrapMode.Overflow;
+            bodyTxt.raycastTarget = false;
+
+            var statusGo = new GameObject("TooltipStatusText", typeof(RectTransform), typeof(Text));
+            statusGo.transform.SetParent(panelGo.transform, worldPositionStays: false);
+            Text statusTxt = statusGo.GetComponent<Text>();
+            statusTxt.font = font;
+            statusTxt.text = string.Empty;
+            statusTxt.fontSize = 14;
+            statusTxt.fontStyle = FontStyle.Bold;
+            statusTxt.supportRichText = true;
+            statusTxt.color = ColTextPrimary;
+            statusTxt.alignment = TextAnchor.MiddleLeft;
+            statusTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            statusTxt.verticalOverflow = VerticalWrapMode.Overflow;
+            statusTxt.raycastTarget = false;
+
+            var hintGo = new GameObject("TooltipFooterHintText", typeof(RectTransform), typeof(Text));
+            hintGo.transform.SetParent(panelGo.transform, worldPositionStays: false);
+            Text hintTxt = hintGo.GetComponent<Text>();
+            hintTxt.font = font;
+            hintTxt.text = "Chuột trái ra ngoài hoặc chuột phải để đóng";
+            hintTxt.fontSize = 12;
+            hintTxt.fontStyle = FontStyle.Italic;
+            hintTxt.color = new Color(0.76f, 0.69f, 0.58f, 0.90f);
+            hintTxt.alignment = TextAnchor.MiddleLeft;
+            hintTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            hintTxt.verticalOverflow = VerticalWrapMode.Overflow;
+            hintTxt.raycastTarget = false;
+
+            panelGo.SetActive(false);
+
+            refs.SkillDetailTooltipPanel = panelGo;
+            refs.SkillDetailTooltipRect = rt;
+            refs.SkillDetailTooltipIcon = iconImg;
+            refs.SkillDetailTooltipTitleText = titleTxt;
+            refs.SkillDetailTooltipBodyText = bodyTxt;
+            refs.SkillDetailTooltipStatusText = statusTxt;
         }
 
         // =====================================================================
@@ -2240,6 +2493,14 @@ namespace HexStrategy.App.Editor
             SetObjectProperty(so, "_skill2Icon", refs.Skill2Icon);
             SetObjectProperty(so, "_tacticalSkill1Icon", refs.TacticalSkill1Icon);
             SetObjectProperty(so, "_tacticalSkill2Icon", refs.TacticalSkill2Icon);
+            SetObjectProperty(so, "_skill1HealInfoText", refs.Skill1HealInfoText);
+            SetObjectProperty(so, "_skill2HintText", refs.Skill2HintText);
+            SetObjectProperty(so, "_skillDetailTooltipPanel", refs.SkillDetailTooltipPanel);
+            SetObjectProperty(so, "_skillDetailTooltipRect", refs.SkillDetailTooltipRect);
+            SetObjectProperty(so, "_skillDetailTooltipIcon", refs.SkillDetailTooltipIcon);
+            SetObjectProperty(so, "_skillDetailTooltipTitleText", refs.SkillDetailTooltipTitleText);
+            SetObjectProperty(so, "_skillDetailTooltipBodyText", refs.SkillDetailTooltipBodyText);
+            SetObjectProperty(so, "_skillDetailTooltipStatusText", refs.SkillDetailTooltipStatusText);
 
             SetObjectProperty(so, "_saveLoadModalPanel", refs.SaveLoadModalPanel);
             SetObjectProperty(so, "_saveLoadTitleText", refs.SaveLoadTitleText);
