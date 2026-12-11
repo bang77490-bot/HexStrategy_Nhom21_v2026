@@ -22,7 +22,7 @@ Dự án áp dụng **Clean / Layered Architecture 3 tầng** được cưỡng 
    - Thiết lập `"noEngineReferences": true`, `"references": []`.
    - **Thuần C# 100%:** Tuyệt đối **0** `using UnityEngine`, **0** `using UnityEditor`, **0** `System.IO`, **0** thư viện giải mã JSON và **0** API Audio.
    - Chứa toàn bộ thực thể miền (`Entities/`), luật chơi & dịch vụ chiến thuật (`Rules/`), chiến thuật AI (`AI/`), các mẫu thiết kế GoF (`Patterns/`), hợp đồng giao tiếp theo DIP (`Interfaces/`), và cây ngoại lệ nghiệp vụ (`Exceptions/`).
-   - Cho phép chạy toàn bộ **120 ca kiểm thử NUnit EditMode** hoàn toàn *headless* mà không cần dựng Unity Scene.
+   - Cho phép chạy toàn bộ **121 ca kiểm thử NUnit EditMode** hoàn toàn *headless* mà không cần dựng Unity Scene.
 
 2. **Tầng Dữ liệu & Lưu trữ — `HexStrategy.Data` (`Assets/Scripts/Data/HexStrategy.Data.asmdef`):**
    - Chỉ tham chiếu một chiều tới `HexStrategy.Core`.

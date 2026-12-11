@@ -45,7 +45,7 @@
 
 ## 2. Bảng Luật chơi định danh (`R01`–`R12`) & Vòng lặp theo lượt (Output A)
 
-> Mọi luật chơi từ `R01` đến `R12` đều được định nghĩa toán học rõ ràng, không mơ hồ, khớp 100% với `HexStrategy.Core` và được xác minh bằng **120 ca kiểm thử NUnit EditMode** độc lập (tính `expected` bằng tay).
+> Mọi luật chơi từ `R01` đến `R12` đều được định nghĩa toán học rõ ràng, không mơ hồ, khớp 100% với `HexStrategy.Core` và được xác minh bằng **121 ca kiểm thử NUnit EditMode** độc lập (tính `expected` bằng tay).
 
 ### 2.1. Bảng Đặc tả Luật chơi Định danh (`R01`–`R12`)
 
@@ -98,7 +98,7 @@ flowchart TD
 
 **Chứng minh tách biệt Core – Engine (`A ↔ B`):**
 - `HexStrategy.Core.asmdef` bật `"noEngineReferences": true` với **0** tham chiếu Unity/IO/JSON/Audio.
-- Bộ kiểm thử NUnit EditMode gồm **120 test cases** (**84 Unit + 36 Integration & Regression**) chạy toàn bộ lõi chiến đấu, MP/địa hình, kỹ năng, 3 mức độ khó & hệ số điểm BXH, Thành trì Thủ thành HP/DEF, tiến trình mở khóa màn, AI, Tutorial, đồ họa/chuyển động đơn vị và Save/Load 5 ô bằng `FakeInputProvider`, `FakeGameObserver`, `FakeSaveStorage`, `FakeAIStrategy`, `TestDataBuilder` mà không cần dựng Unity Scene.
+- Bộ kiểm thử NUnit EditMode gồm **121 test cases** (**84 Unit + 36 Integration & Regression**) chạy toàn bộ lõi chiến đấu, MP/địa hình, kỹ năng, 3 mức độ khó & hệ số điểm BXH, Thành trì Thủ thành HP/DEF, tiến trình mở khóa màn, AI, Tutorial, đồ họa/chuyển động đơn vị và Save/Load 5 ô bằng `FakeInputProvider`, `FakeGameObserver`, `FakeSaveStorage`, `FakeAIStrategy`, `TestDataBuilder` mà không cần dựng Unity Scene.
 
 ---
 
