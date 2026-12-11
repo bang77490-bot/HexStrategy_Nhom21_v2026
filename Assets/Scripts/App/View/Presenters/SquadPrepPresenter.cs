@@ -1,37 +1,297 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 using HexStrategy.Core.Entities;
-using HexStrategy.Core.Interfaces;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace HexStrategy.App.View
+namespace HexStrategy.App.View.Presenters
 {
-    public sealed partial class HudView
+    /// <summary>
+    /// Presents the Squad Preparation screen: 7-level selector with unlock/selection state,
+    /// class picker cards with dynamic BalanceConfig stat copy, 5-unit roster queue, and enemy preview chips.
+    /// </summary>
+    public sealed class SquadPrepPresenter
     {
+        private static readonly Color ColLevelSelectedBorder = new Color(0.92f, 0.22f, 0.20f, 1.0f);
+        private static readonly Color ColLevelSelectedBg = Color.white;
+        private static readonly Color ColLevelNormalBg = Color.white;
         private static readonly Color ColLevelLockedBg = new Color(0.54f, 0.50f, 0.46f, 0.90f);
         private static readonly Color ColLevelLockedText = new Color(0.76f, 0.71f, 0.64f, 0.88f);
+
+        private readonly HudView _view;
+        private readonly List<UnitClass> _prepDraftClasses = new List<UnitClass>();
+        private readonly Dictionary<Button, Image> _levelSelectionBorders = new Dictionary<Button, Image>();
         private readonly Dictionary<Button, string> _levelButtonDefaultLabels = new Dictionary<Button, string>();
 
-        // =====================================================================
-        // SQUAD PREP ENHANCEMENTS (RED LEVEL FRAME, ROSTER QUEUE, ENEMY PREVIEW)
-        // =====================================================================
-        private void EnsureSquadPrepEnhancements()
+        private LevelDefinition _prepLevel;
+        private int _prepUnlockedLevelIndex = 1;
+
+        public SquadPrepPresenter(HudView view)
         {
-            if (_squadPrepPanel == null)
+            _view = view ?? throw new ArgumentNullException(nameof(view));
+        }
+
+        public LevelDefinition PrepLevel => _prepLevel;
+        public int UnlockedLevelIndex => _prepUnlockedLevelIndex;
+        public IReadOnlyList<UnitClass> PrepDraftClasses => _prepDraftClasses;
+
+        public void SyncUnlockedLevelIndex(int unlockedLevelIndex)
+        {
+            _prepUnlockedLevelIndex = Mathf.Clamp(unlockedLevelIndex, CampaignProfile.MinLevelIndex, CampaignProfile.MaxLevelIndex);
+        }
+
+        public void ShowSquadPrep(LevelDefinition level, int unlockedLevelIndex, IReadOnlyList<SquadSlotSelection> currentSelections)
+        {
+            _view.HideDifficultyModal();
+            _view.HideSkillDetailTooltip();
+            _view.ShowAiActionBanner(null);
+            _view.SetScreen(AppScreenState.SquadPrep);
+            _prepLevel = level;
+            _prepUnlockedLevelIndex = unlockedLevelIndex;
+            _prepDraftClasses.Clear();
+
+            if (currentSelections != null)
+            {
+                for (int i = 0; i < currentSelections.Count; i++)
+                {
+                    _prepDraftClasses.Add(currentSelections[i].UnitClass);
+                }
+            }
+
+            EnsureSquadPrepEnhancements();
+            if (_view.ReplaySquadTutorialButton != null)
+            {
+                _view.ReplaySquadTutorialButton.gameObject.SetActive(level != null && level.LevelIndex == 1);
+            }
+
+            RefreshSelectedLevelHighlight(level != null ? level.LevelIndex : 1);
+            RefreshClassCardIcons();
+            RefreshSquadPrepSummary();
+            RefreshSquadQueueVisuals();
+            RefreshEnemyPreviewVisuals();
+        }
+
+        public void RefreshSquadPrepSummary()
+        {
+            if (_view.SquadPrepSummaryText == null || _prepLevel == null)
             {
                 return;
             }
 
-            Transform card = _squadPrepPanel.transform.Find("SquadPrepCard");
+            _view.SquadPrepSummaryText.text = FormatSquadPrepSummary(_prepLevel, _prepUnlockedLevelIndex);
+        }
+
+        public static string FormatSquadPrepSummary(LevelDefinition level, int unlockedLevelIndex)
+        {
+            if (level == null)
+            {
+                return string.Empty;
+            }
+
+            bool isLocked = level.LevelIndex > unlockedLevelIndex;
+            string lockNote = isLocked ? " [ĐÃ KHÓA]" : string.Empty;
+
+            string objectiveText;
+            if (!string.IsNullOrWhiteSpace(level.ObjectiveDescription))
+            {
+                objectiveText = level.ObjectiveDescription;
+            }
+            else if (level.ObjectiveType == ObjectiveType.Defense && level.DefenseObjective != null)
+            {
+                DefenseObjectiveDefinition defObj = level.DefenseObjective;
+                objectiveText = $"Bảo vệ {defObj.Name} ({defObj.MaxHp} HP, {defObj.Def} DEF) & diệt hết địch";
+            }
+            else
+            {
+                objectiveText = HudView.FormatObjective(level.ObjectiveType);
+            }
+
+            return
+                $"Màn {level.LevelIndex}/7: {level.Title}{lockNote}\n" +
+                $"Mục tiêu: {objectiveText}\n" +
+                $"Bản đồ: {level.GridWidth}x{level.GridHeight} | Lượt chuẩn: {level.ParTurns}";
+        }
+
+        public void TriggerStartBattleCurrentSquad()
+        {
+            var selections = new List<SquadSlotSelection>();
+            if (_prepLevel != null)
+            {
+                int count = Math.Min(_prepDraftClasses.Count, _prepLevel.PlayerSpawnTiles.Count);
+                for (int i = 0; i < count; i++)
+                {
+                    selections.Add(new SquadSlotSelection(_prepDraftClasses[i], _prepLevel.PlayerSpawnTiles[i]));
+                }
+            }
+
+            _view.TriggerStartBattle(selections);
+        }
+
+        public void TriggerAddSquadUnit(string unitClassName)
+        {
+            if (_prepLevel == null || string.IsNullOrWhiteSpace(unitClassName))
+            {
+                return;
+            }
+
+            if (!Enum.TryParse(unitClassName.Trim(), ignoreCase: true, out UnitClass parsed) || parsed == UnitClass.Boss)
+            {
+                _view.ShowNotification($"Binh chủng '{unitClassName}' không hợp lệ cho đội hình người chơi.", isError: true);
+                return;
+            }
+
+            if (_prepDraftClasses.Count >= _prepLevel.MaxSquadSlots)
+            {
+                _view.ShowNotification($"Đã đạt giới hạn {_prepLevel.MaxSquadSlots} slot của Màn {_prepLevel.LevelIndex}!", isError: true);
+                return;
+            }
+
+            _prepDraftClasses.Add(parsed);
+            _view.RaiseUiFeedbackClicked();
+            RefreshSquadPrepSummary();
+            RefreshSquadQueueVisuals();
+        }
+
+        public void TriggerRemoveSquadUnit(string unitClassName)
+        {
+            if (_prepLevel == null || string.IsNullOrWhiteSpace(unitClassName))
+            {
+                return;
+            }
+
+            if (!Enum.TryParse(unitClassName.Trim(), ignoreCase: true, out UnitClass parsed) || parsed == UnitClass.Boss)
+            {
+                return;
+            }
+
+            int lastIndex = _prepDraftClasses.LastIndexOf(parsed);
+            if (lastIndex < 0)
+            {
+                _view.ShowNotification($"Chưa có {HudView.FormatUnitClassLabel(parsed)} trong đội hình để xóa.");
+                return;
+            }
+
+            _prepDraftClasses.RemoveAt(lastIndex);
+            _view.RaiseUiFeedbackClicked();
+            RefreshSquadPrepSummary();
+            RefreshSquadQueueVisuals();
+        }
+
+        public void TriggerRemoveSquadSlotAt(int slotIndex)
+        {
+            if (slotIndex < 0 || slotIndex >= _prepDraftClasses.Count)
+            {
+                return;
+            }
+
+            _prepDraftClasses.RemoveAt(slotIndex);
+            _view.RaiseUiFeedbackClicked();
+            RefreshSquadPrepSummary();
+            RefreshSquadQueueVisuals();
+        }
+
+        public void TriggerRemoveLastSquadUnit()
+        {
+            if (_prepDraftClasses.Count == 0)
+            {
+                return;
+            }
+
+            _prepDraftClasses.RemoveAt(_prepDraftClasses.Count - 1);
+            _view.RaiseUiFeedbackClicked();
+            RefreshSquadPrepSummary();
+            RefreshSquadQueueVisuals();
+        }
+
+        public void TriggerClearSquad()
+        {
+            _prepDraftClasses.Clear();
+            _view.RaiseUiFeedbackClicked();
+            RefreshSquadPrepSummary();
+            RefreshSquadQueueVisuals();
+        }
+
+        public void RefreshSelectedLevelHighlight(int selectedLevelIndex)
+        {
+            int unlockedMax = Mathf.Clamp(_prepUnlockedLevelIndex, CampaignProfile.MinLevelIndex, CampaignProfile.MaxLevelIndex);
+            Button[] levelButtons = _view.LevelButtonsArray;
+            if (levelButtons != null)
+            {
+                for (int i = 0; i < levelButtons.Length; i++)
+                {
+                    Button btn = levelButtons[i];
+                    if (btn == null)
+                    {
+                        continue;
+                    }
+
+                    int levelNumber = i + 1;
+                    bool isUnlocked = levelNumber <= unlockedMax;
+                    bool isSelected = isUnlocked && levelNumber == selectedLevelIndex;
+
+                    Text label = btn.GetComponentInChildren<Text>();
+                    if (label != null)
+                    {
+                        if (!_levelButtonDefaultLabels.ContainsKey(btn))
+                        {
+                            _levelButtonDefaultLabels[btn] = label.text;
+                        }
+
+                        if (isUnlocked)
+                        {
+                            label.text = _levelButtonDefaultLabels[btn];
+                            label.color = HudView.ColMedievalCreamText;
+                        }
+                        else
+                        {
+                            label.text = $"Màn {levelNumber}\n(Đã khóa)";
+                            label.color = ColLevelLockedText;
+                        }
+                    }
+
+                    btn.interactable = isUnlocked;
+
+                    Image bg = btn.GetComponent<Image>();
+                    if (bg != null)
+                    {
+                        UiSpriteKind levelBtnKind = !isUnlocked
+                            ? UiSpriteKind.ButtonStandard
+                            : (isSelected ? UiSpriteKind.ButtonBronze : UiSpriteKind.ButtonIron);
+                        HudView.ApplySlicedUiSprite(bg, _view.ResolveUiSprite(levelBtnKind));
+                        bg.color = !isUnlocked
+                            ? ColLevelLockedBg
+                            : (isSelected ? ColLevelSelectedBg : ColLevelNormalBg);
+                    }
+
+                    if (_levelSelectionBorders.TryGetValue(btn, out Image border) && border != null)
+                    {
+                        border.enabled = isSelected;
+                        border.color = ColLevelSelectedBorder;
+                    }
+                }
+            }
+
+            if (_view.StartBattleButton != null)
+            {
+                bool canStart = _prepLevel != null && _prepLevel.LevelIndex <= unlockedMax;
+                _view.StartBattleButton.interactable = canStart;
+            }
+        }
+
+        private void EnsureSquadPrepEnhancements()
+        {
+            if (_view.SquadPrepPanel == null)
+            {
+                return;
+            }
+
+            Transform card = _view.SquadPrepPanel.transform.Find("SquadPrepCard");
             if (card == null)
             {
                 return;
             }
 
-            // 1. Auto-discover level buttons if not wired on Inspector
-            if (_levelButtons == null || _levelButtons.Length == 0)
+            if (_view.LevelButtonsArray == null || _view.LevelButtonsArray.Length == 0)
             {
                 Transform levelRow = card.Find("LevelButtonsRow");
                 if (levelRow != null)
@@ -46,23 +306,22 @@ namespace HexStrategy.App.View
                         }
                     }
 
-                    _levelButtons = found.ToArray();
+                    _view.LevelButtonsArray = found.ToArray();
                 }
             }
 
-            if (_startBattleButton == null)
+            if (_view.StartBattleButton == null)
             {
                 Transform startBtnTf = card.Find("SquadFooterRow/BtnStartBattle");
                 if (startBtnTf != null)
                 {
-                    _startBattleButton = startBtnTf.GetComponent<Button>();
+                    _view.StartBattleButton = startBtnTf.GetComponent<Button>();
                 }
             }
 
             EnsureLevelButtonFrames();
 
-            // 2. Auto-discover or build Enemy Preview Container alongside SummaryBox (backward-compatible with existing scenes)
-            if (_enemyPreviewContainer == null)
+            if (_view.EnemyPreviewContainer == null)
             {
                 Transform infoRow = card.Find("InfoAndEnemyRow");
                 if (infoRow != null)
@@ -71,8 +330,8 @@ namespace HexStrategy.App.View
                     if (previewBox != null)
                     {
                         Transform headerTf = previewBox.Find("EnemyPreviewHeader");
-                        if (headerTf != null) _enemyPreviewHeaderText = headerTf.GetComponent<Text>();
-                        _enemyPreviewContainer = previewBox.Find("EnemyPreviewList");
+                        if (headerTf != null) _view.EnemyPreviewHeaderText = headerTf.GetComponent<Text>();
+                        _view.EnemyPreviewContainer = previewBox.Find("EnemyPreviewList");
                     }
                 }
                 else
@@ -85,15 +344,14 @@ namespace HexStrategy.App.View
                 }
             }
 
-            // 3. Auto-discover or build Squad Roster Queue Bar
-            if (_squadQueueContainer == null)
+            if (_view.SquadQueueContainer == null)
             {
                 Transform queueBox = card.Find("SquadQueueBox");
                 if (queueBox != null)
                 {
                     Transform titleTf = queueBox.Find("SquadQueueTitle");
-                    if (titleTf != null) _squadQueueTitleText = titleTf.GetComponent<Text>();
-                    _squadQueueContainer = queueBox.Find("SquadQueueSlots");
+                    if (titleTf != null) _view.SquadQueueTitleText = titleTf.GetComponent<Text>();
+                    _view.SquadQueueContainer = queueBox.Find("SquadQueueSlots");
                 }
                 else
                 {
@@ -101,11 +359,8 @@ namespace HexStrategy.App.View
                 }
             }
 
-            // 4. Bind or build compact Replay Tutorial button + crest in SquadPrep HeaderRow
             EnsureSquadPrepHeaderAndReplayButtonBound(card);
-
-            // 5. Enforce non-overlapping SquadPrep layout & clean copy even on older saved scenes
-            EnforceSquadPrepLayoutAndCopy(card, _balanceConfig);
+            EnforceSquadPrepLayoutAndCopy(card, _view.BoundBalanceConfig);
         }
 
         private void EnsureSquadPrepHeaderAndReplayButtonBound(Transform card)
@@ -124,25 +379,24 @@ namespace HexStrategy.App.View
                     Image crestImg = crestTf.GetComponent<Image>();
                     if (crestImg != null && crestImg.sprite == null)
                     {
-                        crestImg.sprite = ResolveGameLogoSprite();
+                        crestImg.sprite = _view.ResolveGameLogoSprite();
                         crestImg.preserveAspect = true;
                         crestImg.color = Color.white;
                     }
                 }
 
-                if (_replaySquadTutorialButton == null)
+                if (_view.ReplaySquadTutorialButton == null)
                 {
                     Transform btnTf = headerRow.Find("BtnReplaySquadTutorial");
                     if (btnTf != null)
                     {
-                        _replaySquadTutorialButton = btnTf.GetComponent<Button>();
+                        _view.ReplaySquadTutorialButton = btnTf.GetComponent<Button>();
                     }
                 }
 
                 return;
             }
 
-            // Runtime upgrade: wrap legacy HeaderText into SquadPrepHeaderRow with compact "? Hướng dẫn" button at top-right
             Transform legacyHeader = card.Find("HeaderText");
             if (legacyHeader == null)
             {
@@ -170,16 +424,16 @@ namespace HexStrategy.App.View
             crestLe.preferredWidth = 42f;
             crestLe.minWidth = 42f;
             Image crest = crestGo.GetComponent<Image>();
-            crest.sprite = ResolveGameLogoSprite();
+            crest.sprite = _view.ResolveGameLogoSprite();
             crest.preserveAspect = true;
             crest.raycastTarget = false;
 
             legacyHeader.SetParent(rowGo.transform, worldPositionStays: false);
-            LayoutElement headerLe = GetOrAddComponent<LayoutElement>(legacyHeader);
+            LayoutElement headerLe = HudView.GetOrAddComponent<LayoutElement>(legacyHeader);
             headerLe.flexibleWidth = 1f;
             headerLe.preferredHeight = 42f;
 
-            _replaySquadTutorialButton = CreateRuntimeActionButton(
+            Button replayBtn = _view.CreateRuntimeActionButton(
                 rowGo.transform,
                 "BtnReplaySquadTutorial",
                 "? Hướng dẫn",
@@ -188,21 +442,8 @@ namespace HexStrategy.App.View
                 preferredWidth: 136f,
                 preferredHeight: 38f,
                 siblingIndex: 2);
-            _replaySquadTutorialButton.onClick.AddListener(TriggerReplaySquadTutorial);
-        }
-
-        private void HideLegacyMainMenuSubtitle()
-        {
-            if (_mainMenuPanel == null)
-            {
-                return;
-            }
-
-            Transform subtitle = _mainMenuPanel.transform.Find("MenuCard/SubtitleText");
-            if (subtitle != null && subtitle.gameObject.activeSelf)
-            {
-                subtitle.gameObject.SetActive(false);
-            }
+            replayBtn.onClick.AddListener(_view.TriggerReplaySquadTutorial);
+            _view.ReplaySquadTutorialButton = replayBtn;
         }
 
         private static void EnforceSquadPrepLayoutAndCopy(Transform card, BalanceConfig balanceConfig)
@@ -241,7 +482,7 @@ namespace HexStrategy.App.View
             Transform infoAndEnemyRow = card.Find("InfoAndEnemyRow");
             if (infoAndEnemyRow != null)
             {
-                LayoutElement rowLe = GetOrAddComponent<LayoutElement>(infoAndEnemyRow);
+                LayoutElement rowLe = HudView.GetOrAddComponent<LayoutElement>(infoAndEnemyRow);
                 rowLe.minHeight = 136f;
                 rowLe.preferredHeight = 140f;
                 rowLe.flexibleHeight = 0f;
@@ -249,11 +490,11 @@ namespace HexStrategy.App.View
                 Transform summaryBox = infoAndEnemyRow.Find("SummaryBox");
                 if (summaryBox != null)
                 {
-                    LayoutElement boxLe = GetOrAddComponent<LayoutElement>(summaryBox);
+                    LayoutElement boxLe = HudView.GetOrAddComponent<LayoutElement>(summaryBox);
                     boxLe.minHeight = 132f;
                     boxLe.preferredHeight = 138f;
                     boxLe.flexibleHeight = 0f;
-                    GetOrAddComponent<RectMask2D>(summaryBox);
+                    HudView.GetOrAddComponent<RectMask2D>(summaryBox);
 
                     Transform summaryTextTf = summaryBox.Find("SquadPrepSummaryText");
                     if (summaryTextTf != null)
@@ -286,7 +527,7 @@ namespace HexStrategy.App.View
             Transform classRow = card.Find("ClassPickerRow");
             if (classRow != null)
             {
-                LayoutElement classRowLe = GetOrAddComponent<LayoutElement>(classRow);
+                LayoutElement classRowLe = HudView.GetOrAddComponent<LayoutElement>(classRow);
                 classRowLe.minHeight = 344f;
                 classRowLe.preferredHeight = 344f;
                 classRowLe.flexibleHeight = 0f;
@@ -294,7 +535,7 @@ namespace HexStrategy.App.View
                 for (int i = 0; i < classRow.childCount; i++)
                 {
                     Transform col = classRow.GetChild(i);
-                    LayoutElement colLe = GetOrAddComponent<LayoutElement>(col);
+                    LayoutElement colLe = HudView.GetOrAddComponent<LayoutElement>(col);
                     colLe.minHeight = 340f;
                     colLe.preferredHeight = 340f;
 
@@ -326,7 +567,7 @@ namespace HexStrategy.App.View
             Transform footerRow = card.Find("SquadFooterRow");
             if (footerRow != null)
             {
-                LayoutElement footerLe = GetOrAddComponent<LayoutElement>(footerRow);
+                LayoutElement footerLe = HudView.GetOrAddComponent<LayoutElement>(footerRow);
                 footerLe.minHeight = 62f;
                 footerLe.preferredHeight = 62f;
                 footerLe.flexibleHeight = 0f;
@@ -339,7 +580,7 @@ namespace HexStrategy.App.View
                     spacer = spacerGo.transform;
                 }
 
-                LayoutElement spacerLe = GetOrAddComponent<LayoutElement>(spacer);
+                LayoutElement spacerLe = HudView.GetOrAddComponent<LayoutElement>(spacer);
                 spacerLe.minHeight = 16f;
                 spacerLe.preferredHeight = 20f;
                 spacerLe.flexibleHeight = 1f;
@@ -460,15 +701,16 @@ namespace HexStrategy.App.View
 
         private void EnsureLevelButtonFrames()
         {
-            if (_levelButtons == null)
+            Button[] levelButtons = _view.LevelButtonsArray;
+            if (levelButtons == null)
             {
                 return;
             }
 
-            Sprite borderSprite = ResolveBorderFrameSprite();
-            for (int i = 0; i < _levelButtons.Length; i++)
+            Sprite borderSprite = _view.ResolveBorderFrameSprite();
+            for (int i = 0; i < levelButtons.Length; i++)
             {
-                Button btn = _levelButtons[i];
+                Button btn = levelButtons[i];
                 if (btn == null)
                 {
                     continue;
@@ -516,72 +758,6 @@ namespace HexStrategy.App.View
             }
         }
 
-        private void RefreshSelectedLevelHighlight(int selectedLevelIndex)
-        {
-            int unlockedMax = Mathf.Clamp(_prepUnlockedLevelIndex, CampaignProfile.MinLevelIndex, CampaignProfile.MaxLevelIndex);
-            if (_levelButtons != null)
-            {
-                for (int i = 0; i < _levelButtons.Length; i++)
-                {
-                    Button btn = _levelButtons[i];
-                    if (btn == null)
-                    {
-                        continue;
-                    }
-
-                    int levelNumber = i + 1;
-                    bool isUnlocked = levelNumber <= unlockedMax;
-                    bool isSelected = isUnlocked && levelNumber == selectedLevelIndex;
-
-                    Text label = btn.GetComponentInChildren<Text>();
-                    if (label != null)
-                    {
-                        if (!_levelButtonDefaultLabels.ContainsKey(btn))
-                        {
-                            _levelButtonDefaultLabels[btn] = label.text;
-                        }
-
-                        if (isUnlocked)
-                        {
-                            label.text = _levelButtonDefaultLabels[btn];
-                            label.color = ColMedievalCreamText;
-                        }
-                        else
-                        {
-                            label.text = $"Màn {levelNumber}\n(Đã khóa)";
-                            label.color = ColLevelLockedText;
-                        }
-                    }
-
-                    btn.interactable = isUnlocked;
-
-                    Image bg = btn.GetComponent<Image>();
-                    if (bg != null)
-                    {
-                        UiSpriteKind levelBtnKind = !isUnlocked
-                            ? UiSpriteKind.ButtonStandard
-                            : (isSelected ? UiSpriteKind.ButtonBronze : UiSpriteKind.ButtonIron);
-                        ApplySlicedUiSprite(bg, ResolveUiSprite(levelBtnKind));
-                        bg.color = !isUnlocked
-                            ? ColLevelLockedBg
-                            : (isSelected ? ColLevelSelectedBg : ColLevelNormalBg);
-                    }
-
-                    if (_levelSelectionBorders.TryGetValue(btn, out Image border) && border != null)
-                    {
-                        border.enabled = isSelected;
-                        border.color = ColLevelSelectedBorder;
-                    }
-                }
-            }
-
-            if (_startBattleButton != null)
-            {
-                bool canStart = _prepLevel != null && _prepLevel.LevelIndex <= unlockedMax;
-                _startBattleButton.interactable = canStart;
-            }
-        }
-
         private void CreateRuntimeEnemyPreviewAlongsideSummary(Transform card, Transform existingSummary)
         {
             int summarySibling = existingSummary.GetSiblingIndex();
@@ -602,7 +778,7 @@ namespace HexStrategy.App.View
             hlg.childForceExpandHeight = true;
 
             existingSummary.SetParent(rowGo.transform, worldPositionStays: false);
-            LayoutElement sumLe = GetOrAddComponent<LayoutElement>(existingSummary);
+            LayoutElement sumLe = HudView.GetOrAddComponent<LayoutElement>(existingSummary);
             sumLe.preferredHeight = 148f;
             sumLe.minHeight = 136f;
             sumLe.flexibleWidth = 1.25f;
@@ -610,7 +786,7 @@ namespace HexStrategy.App.View
             var enemyBox = new GameObject("EnemyPreviewBox", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(LayoutElement));
             enemyBox.transform.SetParent(rowGo.transform, worldPositionStays: false);
             Image enemyBoxImg = enemyBox.GetComponent<Image>();
-            ApplySlicedUiSprite(enemyBoxImg, ResolveUiSprite(UiSpriteKind.SubPanel));
+            HudView.ApplySlicedUiSprite(enemyBoxImg, _view.ResolveUiSprite(UiSpriteKind.SubPanel));
             enemyBoxImg.color = new Color(0.42f, 0.20f, 0.18f, 0.96f);
 
             LayoutElement enemyLe = enemyBox.GetComponent<LayoutElement>();
@@ -627,7 +803,7 @@ namespace HexStrategy.App.View
             vlg.childForceExpandWidth = true;
             vlg.childForceExpandHeight = false;
 
-            _enemyPreviewHeaderText = CreateRuntimeText(
+            _view.EnemyPreviewHeaderText = _view.CreateRuntimeText(
                 "EnemyPreviewHeader",
                 enemyBox.transform,
                 "ĐỘI HÌNH ĐỐI THỦ",
@@ -651,7 +827,7 @@ namespace HexStrategy.App.View
             listLayout.childForceExpandWidth = false;
             listLayout.childForceExpandHeight = true;
 
-            _enemyPreviewContainer = listGo.transform;
+            _view.EnemyPreviewContainer = listGo.transform;
         }
 
         private void CreateRuntimeSquadQueueBar(Transform card)
@@ -663,7 +839,7 @@ namespace HexStrategy.App.View
             queueBox.transform.SetParent(card, worldPositionStays: false);
             queueBox.transform.SetSiblingIndex(Mathf.Clamp(insertIndex, 0, card.childCount - 1));
             Image queueBoxImg = queueBox.GetComponent<Image>();
-            ApplySlicedUiSprite(queueBoxImg, ResolveUiSprite(UiSpriteKind.SubPanel));
+            HudView.ApplySlicedUiSprite(queueBoxImg, _view.ResolveUiSprite(UiSpriteKind.SubPanel));
             queueBoxImg.color = new Color(0.31f, 0.25f, 0.19f, 0.96f);
 
             LayoutElement qLe = queueBox.GetComponent<LayoutElement>();
@@ -679,7 +855,7 @@ namespace HexStrategy.App.View
             vlg.childForceExpandWidth = true;
             vlg.childForceExpandHeight = false;
 
-            _squadQueueTitleText = CreateRuntimeText(
+            _view.SquadQueueTitleText = _view.CreateRuntimeText(
                 "SquadQueueTitle",
                 queueBox.transform,
                 "HÀNG CHỜ ĐỘI HÌNH ĐÃ CHỌN:",
@@ -703,17 +879,17 @@ namespace HexStrategy.App.View
             slotsLayout.childForceExpandWidth = false;
             slotsLayout.childForceExpandHeight = true;
 
-            _squadQueueContainer = slotsGo.transform;
+            _view.SquadQueueContainer = slotsGo.transform;
         }
 
         private void RefreshClassCardIcons()
         {
-            if (_squadPrepPanel == null)
+            if (_view.SquadPrepPanel == null)
             {
                 return;
             }
 
-            Transform card = _squadPrepPanel.transform.Find("SquadPrepCard");
+            Transform card = _view.SquadPrepPanel.transform.Find("SquadPrepCard");
             Transform classRow = card != null ? card.Find("ClassPickerRow") : null;
             if (classRow == null)
             {
@@ -748,7 +924,7 @@ namespace HexStrategy.App.View
                         Image bdImg = backdropTf.GetComponent<Image>();
                         if (bdImg != null)
                         {
-                            bdImg.sprite = ResolveUnitDiscSprite();
+                            bdImg.sprite = _view.ResolveUnitDiscSprite();
                             bdImg.color = new Color(0.11f, 0.18f, 0.34f, 0.92f);
                         }
 
@@ -770,7 +946,6 @@ namespace HexStrategy.App.View
                 }
                 else
                 {
-                    // Runtime fallback for older scene hierarchies
                     var holder = new GameObject("ClassIconContainer", typeof(RectTransform), typeof(LayoutElement));
                     holder.transform.SetParent(col, worldPositionStays: false);
                     holder.transform.SetSiblingIndex(0);
@@ -785,7 +960,7 @@ namespace HexStrategy.App.View
                     drt.anchorMax = new Vector2(0.5f, 0.5f);
                     drt.sizeDelta = new Vector2(44f, 44f);
                     Image discImg = discGo.GetComponent<Image>();
-                    discImg.sprite = ResolveUnitDiscSprite();
+                    discImg.sprite = _view.ResolveUnitDiscSprite();
                     discImg.color = new Color(0.11f, 0.18f, 0.34f, 0.92f);
 
                     var imgGo = new GameObject("ClassIcon", typeof(RectTransform), typeof(Image));
@@ -801,7 +976,7 @@ namespace HexStrategy.App.View
 
                 if (iconImg != null)
                 {
-                    iconImg.sprite = ResolveUnitSprite(uc, Faction.Player);
+                    iconImg.sprite = _view.ResolveUnitSprite(uc, Faction.Player);
                     iconImg.color = Color.white;
                     iconImg.preserveAspect = true;
                 }
@@ -810,29 +985,29 @@ namespace HexStrategy.App.View
 
         private void RefreshSquadQueueVisuals()
         {
-            if (_squadQueueContainer == null || _prepLevel == null)
+            if (_view.SquadQueueContainer == null || _prepLevel == null)
             {
                 return;
             }
 
-            if (_squadQueueTitleText != null)
+            if (_view.SquadQueueTitleText != null)
             {
-                _squadQueueTitleText.text =
+                _view.SquadQueueTitleText.text =
                     $"HÀNG CHỜ ĐỘI HÌNH ĐÃ CHỌN ({_prepDraftClasses.Count}/{_prepLevel.MaxSquadSlots} slot) — Nhấp logo để bỏ khỏi đội hình:";
             }
 
-            ClearChildren(_squadQueueContainer);
+            HudView.ClearChildren(_view.SquadQueueContainer);
 
             int maxSlots = Math.Max(1, _prepLevel.MaxSquadSlots);
-            Sprite subPanelSprite = ResolveUiSprite(UiSpriteKind.SubPanel);
-            Sprite frameSprite = ResolveBorderFrameSprite();
-            Sprite discSprite = ResolveUnitDiscSprite();
+            Sprite subPanelSprite = _view.ResolveUiSprite(UiSpriteKind.SubPanel);
+            Sprite frameSprite = _view.ResolveBorderFrameSprite();
+            Sprite discSprite = _view.ResolveUnitDiscSprite();
 
             for (int i = 0; i < maxSlots; i++)
             {
                 bool isFilled = i < _prepDraftClasses.Count;
                 var slotGo = new GameObject($"QueueSlot_{i + 1}", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
-                slotGo.transform.SetParent(_squadQueueContainer, worldPositionStays: false);
+                slotGo.transform.SetParent(_view.SquadQueueContainer, worldPositionStays: false);
 
                 LayoutElement le = slotGo.GetComponent<LayoutElement>();
                 le.preferredWidth = 134f;
@@ -840,12 +1015,11 @@ namespace HexStrategy.App.View
                 le.flexibleWidth = 0f;
 
                 Image bg = slotGo.GetComponent<Image>();
-                ApplySlicedUiSprite(bg, subPanelSprite);
+                HudView.ApplySlicedUiSprite(bg, subPanelSprite);
                 bg.color = isFilled
                     ? new Color(0.42f, 0.33f, 0.23f, 0.98f)
                     : new Color(0.24f, 0.20f, 0.16f, 0.80f);
 
-                // Crisp medieval iron/bronze slot border
                 var borderGo = new GameObject("SlotBorder", typeof(RectTransform), typeof(Image));
                 borderGo.transform.SetParent(slotGo.transform, worldPositionStays: false);
                 RectTransform brt = borderGo.GetComponent<RectTransform>();
@@ -867,9 +1041,8 @@ namespace HexStrategy.App.View
                     int capturedIndex = i;
                     Button btn = slotGo.AddComponent<Button>();
                     btn.targetGraphic = bg;
-                    btn.onClick.AddListener(() => TriggerRemoveSquadSlotAt(capturedIndex));
+                    btn.onClick.AddListener(() => _view.TriggerRemoveSquadSlotAt(capturedIndex));
 
-                    // Circular faction backdrop + class logo on left
                     var badgeGo = new GameObject("UnitBadge", typeof(RectTransform), typeof(Image));
                     badgeGo.transform.SetParent(slotGo.transform, worldPositionStays: false);
                     RectTransform badgeRt = badgeGo.GetComponent<RectTransform>();
@@ -891,12 +1064,11 @@ namespace HexStrategy.App.View
                     logoRt.offsetMin = Vector2.zero;
                     logoRt.offsetMax = Vector2.zero;
                     Image logoImg = logoGo.GetComponent<Image>();
-                    logoImg.sprite = ResolveUnitSprite(uc, Faction.Player);
+                    logoImg.sprite = _view.ResolveUnitSprite(uc, Faction.Player);
                     logoImg.color = Color.white;
                     logoImg.preserveAspect = true;
                     logoImg.raycastTarget = false;
 
-                    // Slot label on right
                     var labelGo = new GameObject("SlotText", typeof(RectTransform), typeof(Text));
                     labelGo.transform.SetParent(slotGo.transform, worldPositionStays: false);
                     RectTransform lrt = labelGo.GetComponent<RectTransform>();
@@ -905,11 +1077,11 @@ namespace HexStrategy.App.View
                     lrt.offsetMin = new Vector2(56f, 4f);
                     lrt.offsetMax = new Vector2(-6f, -4f);
                     Text txt = labelGo.GetComponent<Text>();
-                    txt.font = ResolveUiFont();
-                    txt.text = $"#{i + 1}\n{FormatShortVietnameseClass(uc)}";
+                    txt.font = _view.ResolveUiFont();
+                    txt.text = $"#{i + 1}\n{HudView.FormatShortVietnameseClass(uc)}";
                     txt.fontSize = 15;
                     txt.fontStyle = FontStyle.Bold;
-                    txt.color = ColMedievalCreamText;
+                    txt.color = HudView.ColMedievalCreamText;
                     txt.alignment = TextAnchor.MiddleLeft;
                     txt.raycastTarget = false;
                 }
@@ -923,7 +1095,7 @@ namespace HexStrategy.App.View
                     ert.offsetMin = new Vector2(6f, 4f);
                     ert.offsetMax = new Vector2(-6f, -4f);
                     Text txt = emptyGo.GetComponent<Text>();
-                    txt.font = ResolveUiFont();
+                    txt.font = _view.ResolveUiFont();
                     txt.text = $"Slot #{i + 1}\n(Trống)";
                     txt.fontSize = 14;
                     txt.fontStyle = FontStyle.Italic;
@@ -936,12 +1108,12 @@ namespace HexStrategy.App.View
 
         private void RefreshEnemyPreviewVisuals()
         {
-            if (_enemyPreviewContainer == null || _prepLevel == null)
+            if (_view.EnemyPreviewContainer == null || _prepLevel == null)
             {
                 return;
             }
 
-            ClearChildren(_enemyPreviewContainer);
+            HudView.ClearChildren(_view.EnemyPreviewContainer);
 
             var counts = new Dictionary<UnitClass, int>();
             bool hasBoss = false;
@@ -958,12 +1130,12 @@ namespace HexStrategy.App.View
                 counts[uc] = cur + 1;
             }
 
-            if (_enemyPreviewHeaderText != null)
+            if (_view.EnemyPreviewHeaderText != null)
             {
-                _enemyPreviewHeaderText.text = hasBoss
+                _view.EnemyPreviewHeaderText.text = hasBoss
                     ? $"ĐỘI HÌNH ĐỐI THỦ ({enemies.Count} quân — CÓ THỦ LĨNH BOSS!)"
                     : $"ĐỘI HÌNH ĐỐI THỦ ({enemies.Count} quân địch)";
-                _enemyPreviewHeaderText.color = hasBoss
+                _view.EnemyPreviewHeaderText.color = hasBoss
                     ? new Color(1.0f, 0.42f, 0.36f, 1f)
                     : new Color(1.0f, 0.74f, 0.42f, 1f);
             }
@@ -978,9 +1150,9 @@ namespace HexStrategy.App.View
                 UnitClass.Shield
             };
 
-            Sprite subPanelSprite = ResolveUiSprite(UiSpriteKind.SubPanel);
-            Sprite frameSprite = ResolveBorderFrameSprite();
-            Sprite discSprite = ResolveUnitDiscSprite();
+            Sprite subPanelSprite = _view.ResolveUiSprite(UiSpriteKind.SubPanel);
+            Sprite frameSprite = _view.ResolveBorderFrameSprite();
+            Sprite discSprite = _view.ResolveUnitDiscSprite();
 
             for (int i = 0; i < displayOrder.Length; i++)
             {
@@ -992,7 +1164,7 @@ namespace HexStrategy.App.View
 
                 bool isBoss = uc == UnitClass.Boss;
                 var chipGo = new GameObject($"EnemyChip_{uc}", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
-                chipGo.transform.SetParent(_enemyPreviewContainer, worldPositionStays: false);
+                chipGo.transform.SetParent(_view.EnemyPreviewContainer, worldPositionStays: false);
 
                 LayoutElement le = chipGo.GetComponent<LayoutElement>();
                 le.preferredWidth = isBoss ? 104f : 86f;
@@ -1000,7 +1172,7 @@ namespace HexStrategy.App.View
                 le.flexibleWidth = 0f;
 
                 Image bg = chipGo.GetComponent<Image>();
-                ApplySlicedUiSprite(bg, subPanelSprite);
+                HudView.ApplySlicedUiSprite(bg, subPanelSprite);
                 bg.color = isBoss
                     ? new Color(0.56f, 0.18f, 0.18f, 0.96f)
                     : new Color(0.45f, 0.21f, 0.19f, 0.95f);
@@ -1043,7 +1215,7 @@ namespace HexStrategy.App.View
                 lrt.offsetMin = Vector2.zero;
                 lrt.offsetMax = Vector2.zero;
                 Image logoImg = logoGo.GetComponent<Image>();
-                logoImg.sprite = ResolveUnitSprite(uc, Faction.Enemy);
+                logoImg.sprite = _view.ResolveUnitSprite(uc, Faction.Enemy);
                 logoImg.color = Color.white;
                 logoImg.preserveAspect = true;
                 logoImg.raycastTarget = false;
@@ -1057,17 +1229,14 @@ namespace HexStrategy.App.View
                 trt.anchoredPosition = new Vector2(0f, 6f);
                 trt.sizeDelta = new Vector2(0f, 34f);
                 Text txt = txtGo.GetComponent<Text>();
-                txt.font = ResolveUiFont();
-                txt.text = $"{FormatShortVietnameseClass(uc)}\n×{count}";
+                txt.font = _view.ResolveUiFont();
+                txt.text = $"{HudView.FormatShortVietnameseClass(uc)}\n×{count}";
                 txt.fontSize = 14;
                 txt.fontStyle = FontStyle.Bold;
-                txt.color = isBoss ? new Color(1.0f, 0.88f, 0.42f, 1f) : ColMedievalCreamText;
+                txt.color = isBoss ? new Color(1.0f, 0.88f, 0.42f, 1f) : HudView.ColMedievalCreamText;
                 txt.alignment = TextAnchor.MiddleCenter;
                 txt.raycastTarget = false;
             }
         }
-
-        // =====================================================================
-        // BATTLE HUD ACTION & SKILL ICON BINDING
     }
 }

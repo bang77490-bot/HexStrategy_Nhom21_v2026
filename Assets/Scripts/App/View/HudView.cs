@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
+using HexStrategy.App.View.Presenters;
 using HexStrategy.Core.Entities;
 using HexStrategy.Core.Interfaces;
 using HexStrategy.Data;
@@ -20,43 +20,43 @@ namespace HexStrategy.App.View
         StartupError = 6
     }
 
+    public enum SaveLoadModalMode
+    {
+        Hidden = 0,
+        Load = 1,
+        SaveNew = 2,
+        SaveFullReplace = 3
+    }
+
+    public readonly struct SkillDetailTooltipModel
+    {
+        public readonly string Title;
+        public readonly string BodyRichText;
+        public readonly string StatusRichText;
+        public readonly SkillType SkillType;
+
+        public SkillDetailTooltipModel(
+            string title,
+            string bodyRichText,
+            string statusRichText,
+            SkillType skillType)
+        {
+            Title = title ?? string.Empty;
+            BodyRichText = bodyRichText ?? string.Empty;
+            StatusRichText = statusRichText ?? string.Empty;
+            SkillType = skillType;
+        }
+    }
+
     /// <summary>
-    /// Thin HUD & Menu UI Adapter implementing IGameObserver.
-    /// Displays Main Menu, Squad Prep (7-level selector with red active border, enemy formation preview,
-    /// visual unit logo roster queue, fixed slot selection), Battle HUD with skill icons,
-    /// Combat Preview, live AI action status banner, Pause Menu, Result Overlay, High Scores, and Help Reference.
+    /// Thin HUD &amp; Menu UI Adapter implementing <see cref="IGameObserver"/>.
+    /// Retains scene/Inspector bindings and public event/forwarding entry points while delegating
+    /// each screen/modal/cluster presentation concern to a dedicated SRP presenter under
+    /// <see cref="HexStrategy.App.View.Presenters"/>.
     /// Contains ZERO domain logic.
     /// </summary>
     public sealed partial class HudView : MonoBehaviour, IGameObserver
     {
-        private const string SquadPrepDeploymentPrompt =
-            "Ấn vào quân để sắp xếp đội hình (giới hạn 2 hàng đầu), sau đó nhấn BẮT ĐẦU TRẬN [Enter]!";
-
-        private static readonly Color ColLevelSelectedBorder = new Color(0.92f, 0.22f, 0.20f, 1.0f);
-        private static readonly Color ColLevelSelectedBg = Color.white;
-        private static readonly Color ColLevelNormalBg = Color.white;
-
-        // Distinct medieval Victory (radiant gold + royal emerald) vs Defeat (deep crimson + somber ash) palettes
-        private static readonly Color ColVictoryTitle = new Color(1.0f, 0.87f, 0.34f, 1.0f);
-        private static readonly Color ColVictoryTitleOutline = new Color(0.24f, 0.15f, 0.03f, 0.96f);
-        private static readonly Color ColVictoryTitleShadow = new Color(0.04f, 0.10f, 0.07f, 0.86f);
-        private static readonly Color ColVictorySubtitle = new Color(0.62f, 0.94f, 0.76f, 1.0f);
-        private static readonly Color ColVictoryBannerBg = new Color(0.13f, 0.30f, 0.23f, 0.96f);
-        private static readonly Color ColVictoryBannerBorder = new Color(0.98f, 0.82f, 0.34f, 0.96f);
-        private static readonly Color ColVictoryDivider = new Color(0.96f, 0.80f, 0.36f, 0.92f);
-        private static readonly Color ColVictoryCardBg = new Color(1.0f, 0.98f, 0.92f, 0.98f);
-        private static readonly Color ColVictorySummaryText = new Color(0.98f, 0.953f, 0.878f, 1.0f);
-
-        private static readonly Color ColDefeatTitle = new Color(0.88f, 0.26f, 0.24f, 1.0f);
-        private static readonly Color ColDefeatTitleOutline = new Color(0.14f, 0.04f, 0.05f, 0.96f);
-        private static readonly Color ColDefeatTitleShadow = new Color(0.04f, 0.03f, 0.03f, 0.90f);
-        private static readonly Color ColDefeatSubtitle = new Color(0.75f, 0.70f, 0.70f, 1.0f);
-        private static readonly Color ColDefeatBannerBg = new Color(0.24f, 0.11f, 0.12f, 0.96f);
-        private static readonly Color ColDefeatBannerBorder = new Color(0.68f, 0.24f, 0.24f, 0.88f);
-        private static readonly Color ColDefeatDivider = new Color(0.62f, 0.25f, 0.25f, 0.84f);
-        private static readonly Color ColDefeatCardBg = new Color(0.78f, 0.68f, 0.66f, 0.98f);
-        private static readonly Color ColDefeatSummaryText = new Color(0.84f, 0.80f, 0.80f, 1.0f);
-
         [Header("Top-Level Panels (Optional Inspector Bindings)")]
         [SerializeField] private GameObject _mainMenuPanel;
         [SerializeField] private GameObject _squadPrepPanel;
@@ -184,35 +184,20 @@ namespace HexStrategy.App.View
         [SerializeField] private Sprite _gameLogoSprite;
 
         private AppScreenState _currentScreen = AppScreenState.MainMenu;
-        private string _lastNotification = string.Empty;
-        private float _notificationTimer;
-        private float _lastNotificationDuration;
-        private bool _isAiActionBannerActive;
         private bool _isHelpVisible;
-        private bool _hasSavedBattle;
-        private int _mainMenuUnlockedLevelIndex = 1;
-        private bool _lastBgmMuted;
-        private bool _lastSfxMuted;
-        private string _activeLevelTitle = string.Empty;
-        private BattleSession _activeSession;
         private BalanceConfig _balanceConfig;
-        private LevelDefinition _prepLevel;
-        private int _prepUnlockedLevelIndex = 1;
         private string _currentPlayerName = CampaignProfile.DefaultPlayerName;
-        private float _skillReadyFlashTimer;
-        private bool _isSkill2RecentlyReady;
-        private bool _isTactical1RecentlyReady;
-        private bool _isTactical2RecentlyReady;
-        private readonly List<UnitClass> _prepDraftClasses = new List<UnitClass>();
-
         private BattleView _visualSource;
         private ProceduralHexSpriteFactory _fallbackSprites;
         private ProceduralUiSpriteFactory _uiSprites;
-        private readonly Dictionary<Button, Image> _levelSelectionBorders = new Dictionary<Button, Image>();
-        private GameObject _startupErrorPanel;
-        private Text _startupErrorBodyText;
-        private string _lastStartupErrorMessage = string.Empty;
-        private Unit _inspectedUnit;
+
+        private MainMenuPresenter _mainMenuPresenter;
+        private SettingsAndProfilePresenter _settingsPresenter;
+        private SquadPrepPresenter _squadPrepPresenter;
+        private HighScoreTabPresenter _highScorePresenter;
+        private BattleHudPresenter _battlePresenter;
+        private SkillTooltipPresenter _tooltipPresenter;
+        private SaveLoadModalPresenter _saveLoadPresenter;
 
         public event Action OnNewCampaignClicked;
         public event Action OnContinueCampaignClicked;
@@ -257,17 +242,65 @@ namespace HexStrategy.App.View
         public event Action<string> OnPlayerNameConfirmed;
         public event Action OnPlayerNameCancelled;
 
+        internal MainMenuPresenter MainMenuPresenter => _mainMenuPresenter ??= new MainMenuPresenter(this);
+        internal SettingsAndProfilePresenter SettingsPresenter => _settingsPresenter ??= new SettingsAndProfilePresenter(this);
+        internal SquadPrepPresenter SquadPrepPresenter => _squadPrepPresenter ??= new SquadPrepPresenter(this);
+        internal HighScoreTabPresenter HighScorePresenter => _highScorePresenter ??= new HighScoreTabPresenter(this);
+        internal BattleHudPresenter BattlePresenter => _battlePresenter ??= new BattleHudPresenter(this);
+        internal SkillTooltipPresenter TooltipPresenter => _tooltipPresenter ??= new SkillTooltipPresenter(this);
+        internal SaveLoadModalPresenter SaveLoadPresenter => _saveLoadPresenter ??= new SaveLoadModalPresenter(this);
+
+        // --- Public Read-Only Surface ---
         public AppScreenState CurrentScreen => _currentScreen;
         public string CurrentPlayerName => _currentPlayerName;
-        internal BalanceConfig BoundBalanceConfig => _balanceConfig;
-        public string LastNotification => _lastNotification;
-        public string LastStartupErrorMessage => _lastStartupErrorMessage;
-        public float LastNotificationDuration => _lastNotificationDuration;
+        public string LastNotification => BattlePresenter.LastNotification;
+        public string LastStartupErrorMessage => MainMenuPresenter.LastStartupErrorMessage;
+        public float LastNotificationDuration => BattlePresenter.LastNotificationDuration;
         public bool IsHelpVisible => _isHelpVisible;
-        public IReadOnlyList<UnitClass> PrepDraftClasses => _prepDraftClasses;
+        public IReadOnlyList<UnitClass> PrepDraftClasses => SquadPrepPresenter.PrepDraftClasses;
         public IReadOnlyList<Button> HighScoreTabButtons => _highScoreTabButtons ?? Array.Empty<Button>();
-        public Button MainMenuDifficultyButton => _mainMenuDifficultyButton;
+        public Button MainMenuDifficultyButton { get => _mainMenuDifficultyButton; internal set => _mainMenuDifficultyButton = value; }
         public IReadOnlyList<Button> DifficultyModalButtons => _difficultyModalButtons ?? Array.Empty<Button>();
+
+        public int ActiveHighScoreTabLevelIndex => HighScorePresenter.ActiveHighScoreTabLevelIndex;
+        public bool IsSettingsModalOpen => SettingsPresenter.IsSettingsModalOpen;
+        public bool IsDifficultyModalOpen => SettingsPresenter.IsDifficultyModalOpen;
+        public bool IsPlayerNameModalOpen => SettingsPresenter.IsPlayerNameModalOpen;
+        public DifficultyLevel SelectedDifficulty => SettingsPresenter.SelectedDifficulty;
+        public bool IsSaveLoadModalOpen => SaveLoadPresenter.IsOpen;
+        public SaveLoadModalMode CurrentSaveLoadModalMode => SaveLoadPresenter.Mode;
+        public IReadOnlyList<SaveSlotInfo> DisplayedSaveSlots => SaveLoadPresenter.DisplayedSaveSlots;
+        public bool IsAnyOverlayModalOpen => IsSaveLoadModalOpen || IsSettingsModalOpen || IsDifficultyModalOpen || IsPlayerNameModalOpen;
+        public bool IsSkillDetailTooltipOpen => TooltipPresenter.IsOpen;
+        public string ActiveSkillDetailTooltipTitle => TooltipPresenter.ActiveTitle;
+        public string ActiveSkillDetailTooltipBody => TooltipPresenter.ActiveBody;
+        public string ActiveSkillDetailTooltipStatus => TooltipPresenter.ActiveStatus;
+
+        public string CurrentUnlockCodeInput
+        {
+            get => SettingsPresenter.CurrentUnlockCodeInput;
+            set => SettingsPresenter.CurrentUnlockCodeInput = value;
+        }
+
+        public string CurrentDifficultyModalUnlockCodeInput
+        {
+            get => SettingsPresenter.CurrentDifficultyModalUnlockCodeInput;
+            set => SettingsPresenter.CurrentDifficultyModalUnlockCodeInput = value;
+        }
+
+        public string CurrentDifficultyModalUnlockCodeFeedback => SettingsPresenter.CurrentDifficultyModalUnlockCodeFeedback;
+
+        public string CurrentPlayerNameInput
+        {
+            get => SettingsPresenter.CurrentPlayerNameInput;
+            set => SettingsPresenter.CurrentPlayerNameInput = value;
+        }
+
+        public string CurrentSaveNameInput
+        {
+            get => SaveLoadPresenter.CurrentSaveNameInput;
+            set => SaveLoadPresenter.CurrentSaveNameInput = value;
+        }
 
         public RectTransform UiCanvasRoot =>
             _battleHudPanel != null
@@ -306,6 +339,150 @@ namespace HexStrategy.App.View
         public RectTransform SquadPrepAddTargetRect => FindSquadPrepChildRect("SquadPrepCard/ClassPickerRow/ClassCard_Sword/BtnAdd_Sword");
         public RectTransform SquadPrepRemoveButtonRect => FindSquadPrepChildRect("SquadPrepCard/ClassPickerRow/ClassCard_Sword/BtnRemove_Sword");
 
+        // --- Internal Presenter Bridges (Expose Inspector fields to SRP presenters without duplicating state) ---
+        internal BalanceConfig BoundBalanceConfig => _balanceConfig;
+        internal float NotificationDuration => _notificationDuration;
+        internal GameObject MainMenuPanel => _mainMenuPanel;
+        internal GameObject SquadPrepPanel => _squadPrepPanel;
+        internal GameObject BattleHudPanel => _battleHudPanel;
+        internal GameObject PauseOverlayPanel => _pauseOverlayPanel;
+        internal GameObject ResultOverlayPanel => _resultOverlayPanel;
+        internal GameObject HighScoresPanel => _highScoresPanel;
+        internal GameObject CombatPreviewPanel => _combatPreviewPanel;
+        internal GameObject NotificationPanel => _notificationPanel;
+
+        internal Text TurnHeaderText => _turnHeaderText;
+        internal Text ObjectiveText => _objectiveText;
+        internal Text SelectedUnitText => _selectedUnitText;
+        internal GameObject SelectedUnitMpBadgeRoot { get => _selectedUnitMpBadgeRoot; set => _selectedUnitMpBadgeRoot = value; }
+        internal Text SelectedUnitMpText { get => _selectedUnitMpText; set => _selectedUnitMpText = value; }
+        internal Image SelectedUnitMpFill { get => _selectedUnitMpFill; set => _selectedUnitMpFill = value; }
+        internal Text CombatPreviewText => _combatPreviewText;
+        internal Text ResultTitleText { get => _resultTitleText; set => _resultTitleText = value; }
+        internal Text ResultSubtitleText { get => _resultSubtitleText; set => _resultSubtitleText = value; }
+        internal Image ResultBannerBackground { get => _resultBannerBackground; set => _resultBannerBackground = value; }
+        internal Image ResultBannerBorder { get => _resultBannerBorder; set => _resultBannerBorder = value; }
+        internal Image ResultDividerImage { get => _resultDividerImage; set => _resultDividerImage = value; }
+        internal Text ResultSummaryText => _resultSummaryText;
+        internal Text HighScoresText => _highScoresText;
+        internal Button[] HighScoreTabButtonsArray { get => _highScoreTabButtons; set => _highScoreTabButtons = value; }
+        internal Text SquadPrepSummaryText => _squadPrepSummaryText;
+        internal Text NotificationText => _notificationText;
+        internal Button ContinueCampaignButton { get => _continueCampaignButton; set => _continueCampaignButton = value; }
+        internal Button ContinueButton => _continueButton;
+        internal Image MainMenuLogoImage { get => _mainMenuLogoImage; set => _mainMenuLogoImage = value; }
+        internal Button ReplaySquadTutorialButton { get => _replaySquadTutorialButton; set => _replaySquadTutorialButton = value; }
+        internal Button ReplayBattleTutorialButton { get => _replayBattleTutorialButton; set => _replayBattleTutorialButton = value; }
+        internal Button NextLevelButton => _nextLevelButton;
+        internal Button Skill1Button => _skill1Button;
+        internal Button Skill2Button => _skill2Button;
+        internal Button TacticalSkill1Button { get => _tacticalSkill1Button; set => _tacticalSkill1Button = value; }
+        internal Button TacticalSkill2Button { get => _tacticalSkill2Button; set => _tacticalSkill2Button = value; }
+        internal Image Skill2ReadyGlow { get => _skill2ReadyGlow; set => _skill2ReadyGlow = value; }
+        internal Image TacticalSkill1ReadyGlow { get => _tacticalSkill1ReadyGlow; set => _tacticalSkill1ReadyGlow = value; }
+        internal Image TacticalSkill2ReadyGlow { get => _tacticalSkill2ReadyGlow; set => _tacticalSkill2ReadyGlow = value; }
+        internal Button EndTurnButton { get => _endTurnButton; set => _endTurnButton = value; }
+        internal Button BattleSquadPrepButton { get => _battleSquadPrepButton; set => _battleSquadPrepButton = value; }
+        internal Button PauseSquadPrepButton { get => _pauseSquadPrepButton; set => _pauseSquadPrepButton = value; }
+        internal Button BattleMuteAllButton { get => _battleMuteAllButton; set => _battleMuteAllButton = value; }
+        internal Button PauseToggleBgmButton { get => _pauseToggleBgmButton; set => _pauseToggleBgmButton = value; }
+        internal Button PauseToggleSfxButton { get => _pauseToggleSfxButton; set => _pauseToggleSfxButton = value; }
+        internal Button MainMenuMuteButton { get => _mainMenuMuteButton; set => _mainMenuMuteButton = value; }
+        internal Button MainMenuSettingsButton { get => _mainMenuSettingsButton; set => _mainMenuSettingsButton = value; }
+
+        internal GameObject DifficultyModalPanel { get => _difficultyModalPanel; set => _difficultyModalPanel = value; }
+        internal Button[] DifficultyModalButtonsArray { get => _difficultyModalButtons; set => _difficultyModalButtons = value; }
+        internal InputField DifficultyModalUnlockCodeInputField { get => _difficultyModalUnlockCodeInputField; set => _difficultyModalUnlockCodeInputField = value; }
+        internal Button DifficultyModalUnlockCodeButton { get => _difficultyModalUnlockCodeButton; set => _difficultyModalUnlockCodeButton = value; }
+        internal Text DifficultyModalUnlockCodeFeedbackText { get => _difficultyModalUnlockCodeFeedbackText; set => _difficultyModalUnlockCodeFeedbackText = value; }
+        internal Button StartBattleButton { get => _startBattleButton; set => _startBattleButton = value; }
+
+        internal GameObject SettingsModalPanel { get => _settingsModalPanel; set => _settingsModalPanel = value; }
+        internal Slider SettingsBgmSlider { get => _settingsBgmSlider; set => _settingsBgmSlider = value; }
+        internal Text SettingsBgmValueText { get => _settingsBgmValueText; set => _settingsBgmValueText = value; }
+        internal Slider SettingsSfxSlider { get => _settingsSfxSlider; set => _settingsSfxSlider = value; }
+        internal Text SettingsSfxValueText { get => _settingsSfxValueText; set => _settingsSfxValueText = value; }
+        internal Button[] DifficultyButtonsArray { get => _difficultyButtons; set => _difficultyButtons = value; }
+        internal Text DifficultyDescriptionText { get => _difficultyDescriptionText; set => _difficultyDescriptionText = value; }
+        internal Text SettingsUnlockStatusText { get => _settingsUnlockStatusText; set => _settingsUnlockStatusText = value; }
+        internal InputField UnlockCodeInputField { get => _unlockCodeInputField; set => _unlockCodeInputField = value; }
+        internal Button UnlockCodeConfirmButton { get => _unlockCodeConfirmButton; set => _unlockCodeConfirmButton = value; }
+        internal Text UnlockCodeFeedbackText { get => _unlockCodeFeedbackText; set => _unlockCodeFeedbackText = value; }
+        internal GameObject PlayerNameModalPanel { get => _playerNameModalPanel; set => _playerNameModalPanel = value; }
+        internal InputField PlayerNameInputField { get => _playerNameInputField; set => _playerNameInputField = value; }
+        internal Text PlayerNameValidationText { get => _playerNameValidationText; set => _playerNameValidationText = value; }
+        internal Button PlayerNameConfirmButton { get => _playerNameConfirmButton; set => _playerNameConfirmButton = value; }
+
+        internal Button[] LevelButtonsArray { get => _levelButtons; set => _levelButtons = value; }
+        internal Text SquadQueueTitleText { get => _squadQueueTitleText; set => _squadQueueTitleText = value; }
+        internal Transform SquadQueueContainer { get => _squadQueueContainer; set => _squadQueueContainer = value; }
+        internal Text EnemyPreviewHeaderText { get => _enemyPreviewHeaderText; set => _enemyPreviewHeaderText = value; }
+        internal Transform EnemyPreviewContainer { get => _enemyPreviewContainer; set => _enemyPreviewContainer = value; }
+        internal Image Skill1Icon { get => _skill1Icon; set => _skill1Icon = value; }
+        internal Image Skill2Icon { get => _skill2Icon; set => _skill2Icon = value; }
+        internal Image TacticalSkill1Icon { get => _tacticalSkill1Icon; set => _tacticalSkill1Icon = value; }
+        internal Image TacticalSkill2Icon { get => _tacticalSkill2Icon; set => _tacticalSkill2Icon = value; }
+        internal Text Skill1HealInfoText { get => _skill1HealInfoText; set => _skill1HealInfoText = value; }
+        internal Text Skill2HintText { get => _skill2HintText; set => _skill2HintText = value; }
+        internal GameObject SkillDetailTooltipPanel { get => _skillDetailTooltipPanel; set => _skillDetailTooltipPanel = value; }
+        internal RectTransform SkillDetailTooltipRect { get => _skillDetailTooltipRect; set => _skillDetailTooltipRect = value; }
+        internal Image SkillDetailTooltipIcon { get => _skillDetailTooltipIcon; set => _skillDetailTooltipIcon = value; }
+        internal Text SkillDetailTooltipTitleText { get => _skillDetailTooltipTitleText; set => _skillDetailTooltipTitleText = value; }
+        internal Text SkillDetailTooltipBodyText { get => _skillDetailTooltipBodyText; set => _skillDetailTooltipBodyText = value; }
+        internal Text SkillDetailTooltipStatusText { get => _skillDetailTooltipStatusText; set => _skillDetailTooltipStatusText = value; }
+
+        internal GameObject SaveLoadModalPanel { get => _saveLoadModalPanel; set => _saveLoadModalPanel = value; }
+        internal Text SaveLoadTitleText { get => _saveLoadTitleText; set => _saveLoadTitleText = value; }
+        internal Text SaveLoadSubtitleText { get => _saveLoadSubtitleText; set => _saveLoadSubtitleText = value; }
+        internal GameObject SaveNameInputBox { get => _saveNameInputBox; set => _saveNameInputBox = value; }
+        internal InputField SaveNameInputField { get => _saveNameInputField; set => _saveNameInputField = value; }
+        internal Transform SaveSlotListContainer { get => _saveSlotListContainer; set => _saveSlotListContainer = value; }
+        internal Button SaveLoadConfirmButton { get => _saveLoadConfirmButton; set => _saveLoadConfirmButton = value; }
+        internal Text SaveLoadConfirmButtonText { get => _saveLoadConfirmButtonText; set => _saveLoadConfirmButtonText = value; }
+        internal Button SaveLoadCancelButton { get => _saveLoadCancelButton; set => _saveLoadCancelButton = value; }
+        internal Text SaveLoadCancelButtonText { get => _saveLoadCancelButtonText; set => _saveLoadCancelButtonText = value; }
+
+        internal void RaiseDifficultyChanged(DifficultyLevel difficulty) => OnDifficultyChanged?.Invoke(difficulty);
+        internal void RaiseUnlockCodeSubmitted(string code) => OnUnlockCodeSubmitted?.Invoke(code);
+        internal void RaisePlayerNameConfirmed(string name) => OnPlayerNameConfirmed?.Invoke(name);
+        internal void RaisePlayerNameCancelled() => OnPlayerNameCancelled?.Invoke();
+        internal void RaiseBgmVolumeChanged(float value) => OnBgmVolumeChanged?.Invoke(value);
+        internal void RaiseSfxVolumeChanged(float value) => OnSfxVolumeChanged?.Invoke(value);
+        internal void RaiseUiFeedbackClicked() => OnUiFeedbackClicked?.Invoke();
+        internal void RaiseOpenSettingsClicked() => OnOpenSettingsClicked?.Invoke();
+        internal void RaiseCloseSettingsClicked() => OnCloseSettingsClicked?.Invoke();
+        internal void RaiseSaveToEmptySlotConfirmed(int slotIndex, string customName) => OnSaveToEmptySlotConfirmed?.Invoke(slotIndex, customName);
+        internal void RaiseSaveReplaceSlotConfirmed(int slotIndex, string customName) => OnSaveReplaceSlotConfirmed?.Invoke(slotIndex, customName);
+        internal void RaiseLoadSlotSelected(int slotIndex) => OnLoadSlotSelected?.Invoke(slotIndex);
+        internal void RaiseDeleteSaveSlotRequested(int slotIndex) => OnDeleteSaveSlotRequested?.Invoke(slotIndex);
+        internal void RaiseSaveLoadModalCancelled() => OnSaveLoadModalCancelled?.Invoke();
+
+        internal void ForceCloseHelpOverlay()
+        {
+            _isHelpVisible = false;
+            SetActiveSafe(_helpReferencePanel, false);
+        }
+
+        internal void SetScreen(AppScreenState screen)
+        {
+            _currentScreen = screen;
+            SetActiveSafe(_mainMenuPanel, screen == AppScreenState.MainMenu);
+            SetActiveSafe(_squadPrepPanel, screen == AppScreenState.SquadPrep);
+            SetActiveSafe(_battleHudPanel, screen == AppScreenState.Battle || screen == AppScreenState.Paused);
+            SetActiveSafe(_pauseOverlayPanel, screen == AppScreenState.Paused);
+            SetActiveSafe(_resultOverlayPanel, screen == AppScreenState.Result);
+            SetActiveSafe(_highScoresPanel, screen == AppScreenState.HighScores);
+            SetActiveSafe(MainMenuPresenter.StartupErrorPanel, screen == AppScreenState.StartupError);
+        }
+
+        internal static void SetActiveSafe(GameObject go, bool active)
+        {
+            if (go != null)
+            {
+                go.SetActive(active);
+            }
+        }
+
         private RectTransform FindSquadPrepChildRect(string relativePath)
         {
             if (_squadPrepPanel == null || string.IsNullOrEmpty(relativePath))
@@ -319,26 +496,20 @@ namespace HexStrategy.App.View
 
         private void Awake()
         {
-            _isHelpVisible = false;
-            _saveLoadModalMode = SaveLoadModalMode.Hidden;
-            _isSettingsModalOpen = false;
-            _isDifficultyModalOpen = false;
-            _isPlayerNameModalOpen = false;
-            _isSkillDetailTooltipOpen = false;
-            SetActiveSafe(_helpReferencePanel, false);
-            SetActiveSafe(_saveLoadModalPanel, false);
-            SetActiveSafe(_settingsModalPanel, false);
-            SetActiveSafe(_difficultyModalPanel, false);
-            SetActiveSafe(_playerNameModalPanel, false);
+            ForceCloseHelpOverlay();
+            HideSaveLoadModal();
+            HideSettingsModal();
+            HideDifficultyModal();
+            HidePlayerNameModal();
+            HideSkillDetailTooltip();
             SetActiveSafe(_combatPreviewPanel, false);
             SetActiveSafe(_notificationPanel, false);
-            SetActiveSafe(_skillDetailTooltipPanel, false);
             ApplyMinimalistUiThemeFallback();
         }
 
         private void OnDestroy()
         {
-            UnbindSkillRightClickHandlers();
+            TooltipPresenter.UnbindSkillRightClickHandlers();
             if (_fallbackSprites != null)
             {
                 _fallbackSprites.Dispose();
@@ -354,38 +525,17 @@ namespace HexStrategy.App.View
 
         private void Update()
         {
-            PollSkillDetailTooltipDismiss();
-
-            if (!_isAiActionBannerActive && _notificationTimer > 0f)
-            {
-                _notificationTimer -= Time.unscaledDeltaTime;
-                if (_notificationTimer <= 0f && _notificationPanel != null)
-                {
-                    _notificationPanel.SetActive(false);
-                }
-            }
-
-            if (_skillReadyFlashTimer > 0f)
-            {
-                _skillReadyFlashTimer = Mathf.Max(0f, _skillReadyFlashTimer - Time.unscaledDeltaTime);
-            }
-
-            UpdateSkillReadyGlowVisuals();
+            TooltipPresenter.PollDismiss();
+            BattlePresenter.TickTimers(Time.unscaledDeltaTime);
         }
 
-        public void BindVisualSource(BattleView battleView)
-        {
-            _visualSource = battleView;
-        }
+        // --- Binding & Presenter Forwarding ---
+        public void BindVisualSource(BattleView battleView) => _visualSource = battleView;
 
         public void BindBalanceConfig(BalanceConfig balanceConfig)
         {
             _balanceConfig = balanceConfig;
-            bool canAct = _inspectedUnit != null &&
-                          _inspectedUnit.IsAlive &&
-                          _inspectedUnit.Faction == Faction.Player &&
-                          !_inspectedUnit.HasActed;
-            RefreshSkill1HealSubtitle(_inspectedUnit, canAct);
+            BattlePresenter.RefreshBalanceConfig();
         }
 
         public void SetPlayerName(string playerName)
@@ -395,935 +545,103 @@ namespace HexStrategy.App.View
                 : CampaignProfile.DefaultPlayerName;
         }
 
-        public void ShowMainMenu(bool hasSavedBattle)
-        {
-            _hasSavedBattle = hasSavedBattle;
-            HideSaveLoadModal();
-            HideSettingsModal();
-            HideDifficultyModal();
-            HidePlayerNameModal();
-            HideSkillDetailTooltip();
-            ShowAiActionBanner(null);
-            SetScreen(AppScreenState.MainMenu);
-            HideLegacyMainMenuSubtitle();
-            EnsureMainMenuSettingsButtonBound();
-            EnsureMainMenuLogoAndContinueButtonBound();
-            EnsureMainMenuDifficultyButtonBound();
-            RefreshDifficultySelectionVisuals();
-            RefreshMainMenuContinueLabels();
-            RefreshAudioButtonStates(_lastBgmMuted, _lastSfxMuted);
-            if (_continueButton != null)
-            {
-                _continueButton.interactable = true;
-            }
-        }
-
-        public void SetMainMenuContinueLevel(int unlockedLevelIndex)
-        {
-            _mainMenuUnlockedLevelIndex = Mathf.Clamp(unlockedLevelIndex, CampaignProfile.MinLevelIndex, CampaignProfile.MaxLevelIndex);
-            _settingsUnlockedLevelIndex = _mainMenuUnlockedLevelIndex;
-            EnsureMainMenuLogoAndContinueButtonBound();
-            RefreshMainMenuContinueLabels();
-        }
-
-        private void RefreshMainMenuContinueLabels()
-        {
-            if (_continueCampaignButton != null)
-            {
-                Text continueCampaignTxt = _continueCampaignButton.GetComponentInChildren<Text>();
-                if (continueCampaignTxt != null)
-                {
-                    continueCampaignTxt.text = $"Tiếp tục (Màn {_mainMenuUnlockedLevelIndex})";
-                }
-            }
-
-            if (_continueButton != null)
-            {
-                Text loadTxt = _continueButton.GetComponentInChildren<Text>();
-                if (loadTxt != null)
-                {
-                    loadTxt.text = "Tải trận đã lưu (5 ô lưu)";
-                }
-            }
-        }
-
-        private void EnsureMainMenuLogoAndContinueButtonBound()
-        {
-            if (_mainMenuPanel == null)
-            {
-                return;
-            }
-
-            Transform menuCard = _mainMenuPanel.transform.Find("MenuCard");
-            if (menuCard == null)
-            {
-                return;
-            }
-
-            // Ensure heraldic game logo at top of MainMenuPanel
-            if (_mainMenuLogoImage == null)
-            {
-                Transform existingLogo = menuCard.Find("MainMenuLogo");
-                if (existingLogo != null)
-                {
-                    _mainMenuLogoImage = existingLogo.GetComponent<Image>();
-                }
-                else
-                {
-                    var logoGo = new GameObject("MainMenuLogo", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
-                    logoGo.transform.SetParent(menuCard, worldPositionStays: false);
-                    logoGo.transform.SetSiblingIndex(0);
-                    LayoutElement logoLe = logoGo.GetComponent<LayoutElement>();
-                    logoLe.preferredHeight = 116f;
-                    logoLe.minHeight = 96f;
-                    logoLe.flexibleHeight = 0f;
-                    _mainMenuLogoImage = logoGo.GetComponent<Image>();
-                    _mainMenuLogoImage.preserveAspect = true;
-                    _mainMenuLogoImage.raycastTarget = false;
-
-                    RectTransform cardRt = menuCard.GetComponent<RectTransform>();
-                    if (cardRt != null && cardRt.sizeDelta.y < 760f)
-                    {
-                        cardRt.sizeDelta = new Vector2(cardRt.sizeDelta.x, 760f);
-                    }
-                }
-            }
-
-            if (_mainMenuLogoImage != null && _mainMenuLogoImage.sprite == null)
-            {
-                _mainMenuLogoImage.sprite = ResolveGameLogoSprite();
-                _mainMenuLogoImage.preserveAspect = true;
-                _mainMenuLogoImage.color = Color.white;
-            }
-
-            // Ensure distinct "Tiếp tục" (resume highest unlocked level) button above "Tải trận đã lưu"
-            if (_continueCampaignButton == null)
-            {
-                Transform existingBtn = menuCard.Find("BtnContinueCampaign");
-                if (existingBtn != null)
-                {
-                    _continueCampaignButton = existingBtn.GetComponent<Button>();
-                }
-                else
-                {
-                    Transform btnNew = menuCard.Find("BtnNewCampaign");
-                    int insertIdx = btnNew != null ? btnNew.GetSiblingIndex() + 1 : 2;
-                    _continueCampaignButton = CreateRuntimeActionButton(
-                        menuCard,
-                        "BtnContinueCampaign",
-                        $"Tiếp tục (Màn {_mainMenuUnlockedLevelIndex})",
-                        UiSpriteKind.ButtonBronze,
-                        fontSize: 23,
-                        preferredWidth: 0f,
-                        preferredHeight: 60f,
-                        siblingIndex: insertIdx);
-                    _continueCampaignButton.onClick.AddListener(TriggerContinueCampaign);
-
-                    RectTransform cardRt = menuCard.GetComponent<RectTransform>();
-                    if (cardRt != null && cardRt.sizeDelta.y < 780f)
-                    {
-                        cardRt.sizeDelta = new Vector2(cardRt.sizeDelta.x, 780f);
-                    }
-                }
-            }
-        }
-
-        public void ShowSquadPrep(LevelDefinition level, int unlockedLevelIndex, IReadOnlyList<SquadSlotSelection> currentSelections)
-        {
-            HideDifficultyModal();
-            HideSkillDetailTooltip();
-            ShowAiActionBanner(null);
-            SetScreen(AppScreenState.SquadPrep);
-            _prepLevel = level;
-            _prepUnlockedLevelIndex = unlockedLevelIndex;
-            _prepDraftClasses.Clear();
-
-            if (currentSelections != null)
-            {
-                for (int i = 0; i < currentSelections.Count; i++)
-                {
-                    _prepDraftClasses.Add(currentSelections[i].UnitClass);
-                }
-            }
-
-            EnsureSquadPrepEnhancements();
-            if (_replaySquadTutorialButton != null)
-            {
-                _replaySquadTutorialButton.gameObject.SetActive(level != null && level.LevelIndex == 1);
-            }
-
-            RefreshSelectedLevelHighlight(level != null ? level.LevelIndex : 1);
-            RefreshClassCardIcons();
-            RefreshSquadPrepSummary();
-            RefreshSquadQueueVisuals();
-            RefreshEnemyPreviewVisuals();
-        }
-
-        public void ShowBattleHud(BattleSession session, string levelTitle)
-        {
-            HideSkillDetailTooltip();
-            SetScreen(AppScreenState.Battle);
-            _activeSession = session;
-            _activeLevelTitle = levelTitle ?? string.Empty;
-            EnsureBattleHudActionButtonsBound();
-            EnsureSkillButtonIconsBound();
-            RefreshAudioButtonStates(_lastBgmMuted, _lastSfxMuted);
-            if (_replayBattleTutorialButton != null)
-            {
-                _replayBattleTutorialButton.gameObject.SetActive(session != null && session.LevelIndex == 1);
-            }
-
-            if (session == null)
-            {
-                return;
-            }
-
-            UpdateTurnHeader(session.CurrentRound, session.CurrentPhase);
-            UpdateEndTurnButtonLabel(session.CurrentPhase);
-            RefreshTacticalSkillButtons(session, null);
-            UpdateObjectiveHeader();
-
-            ShowSelectedUnit(null, TerrainType.Plain);
-            HideCombatPreview();
-        }
-
-        private void UpdateObjectiveHeader()
-        {
-            if (_objectiveText == null || _activeSession == null)
-            {
-                return;
-            }
-
-            if (_activeSession.DefenseStructure != null)
-            {
-                DefenseStructure keep = _activeSession.DefenseStructure;
-                _objectiveText.text = keep.IsAlive
-                    ? $"{_activeLevelTitle} — Bảo vệ {keep.DisplayName} ({keep.CurrentHp}/{keep.MaxHp} HP, {keep.Def} DEF) & diệt hết địch"
-                    : $"{_activeLevelTitle} — {keep.DisplayName}: ĐÃ THẤT THỦ (0 HP)";
-            }
-            else
-            {
-                string objText = !string.IsNullOrWhiteSpace(_activeSession.ObjectiveDescription)
-                    ? _activeSession.ObjectiveDescription
-                    : FormatObjective(_activeSession.ObjectiveType);
-                _objectiveText.text = $"{_activeLevelTitle} — {objText}";
-            }
-        }
-
-        public void SetPausedOverlay(bool paused)
-        {
-            if (paused)
-            {
-                HideSkillDetailTooltip();
-                EnsurePauseOverlaySquadPrepButtonBound();
-                SetScreen(AppScreenState.Paused);
-                RefreshAudioButtonStates(_lastBgmMuted, _lastSfxMuted);
-            }
-            else if (_currentScreen == AppScreenState.Paused)
-            {
-                SetScreen(AppScreenState.Battle);
-                RefreshAudioButtonStates(_lastBgmMuted, _lastSfxMuted);
-            }
-        }
-
-        public void ClearActiveBattleState()
-        {
-            _activeSession = null;
-            _activeLevelTitle = string.Empty;
-            _inspectedUnit = null;
-            _skillReadyFlashTimer = 0f;
-            _isSkill2RecentlyReady = false;
-            _isTactical1RecentlyReady = false;
-            _isTactical2RecentlyReady = false;
-            HideSkillDetailTooltip();
-            HideSaveLoadModal();
-            ShowAiActionBanner(null);
-            HideCombatPreview();
-            _isHelpVisible = false;
-            SetActiveSafe(_helpReferencePanel, false);
-            _notificationTimer = 0f;
-            SetActiveSafe(_notificationPanel, false);
-        }
-
-        public void RefreshAudioButtonStates(bool isBgmMuted, bool isSfxMuted)
-        {
-            _lastBgmMuted = isBgmMuted;
-            _lastSfxMuted = isSfxMuted;
-            EnsureAudioButtonsBound();
-
-            bool allMuted = isBgmMuted && isSfxMuted;
-            bool partialMuted = isBgmMuted != isSfxMuted;
-
-            UiSpriteKind activeKind = UiSpriteKind.ButtonIron;
-            UiSpriteKind partialKind = UiSpriteKind.ButtonBronze;
-            UiSpriteKind mutedKind = UiSpriteKind.ButtonCrimson;
-
-            UpdateAudioToggleButton(
-                _battleMuteAllButton,
-                allMuted ? "Loa: TẮT" : (partialMuted ? "Loa: 1 PHẦN" : "Loa: BẬT"),
-                allMuted ? mutedKind : (partialMuted ? partialKind : activeKind));
-
-            UpdateAudioToggleButton(
-                _mainMenuMuteButton,
-                allMuted ? "Âm thanh: TẮT" : (partialMuted ? "Âm thanh: 1 PHẦN" : "Âm thanh: BẬT"),
-                allMuted ? mutedKind : (partialMuted ? partialKind : activeKind));
-
-            UpdateAudioToggleButton(
-                _pauseToggleBgmButton,
-                isBgmMuted ? "BGM: TẮT" : "BGM: BẬT",
-                isBgmMuted ? mutedKind : activeKind);
-
-            UpdateAudioToggleButton(
-                _pauseToggleSfxButton,
-                isSfxMuted ? "SFX: TẮT" : "SFX: BẬT",
-                isSfxMuted ? mutedKind : activeKind);
-        }
-
-        private void EnsureAudioButtonsBound()
-        {
-            if (_battleMuteAllButton == null && _battleHudPanel != null)
-            {
-                Transform tf = _battleHudPanel.transform.Find("TopBar/BtnMuteAudio");
-                if (tf != null) _battleMuteAllButton = tf.GetComponent<Button>();
-            }
-
-            if (_pauseToggleBgmButton == null && _pauseOverlayPanel != null)
-            {
-                Transform tf = _pauseOverlayPanel.transform.Find("PauseCard/AudioMuteRow/BtnToggleBgmMute");
-                if (tf != null) _pauseToggleBgmButton = tf.GetComponent<Button>();
-            }
-
-            if (_pauseToggleSfxButton == null && _pauseOverlayPanel != null)
-            {
-                Transform tf = _pauseOverlayPanel.transform.Find("PauseCard/AudioMuteRow/BtnToggleSfxMute");
-                if (tf != null) _pauseToggleSfxButton = tf.GetComponent<Button>();
-            }
-
-            if (_mainMenuMuteButton == null && _mainMenuPanel != null)
-            {
-                Transform tf = _mainMenuPanel.transform.Find("MenuCard/MainMenuUtilityRow/BtnMainMenuAudio");
-                if (tf != null) _mainMenuMuteButton = tf.GetComponent<Button>();
-            }
-        }
-
-        private void UpdateAudioToggleButton(Button button, string labelText, UiSpriteKind spriteKind)
-        {
-            if (button == null)
-            {
-                return;
-            }
-
-            Text txt = button.GetComponentInChildren<Text>();
-            if (txt != null)
-            {
-                txt.text = labelText;
-                txt.color = ColMedievalCreamText;
-            }
-
-            Image img = button.GetComponent<Image>();
-            if (img != null)
-            {
-                ApplySlicedUiSprite(img, ResolveUiSprite(spriteKind));
-                img.color = Color.white;
-            }
-        }
-
-        public void ShowAiActionBanner(string message)
-        {
-            if (string.IsNullOrWhiteSpace(message))
-            {
-                bool wasActive = _isAiActionBannerActive;
-                _isAiActionBannerActive = false;
-                if (wasActive && _notificationTimer <= 0f && _notificationPanel != null)
-                {
-                    _notificationPanel.SetActive(false);
-                }
-
-                return;
-            }
-
-            _isAiActionBannerActive = true;
-            _lastNotification = message;
-            _notificationTimer = 0f;
-
-            if (_notificationPanel != null)
-            {
-                _notificationPanel.SetActive(true);
-            }
-
-            if (_notificationText != null)
-            {
-                _notificationText.text = message;
-                _notificationText.color = new Color(1.0f, 0.86f, 0.34f, 1f);
-            }
-
-            if (_selectedUnitText != null)
-            {
-                _selectedUnitText.text = $"ĐANG DIỄN RA LƯỢT ĐỊCH (AI):\n{message}";
-            }
-
-            SetSelectedUnitMpGaugeVisible(false);
-        }
-
-        public void ShowSelectedUnit(Unit unit, TerrainType currentTerrain)
-        {
-            if (_isSkillDetailTooltipOpen && _activeTooltipSource == SkillTooltipSource.UnitSkill2)
-            {
-                bool samePlayerUnit = unit != null &&
-                                      _inspectedUnit != null &&
-                                      string.Equals(unit.Id, _inspectedUnit.Id, StringComparison.Ordinal) &&
-                                      unit.Faction == Faction.Player;
-                if (!samePlayerUnit)
-                {
-                    HideSkillDetailTooltip();
-                }
-            }
-
-            _inspectedUnit = unit;
-            UpdateSkillButtons(unit);
-            EnsureSelectedUnitMpGaugeBound();
-
-            if (_selectedUnitText == null)
-            {
-                return;
-            }
-
-            _selectedUnitText.supportRichText = true;
-
-            if (unit == null)
-            {
-                SetSelectedUnitMpGaugeVisible(false);
-                if (_activeSession != null && _activeSession.CurrentPhase == TurnPhase.SquadPrep)
-                {
-                    _selectedUnitText.text =
-                        "XẾP ĐỘI HÌNH: Ấn vào quân đồng minh rồi nhấp ô sáng xanh ngọc (giới hạn 2 hàng đầu).\n" +
-                        "Nhấn BẮT ĐẦU TRẬN [Enter] khi đã hoàn tất bố trí.";
-                }
-                else
-                {
-                    _selectedUnitText.text =
-                        $"Chưa chọn đơn vị (Nhấp quân đồng minh hoặc nhấn Tab)\n{BuildTerrainCostLegend()}";
-                }
-
-                return;
-            }
-
-            int maxMp = unit.MovePoints;
-            int remainingMp = unit.RemainingMovePoints;
-            int mpAtkBonusPct = ComputeMpAttackBonusPercent(remainingMp);
-            UpdateSelectedUnitMpGauge(remainingMp, maxMp);
-
-            string mpHexColor = remainingMp <= 0
-                ? "#E87A70"
-                : (remainingMp < maxMp ? "#F6C756" : "#6CE6D2");
-            string factionVi = unit.Faction == Faction.Player ? "Phe ta" : "Địch";
-
-            var sb = new StringBuilder();
-            sb.Append($"<b>{unit.Id}</b> [{FormatUnitClassLabel(unit.UnitClass)}] ({factionVi})  ");
-            sb.Append($"HP: <b>{unit.CurrentHp}/{unit.MaxHp}</b> | ATK: {unit.Atk} | DEF: {unit.Def}\n");
-            sb.Append($"<color={mpHexColor}><b>MP: {remainingMp}/{maxMp} (+{mpAtkBonusPct}% ATK)</b></color> | Tầm: {unit.MinRange}..{unit.GetEffectiveMaxRange(currentTerrain)} | Ô đứng: {FormatTerrainCompact(currentTerrain)}");
-
-            if (unit.Skills.Count > 0)
-            {
-                sb.Append("\nKỹ năng: ");
-                for (int i = 0; i < unit.Skills.Count; i++)
-                {
-                    ISkill skill = unit.Skills[i];
-                    string statusText = FormatSkillStatus(skill);
-                    sb.Append($"[{i + 1}] {FormatShortSkillTitle(skill.SkillType, skill.SkillId)} ({statusText})  ");
-                }
-            }
-
-            if (unit.HasDamageBlock())
-            {
-                sb.Append($" | KHIÊN ĐỠ {unit.GetRemainingDamageBlocks()} ĐÒN");
-            }
-            else if (unit.IsDamageImmune())
-            {
-                sb.Append(" | KHIÊN BẢO HỘ (0 ST)");
-            }
-            else if (unit.GetTotalDamageReduction() > 0f || unit.GetTotalDefenseBonus() > 0)
-            {
-                sb.Append($" | Guard (+{unit.GetTotalDefenseBonus()} DEF, -{Mathf.RoundToInt(unit.GetTotalDamageReduction() * 100f)}%)");
-            }
-
-            if (unit.GetTotalAttackMultiplier() > 1.0f)
-            {
-                int bonusPct = Mathf.RoundToInt((unit.GetTotalAttackMultiplier() - 1.0f) * 100f);
-                sb.Append($" | ATK +{bonusPct}%");
-            }
-
-            if (!unit.HasMoved && !unit.HasActed && unit.RemainingMovePoints < unit.MovePoints)
-            {
-                int turnLoss = unit.MovePoints - unit.RemainingMovePoints;
-                sb.Append($" | <color=#E87A70>GIẢM -{turnLoss} MP LƯỢT NÀY</color>");
-            }
-
-            if (unit.PendingMpPenalty > 0)
-            {
-                sb.Append($" | <color=#F2A66B>LƯỢT SAU -{unit.PendingMpPenalty} MP</color>");
-            }
-
-            if (unit.IsEnragedPhase)
-            {
-                sb.Append(" | BOSS PHA 2");
-            }
-
-            _selectedUnitText.text = sb.ToString();
-        }
-
-        public void ShowDefenseStructureInfo(DefenseStructure structure, HexTile tile)
-        {
-            _inspectedUnit = null;
-            HideSkillDetailTooltip();
-            UpdateSkillButtons(null);
-            EnsureSelectedUnitMpGaugeBound();
-            SetSelectedUnitMpGaugeVisible(false);
-
-            if (_selectedUnitText == null || structure == null)
-            {
-                return;
-            }
-
-            _selectedUnitText.supportRichText = true;
-            string terrainInfo = tile != null ? FormatTerrainCompact(tile.TerrainType) : "Chốt phòng thủ";
-            string hpHex = structure.CurrentHp <= structure.MaxHp / 4
-                ? "#FF6B60"
-                : (structure.CurrentHp <= structure.MaxHp / 2 ? "#F6C756" : "#6CE6A0");
-
-            var sb = new StringBuilder();
-            sb.Append($"<b>{structure.DisplayName}</b> [Thành trì Thủ thành — Đứng yên]  ");
-            sb.Append($"<color={hpHex}><b>HP: {structure.CurrentHp}/{structure.MaxHp}</b></color> | DEF: <b>{structure.Def}</b>\n");
-            sb.Append($"Vị trí: {terrainInfo} | Không thể di chuyển hay phản công\n");
-            sb.Append("Mục tiêu: Bảo vệ thành trì không để HP về 0 và tiêu diệt toàn bộ quân địch!");
-
-            _selectedUnitText.text = sb.ToString();
-        }
-
-        public void ShowMovePreview(MovePreview preview, Unit selectedUnit)
-        {
-            if (_combatPreviewPanel != null)
-            {
-                _combatPreviewPanel.SetActive(true);
-            }
-
-            if (_combatPreviewText == null)
-            {
-                return;
-            }
-
-            _combatPreviewText.supportRichText = true;
-            string terrainName = FormatTerrainLabel(preview.TerrainType);
-            string terrainBonus = FormatTerrainEffectsSuffix(preview.TerrainType, preview.TerrainDefenseBonus, preview.TerrainAttackMultiplier);
-
-            if (preview.CanMove)
-            {
-                string stepLabel = preview.StepCount == 1 ? "1 bước" : $"{preview.StepCount} bước";
-                int afterBonusPct = ComputeMpAttackBonusPercent(preview.RemainingMovePointsAfter);
-                _combatPreviewText.text =
-                    $"<color=#6CE6D2><b>DI CHUYỂN → {terrainName}</b></color>\n" +
-                    $"Địa hình: <b>{preview.TileMoveCost} MP</b>{terrainBonus}\n" +
-                    $"Đường đi ({stepLabel}): <color=#FFE066><b>-{preview.PathMoveCost} MP</b></color> → Còn <b>{preview.RemainingMovePointsAfter}/{preview.MaxMovePoints} MP</b> (ATK +{afterBonusPct}%)";
-                return;
-            }
-
-            switch (preview.BlockReason)
-            {
-                case MoveBlockReason.InsufficientMovePoints:
-                    _combatPreviewText.text =
-                        $"<color=#FF7868><b>KHÔNG ĐỦ MP → {terrainName}</b></color>\n" +
-                        $"Địa hình: <b>{preview.TileMoveCost} MP</b>{terrainBonus}\n" +
-                        $"Cần <b>{preview.PathMoveCost} MP</b> (Hiện còn <b>{preview.RemainingMovePointsBefore}/{preview.MaxMovePoints} MP</b> — thiếu <b>{preview.MissingMovePoints} MP</b>)";
-                    break;
-
-                case MoveBlockReason.OutOfMovePoints:
-                    _combatPreviewText.text =
-                        $"<color=#FF7868><b>ĐÃ HẾT MP → {terrainName}</b></color>\n" +
-                        $"Địa hình: <b>{preview.TileMoveCost} MP</b>{terrainBonus}\n" +
-                        $"Hiện còn <b>0/{preview.MaxMovePoints} MP</b> — Hãy Tấn công, Dùng kỹ năng hoặc Chờ";
-                    break;
-
-                case MoveBlockReason.ImpassableTerrain:
-                    _combatPreviewText.text =
-                        $"<color=#F2A66B><b>CHƯỚNG NGẠI → {terrainName}</b></color>\n" +
-                        "Không thể đi qua hay đâm xuyên\n" +
-                        "(Cung thủ vẫn bắn cầu vồng vượt qua đá)";
-                    break;
-
-                case MoveBlockReason.PathBlocked:
-                    _combatPreviewText.text =
-                        $"<color=#FF7868><b>BỊ CHẶN LỐI → {terrainName}</b></color>\n" +
-                        $"Địa hình: <b>{preview.TileMoveCost} MP</b>{terrainBonus}\n" +
-                        "Không có đường vòng trống do vật cản hoặc quân khác chắn kín";
-                    break;
-
-                default:
-                    HideCombatPreview();
-                    break;
-            }
-        }
-
-        public void ShowTerrainPreview(HexTile tile, Unit occupant = null)
-        {
-            if (tile == null)
-            {
-                HideCombatPreview();
-                return;
-            }
-
-            if (_combatPreviewPanel != null)
-            {
-                _combatPreviewPanel.SetActive(true);
-            }
-
-            if (_combatPreviewText == null)
-            {
-                return;
-            }
-
-            _combatPreviewText.supportRichText = true;
-            string terrainName = FormatTerrainLabel(tile.TerrainType);
-            string terrainCost = tile.IsPassable ? $"<b>{tile.MoveCost} MP</b>" : "<b>Không thể đi qua</b>";
-            string terrainBonus = tile.IsPassable
-                ? FormatTerrainEffectsSuffix(tile.TerrainType, tile.DefenseBonus, tile.AttackMultiplier)
-                : " | Chặn di chuyển & đâm xuyên";
-
-            var sb = new StringBuilder();
-            sb.Append($"<color=#F6C756><b>ĐỊA HÌNH: {terrainName}</b></color>");
-            if (tile.IsDefensePoint)
-            {
-                sb.Append("  <color=#FFE066>[CHỐT PHÒNG THỦ]</color>");
-            }
-
-            sb.Append($"\nChi phí di chuyển: {terrainCost}{terrainBonus}");
-
-            if (tile.DefenseStructure != null)
-            {
-                DefenseStructure keep = tile.DefenseStructure;
-                string keepState = keep.IsAlive
-                    ? $"HP {keep.CurrentHp}/{keep.MaxHp} | DEF {keep.Def}"
-                    : "ĐÃ THẤT THỦ (0 HP)";
-                sb.Append($"\n<color=#FFE066><b>{keep.DisplayName}</b></color> ({keepState})");
-            }
-
-            if (occupant != null && occupant.IsAlive)
-            {
-                string factionLabel = occupant.Faction == Faction.Player ? "Phe ta" : "Địch";
-                sb.Append($"\n{occupant.Id} [{FormatShortVietnameseClass(occupant.UnitClass)} - {factionLabel}] | HP {occupant.CurrentHp}/{occupant.MaxHp} | MP {occupant.RemainingMovePoints}/{occupant.MovePoints}");
-            }
-
-            _combatPreviewText.text = sb.ToString();
-        }
-
-        private void EnsureSelectedUnitMpGaugeBound()
-        {
-            if (_selectedUnitMpBadgeRoot != null && _selectedUnitMpText != null && _selectedUnitMpFill != null)
-            {
-                return;
-            }
-
-            if (_battleHudPanel == null)
-            {
-                return;
-            }
-
-            Transform unitBox = _battleHudPanel.transform.Find("BottomBar/SelectedUnitBox");
-            if (unitBox == null)
-            {
-                return;
-            }
-
-            Transform existingBadge = unitBox.Find("MpGaugeBadge");
-            if (existingBadge != null)
-            {
-                _selectedUnitMpBadgeRoot = existingBadge.gameObject;
-                Transform labelTf = existingBadge.Find("MpGaugeText");
-                if (labelTf != null) _selectedUnitMpText = labelTf.GetComponent<Text>();
-                Transform fillTf = existingBadge.Find("MpBarTrack/MpBarFill");
-                if (fillTf != null) _selectedUnitMpFill = fillTf.GetComponent<Image>();
-                return;
-            }
-
-            // Runtime fallback for existing scenes not yet rebuilt by IronHexSceneUiBuilder
-            var badgeGo = new GameObject("MpGaugeBadge", typeof(RectTransform), typeof(Image));
-            badgeGo.transform.SetParent(unitBox, worldPositionStays: false);
-            RectTransform brt = badgeGo.GetComponent<RectTransform>();
-            brt.anchorMin = new Vector2(1f, 0.5f);
-            brt.anchorMax = new Vector2(1f, 0.5f);
-            brt.pivot = new Vector2(1f, 0.5f);
-            brt.anchoredPosition = new Vector2(-12f, 0f);
-            brt.sizeDelta = new Vector2(128f, 66f);
-
-            Image badgeBg = badgeGo.GetComponent<Image>();
-            ApplySlicedUiSprite(badgeBg, ResolveUiSprite(UiSpriteKind.SubPanel));
-            badgeBg.color = new Color(0.16f, 0.14f, 0.11f, 0.96f);
-            badgeBg.raycastTarget = false;
-
-            var txtGo = new GameObject("MpGaugeText", typeof(RectTransform), typeof(Text));
-            txtGo.transform.SetParent(badgeGo.transform, worldPositionStays: false);
-            RectTransform trt = txtGo.GetComponent<RectTransform>();
-            trt.anchorMin = new Vector2(0f, 0.42f);
-            trt.anchorMax = new Vector2(1f, 1f);
-            trt.offsetMin = new Vector2(6f, 0f);
-            trt.offsetMax = new Vector2(-6f, -4f);
-            Text txt = txtGo.GetComponent<Text>();
-            txt.font = ResolveUiFont();
-            txt.text = "MP 3/3";
-            txt.fontSize = 19;
-            txt.fontStyle = FontStyle.Bold;
-            txt.color = new Color(0.42f, 0.90f, 0.82f, 1.0f);
-            txt.alignment = TextAnchor.MiddleCenter;
-            txt.raycastTarget = false;
-
-            var trackGo = new GameObject("MpBarTrack", typeof(RectTransform), typeof(Image));
-            trackGo.transform.SetParent(badgeGo.transform, worldPositionStays: false);
-            RectTransform trackRt = trackGo.GetComponent<RectTransform>();
-            trackRt.anchorMin = new Vector2(0f, 0f);
-            trackRt.anchorMax = new Vector2(1f, 0f);
-            trackRt.pivot = new Vector2(0.5f, 0f);
-            trackRt.anchoredPosition = new Vector2(0f, 10f);
-            trackRt.sizeDelta = new Vector2(-20f, 12f);
-            Image trackImg = trackGo.GetComponent<Image>();
-            trackImg.color = new Color(0.08f, 0.08f, 0.10f, 0.92f);
-            trackImg.raycastTarget = false;
-
-            var fillGo = new GameObject("MpBarFill", typeof(RectTransform), typeof(Image));
-            fillGo.transform.SetParent(trackGo.transform, worldPositionStays: false);
-            RectTransform fillRt = fillGo.GetComponent<RectTransform>();
-            fillRt.anchorMin = new Vector2(0f, 0f);
-            fillRt.anchorMax = new Vector2(1f, 1f);
-            fillRt.offsetMin = Vector2.zero;
-            fillRt.offsetMax = Vector2.zero;
-            Image fillImg = fillGo.GetComponent<Image>();
-            fillImg.color = new Color(0.36f, 0.88f, 0.79f, 1.0f);
-            fillImg.raycastTarget = false;
-
-            if (_selectedUnitText != null)
-            {
-                RectTransform srt = _selectedUnitText.rectTransform;
-                if (srt.offsetMax.x > -146f)
-                {
-                    srt.offsetMax = new Vector2(-148f, srt.offsetMax.y);
-                }
-            }
-
-            _selectedUnitMpBadgeRoot = badgeGo;
-            _selectedUnitMpText = txt;
-            _selectedUnitMpFill = fillImg;
-        }
-
-        private void SetSelectedUnitMpGaugeVisible(bool visible)
-        {
-            if (_selectedUnitMpBadgeRoot != null)
-            {
-                _selectedUnitMpBadgeRoot.SetActive(visible);
-            }
-        }
-
-        private void UpdateSelectedUnitMpGauge(int remainingMp, int maxMp)
-        {
-            if (_selectedUnitMpBadgeRoot == null)
-            {
-                return;
-            }
-
-            _selectedUnitMpBadgeRoot.SetActive(true);
-            float ratio = maxMp > 0 ? Mathf.Clamp01((float)remainingMp / maxMp) : 0f;
-            Color accent = remainingMp <= 0
-                ? new Color(0.88f, 0.36f, 0.32f, 1.0f)
-                : (remainingMp < maxMp
-                    ? new Color(0.96f, 0.78f, 0.34f, 1.0f)
-                    : new Color(0.42f, 0.90f, 0.82f, 1.0f));
-
-            if (_selectedUnitMpText != null)
-            {
-                _selectedUnitMpText.text = $"MP {remainingMp}/{maxMp}";
-                _selectedUnitMpText.color = accent;
-            }
-
-            if (_selectedUnitMpFill != null)
-            {
-                _selectedUnitMpFill.color = accent;
-                RectTransform rt = _selectedUnitMpFill.rectTransform;
-                rt.anchorMin = new Vector2(0f, 0f);
-                rt.anchorMax = new Vector2(ratio, 1f);
-                rt.offsetMin = Vector2.zero;
-                rt.offsetMax = Vector2.zero;
-            }
-        }
-
-        private string BuildTerrainCostLegend()
-        {
-            int plainCost = _balanceConfig != null ? _balanceConfig.GetTerrainConfig(TerrainType.Plain).MoveCost : 1;
-            int forestCost = _balanceConfig != null ? _balanceConfig.GetTerrainConfig(TerrainType.Forest).MoveCost : 2;
-            int forestDef = _balanceConfig != null ? _balanceConfig.GetTerrainConfig(TerrainType.Forest).DefenseBonus : 3;
-            int hillCost = _balanceConfig != null ? _balanceConfig.GetTerrainConfig(TerrainType.Hill).MoveCost : 2;
-            int hillDef = _balanceConfig != null ? _balanceConfig.GetTerrainConfig(TerrainType.Hill).DefenseBonus : 2;
-            return $"<color=#D8CCB8>Chi phí MP: Đồng bằng {plainCost} MP | Rừng {forestCost} MP (+{forestDef} DEF) | Đồi {hillCost} MP (+{hillDef} DEF, +10% ATK, +1 Tầm Cung)</color>";
-        }
-
-        private string FormatTerrainCompact(TerrainType terrain)
-        {
-            if (_balanceConfig != null && _balanceConfig.Terrains.TryGetValue(terrain, out TerrainConfig cfg))
-            {
-                if (!cfg.IsPassable)
-                {
-                    return FormatTerrainLabel(terrain);
-                }
-
-                string bonus = FormatTerrainEffectsSuffix(terrain, cfg.DefenseBonus, cfg.AttackMultiplier);
-                return $"{FormatTerrainLabel(terrain)} ({cfg.MoveCost} MP{bonus})";
-            }
-
-            return FormatTerrainLabel(terrain);
-        }
-
-        private string FormatTerrainEffectsSuffix(TerrainType terrain, int defBonus, float atkMult)
-        {
-            var parts = new List<string>(3);
-            if (defBonus > 0)
-            {
-                parts.Add($"+{defBonus} DEF");
-            }
-
-            if (atkMult > 1.001f)
-            {
-                parts.Add($"+{Mathf.RoundToInt((atkMult - 1.0f) * 100f)}% ATK");
-            }
-
-            int archerBonus = _balanceConfig != null && _balanceConfig.Terrains.TryGetValue(terrain, out TerrainConfig cfg)
-                ? cfg.ArcherRangeBonus
-                : (terrain == TerrainType.Hill ? 1 : 0);
-            if (archerBonus > 0)
-            {
-                parts.Add($"+{archerBonus} Tầm Cung");
-            }
-
-            return parts.Count > 0 ? $" | {string.Join(", ", parts)}" : string.Empty;
-        }
-
-        private static string FormatTerrainLabel(TerrainType terrain)
-        {
-            switch (terrain)
-            {
-                case TerrainType.Plain: return "Đồng bằng (Plain)";
-                case TerrainType.Forest: return "Rừng (Forest)";
-                case TerrainType.Hill: return "Đồi (Hill)";
-                case TerrainType.Obstacle: return "Đá (Obstacle)";
-                default: return terrain.ToString();
-            }
-        }
-
-        private int ComputeMpAttackBonusPercent(int remainingMp)
-        {
-            if (remainingMp <= 0)
-            {
-                return 0;
-            }
-
-            float perMp = _balanceConfig != null ? _balanceConfig.Combat.RemainingMpAttackBonusPerPoint : 0.08f;
-            return Mathf.RoundToInt(perMp * remainingMp * 100f);
-        }
-
-        public void ShowCombatPreview(CombatPreview preview, Unit attacker, Unit defender)
-        {
-            if (_combatPreviewPanel != null)
-            {
-                _combatPreviewPanel.SetActive(true);
-            }
-
-            if (_combatPreviewText != null && attacker != null && defender != null)
-            {
-                _combatPreviewText.supportRichText = true;
-                string triLabel = preview.TriangleRelation == TriangleRelation.Advantage
-                    ? "Khắc chế (+25%)"
-                    : (preview.TriangleRelation == TriangleRelation.Disadvantage ? "Bị khắc (-20%)" : "Trung tính");
-                string mpColor = preview.MpAttackBonusPercent > 0 ? "#6CE6D2" : "#D8CCB8";
-                string mpLabel = $"<color={mpColor}><b>MP còn {preview.AttackerRemainingMp}/{attacker.MovePoints} (+{preview.MpAttackBonusPercent}% ATK)</b></color>";
-                string flankLabel = preview.IsFlanking ? " | FLANKING (+20%)" : string.Empty;
-                string hillLabel = preview.HasHillAttackBonus ? " | HILL (+10%)" : string.Empty;
-                string counterLabel = preview.WillTriggerCounter
-                    ? $"Phản công: -{preview.ExpectedCounterDamage} HP"
-                    : "Không bị phản công";
-                string lethalLabel = preview.IsLethal ? " <color=#FFE066><b>[KẾT LIỄU]</b></color>" : string.Empty;
-
-                _combatPreviewText.text =
-                    $"<b>{attacker.UnitClass} → {defender.UnitClass}: <color=#FF7868>-{preview.ExpectedDamage} HP</color></b>{lethalLabel}\n" +
-                    $"{mpLabel} | {triLabel}{flankLabel}{hillLabel}\n" +
-                    $"{counterLabel}";
-            }
-        }
-
-        public void ShowSkillPreview(SkillPreview preview, string skillId)
-        {
-            if (_combatPreviewPanel != null)
-            {
-                _combatPreviewPanel.SetActive(true);
-            }
-
-            if (_combatPreviewText != null)
-            {
-                _combatPreviewText.supportRichText = true;
-                switch (preview.SkillType)
-                {
-                    case SkillType.Heal:
-                        _combatPreviewText.text = $"{skillId}: Hồi +{preview.EstimatedHeal} HP (1 lần/trận)";
-                        break;
-                    case SkillType.Whirlwind:
-                        string healSuffix = preview.EstimatedHeal > 0
-                            ? $" | <color=#6CE6A0><b>Hồi +{preview.EstimatedHeal} HP</b></color> (+2 HP/địch)"
-                            : " | Hồi +2 HP/địch (đang đầy HP)";
-                        _combatPreviewText.text = $"{skillId}: Chém quay {preview.AffectedTargetsCount} địch xung quanh — Tổng -{preview.EstimatedDamage} HP{healSuffix} (Không phản công)";
-                        break;
-                    case SkillType.PiercingThrust:
-                        string mpPenaltySuffix = preview.AppliedMovePointsPenalty > 0
-                            ? $" | <color=#F2A66B><b>Trừ -{preview.AppliedMovePointsPenalty} MP địch lượt sau</b></color>"
-                            : string.Empty;
-                        _combatPreviewText.text = $"{skillId}: Đâm xuyên 2 ô trúng {preview.AffectedTargetsCount} địch — Tổng -{preview.EstimatedDamage} HP{mpPenaltySuffix} (Không phản công)";
-                        break;
-                    case SkillType.AttackBuff:
-                        int atkPct = Mathf.RoundToInt(preview.GrantedAttackBonusMultiplier * 100f);
-                        _combatPreviewText.text = $"{skillId}: Tăng +{atkPct}% sát thương đòn đánh tiếp theo trong lượt này (KHÔNG mất lượt hành động)";
-                        break;
-                    case SkillType.Guard:
-                        if (preview.GrantedBlockHits > 0)
-                        {
-                            _combatPreviewText.text = $"{skillId}: Cấp khiên đỡ {preview.GrantedBlockHits} lần sát thương cho bản thân & đồng minh 1 ô xung quanh ({preview.AffectedTargetsCount} đơn vị)";
-                        }
-                        else if (preview.GrantsDamageImmunity)
-                        {
-                            _combatPreviewText.text = $"{skillId}: Bảo hộ 0 sát thương cho bản thân & đồng minh 1 ô xung quanh ({preview.AffectedTargetsCount} đơn vị)";
-                        }
-                        else
-                        {
-                            int guardPct = Mathf.RoundToInt(preview.GrantedDamageReduction * 100f);
-                            _combatPreviewText.text = $"{skillId}: +{preview.GrantedDefenseBonus} DEF & giảm {guardPct}% sát thương trong {preview.DurationRounds} lượt";
-                        }
-                        break;
-                    case SkillType.RetreatShot:
-                        _combatPreviewText.text = $"{skillId}: Bắn mục tiêu (-{preview.EstimatedDamage} HP, không phản công) & nhảy lùi {preview.RetreatDistance} ô";
-                        break;
-                    case SkillType.SiegeQuake:
-                        int bossGuardPct = Mathf.RoundToInt(preview.GrantedDamageReduction * 100f);
-                        _combatPreviewText.text = $"{skillId}: Địa chấn {preview.AffectedTargetsCount} địch (-{preview.EstimatedDamage} HP) & +{preview.GrantedDefenseBonus} DEF / -{bossGuardPct}% sát thương";
-                        break;
-                    case SkillType.StoneBarrage:
-                        _combatPreviewText.text = $"Pháo bắn đá: Oanh tạc diện rộng 1 vòng gây tổng -{preview.EstimatedDamage} HP lên {preview.AffectedTargetsCount} địch";
-                        break;
-                    case SkillType.FireArrowVolley:
-                        _combatPreviewText.text = $"Mưa tên lửa: Bắn mưa tên tầm xa 1 vòng gây tổng -{preview.EstimatedDamage} HP lên {preview.AffectedTargetsCount} địch";
-                        break;
-                }
-            }
-        }
-
-        public void HideCombatPreview()
-        {
-            if (_combatPreviewPanel != null)
-            {
-                _combatPreviewPanel.SetActive(false);
-            }
-        }
+        public void ShowMainMenu(bool hasSavedBattle) => MainMenuPresenter.ShowMainMenu(hasSavedBattle);
+        public void SetMainMenuContinueLevel(int unlockedLevelIndex) => MainMenuPresenter.SetMainMenuContinueLevel(unlockedLevelIndex);
+        public void RefreshAudioButtonStates(bool isBgmMuted, bool isSfxMuted) => MainMenuPresenter.RefreshAudioButtonStates(isBgmMuted, isSfxMuted);
+        public void ShowStartupError(string message) => MainMenuPresenter.ShowStartupError(message);
+        public void HideStartupError() => MainMenuPresenter.HideStartupError();
+
+        public void ShowSquadPrep(LevelDefinition level, int unlockedLevelIndex, IReadOnlyList<SquadSlotSelection> currentSelections) =>
+            SquadPrepPresenter.ShowSquadPrep(level, unlockedLevelIndex, currentSelections);
+
+        public static string FormatSquadPrepSummary(LevelDefinition level, int unlockedLevelIndex) =>
+            SquadPrepPresenter.FormatSquadPrepSummary(level, unlockedLevelIndex);
+
+        public void ShowBattleHud(BattleSession session, string levelTitle) => BattlePresenter.ShowBattleHud(session, levelTitle);
+        public void SetPausedOverlay(bool paused) => BattlePresenter.SetPausedOverlay(paused);
+        public void ClearActiveBattleState() => BattlePresenter.ClearActiveBattleState();
+        public void ShowAiActionBanner(string message) => BattlePresenter.ShowAiActionBanner(message);
+        public void ShowSelectedUnit(Unit unit, TerrainType currentTerrain) => BattlePresenter.ShowSelectedUnit(unit, currentTerrain);
+        public void ShowDefenseStructureInfo(DefenseStructure structure, HexTile tile) => BattlePresenter.ShowDefenseStructureInfo(structure, tile);
+        public void ShowMovePreview(MovePreview preview, Unit selectedUnit) => BattlePresenter.ShowMovePreview(preview, selectedUnit);
+        public void ShowTerrainPreview(HexTile tile, Unit occupant = null) => BattlePresenter.ShowTerrainPreview(tile, occupant);
+        public void ShowCombatPreview(CombatPreview preview, Unit attacker, Unit defender) => BattlePresenter.ShowCombatPreview(preview, attacker, defender);
+        public void ShowSkillPreview(SkillPreview preview, string skillId) => BattlePresenter.ShowSkillPreview(preview, skillId);
+        public void HideCombatPreview() => BattlePresenter.HideCombatPreview();
+        public void ShowNotification(string message, bool isError = false, float? durationOverride = null) => BattlePresenter.ShowNotification(message, isError, durationOverride);
+        public void ShowBattleResult(BattleOutcome outcome, ScoreBreakdown breakdown, int levelIndex, bool hasNextLevel) =>
+            BattlePresenter.ShowBattleResult(outcome, breakdown, levelIndex, hasNextLevel);
+        public void RefreshTacticalSkillButtons(BattleSession session, string activeTacticalSkillId = null) =>
+            BattlePresenter.RefreshTacticalSkillButtons(session, activeTacticalSkillId);
+        public void TriggerSkillReadyFlash(float duration = 1.6f) => BattlePresenter.TriggerSkillReadyFlash(duration);
+
+        public static string FormatDifficultyShortLabel(DifficultyLevel difficulty) => BattleHudPresenter.FormatDifficultyShortLabel(difficulty);
+        public static string FormatScoreMultiplierText(float multiplier) => BattleHudPresenter.FormatScoreMultiplierText(multiplier);
+        public static string FormatVictorySummary(ScoreBreakdown breakdown) => BattleHudPresenter.FormatVictorySummary(breakdown);
+
+        public void ShowHighScores(IReadOnlyList<HighScoreEntry> entries) => HighScorePresenter.ShowHighScores(entries);
+        public void ShowHighScoresByLevel(IReadOnlyDictionary<string, IReadOnlyList<HighScoreEntry>> scoresByLevel, int initialLevelIndex = 1) =>
+            HighScorePresenter.ShowHighScoresByLevel(scoresByLevel, initialLevelIndex);
+        public void SelectHighScoreTab(int levelIndex) => HighScorePresenter.SelectHighScoreTab(levelIndex);
+
+        public void ShowSettingsModal(float bgmVolume, float sfxVolume, int unlockedLevelIndex) =>
+            SettingsPresenter.ShowSettingsModal(bgmVolume, sfxVolume, unlockedLevelIndex);
+        public void ShowSettingsModal(float bgmVolume, float sfxVolume, int unlockedLevelIndex, DifficultyLevel difficulty) =>
+            SettingsPresenter.ShowSettingsModal(bgmVolume, sfxVolume, unlockedLevelIndex, difficulty);
+        public void HideSettingsModal() => SettingsPresenter.HideSettingsModal();
+        public void ShowUnlockCodeResult(bool success, string message, int unlockedLevelIndex) =>
+            SettingsPresenter.ShowUnlockCodeResult(success, message, unlockedLevelIndex);
+        public void ShowPlayerNameModal(string currentPlayerName) => SettingsPresenter.ShowPlayerNameModal(currentPlayerName);
+        public void HidePlayerNameModal() => SettingsPresenter.HidePlayerNameModal();
+        public void ShowPlayerNameError(string errorMessage) => SettingsPresenter.ShowPlayerNameError(errorMessage);
+        public void SetSelectedDifficulty(DifficultyLevel difficulty) => SettingsPresenter.SetSelectedDifficulty(difficulty);
+        public void ShowDifficultyModal() => SettingsPresenter.ShowDifficultyModal();
+        public void ShowDifficultyModal(DifficultyLevel difficulty) => SettingsPresenter.ShowDifficultyModal(difficulty);
+        public void HideDifficultyModal() => SettingsPresenter.HideDifficultyModal();
+
+        public void ShowLoadSlotsModal(IReadOnlyList<SaveSlotInfo> slots) => SaveLoadPresenter.ShowLoadSlotsModal(slots);
+        public void ShowSaveNewModal(
+            IReadOnlyList<SaveSlotInfo> slots,
+            string defaultSaveName,
+            int levelIndex,
+            int currentRound) =>
+            SaveLoadPresenter.ShowSaveNewModal(slots, defaultSaveName, levelIndex, currentRound);
+        public void ShowSaveFullDeleteModal(
+            IReadOnlyList<SaveSlotInfo> slots,
+            string defaultSaveName,
+            int levelIndex,
+            int currentRound) =>
+            SaveLoadPresenter.ShowSaveFullDeleteModal(slots, defaultSaveName, levelIndex, currentRound);
+        public void HideSaveLoadModal() => SaveLoadPresenter.HideSaveLoadModal();
+
+        public static int ResolveHealAmount(BalanceConfig balanceConfig, ISkill skill = null) =>
+            SkillTooltipPresenter.ResolveHealAmount(balanceConfig, skill);
+        public static string FormatHealSubtitle(BalanceConfig balanceConfig, ISkill skill = null) =>
+            SkillTooltipPresenter.FormatHealSubtitle(balanceConfig, skill);
+        public static SkillDetailTooltipModel BuildSkillDetailTooltipModel(
+            ISkill skill,
+            Unit ownerUnit,
+            BalanceConfig balanceConfig,
+            TurnPhase currentPhase = TurnPhase.PlayerPhase) =>
+            SkillTooltipPresenter.BuildSkillDetailTooltipModel(skill, ownerUnit, balanceConfig, currentPhase);
+        public static Vector2 ComputeSkillDetailTooltipAnchoredPosition(
+            Rect containerBounds,
+            Rect buttonLocalRect,
+            Vector2 tooltipSize,
+            float topBarSafeCut = 104f,
+            float edgePadding = 16f,
+            float gapAboveButton = 14f) =>
+            SkillTooltipPresenter.ComputeSkillDetailTooltipAnchoredPosition(
+                containerBounds,
+                buttonLocalRect,
+                tooltipSize,
+                topBarSafeCut,
+                edgePadding,
+                gapAboveButton);
+        public void ToggleSelectedUnitSkill2Tooltip() => TooltipPresenter.ToggleSelectedUnitSkill2Tooltip();
+        public void ToggleTacticalSkillTooltip(int tacticalSlotIndex) => TooltipPresenter.ToggleTacticalSkillTooltip(tacticalSlotIndex);
+        public void HideSkillDetailTooltip() => TooltipPresenter.HideSkillDetailTooltip();
+        public bool ConsumeSkillDetailTooltipOnCancel() => TooltipPresenter.ConsumeSkillDetailTooltipOnCancel();
 
         // --- UI Button Forwarding Entry Points ---
         public void TriggerNewCampaign() => OnNewCampaignClicked?.Invoke();
@@ -1333,106 +651,12 @@ namespace HexStrategy.App.View
         public void TriggerExitGame() => OnExitGameClicked?.Invoke();
         public void TriggerSelectLevel(string levelId) => OnLevelSelected?.Invoke(levelId);
         public void TriggerStartBattle(IReadOnlyList<SquadSlotSelection> selections) => OnStartBattleClicked?.Invoke(selections);
-
-        public void TriggerStartBattleCurrentSquad()
-        {
-            var selections = new List<SquadSlotSelection>();
-            if (_prepLevel != null)
-            {
-                int count = Math.Min(_prepDraftClasses.Count, _prepLevel.PlayerSpawnTiles.Count);
-                for (int i = 0; i < count; i++)
-                {
-                    selections.Add(new SquadSlotSelection(_prepDraftClasses[i], _prepLevel.PlayerSpawnTiles[i]));
-                }
-            }
-
-            TriggerStartBattle(selections);
-        }
-
-        public void TriggerAddSquadUnit(string unitClassName)
-        {
-            if (_prepLevel == null || string.IsNullOrWhiteSpace(unitClassName))
-            {
-                return;
-            }
-
-            if (!Enum.TryParse(unitClassName.Trim(), ignoreCase: true, out UnitClass parsed) || parsed == UnitClass.Boss)
-            {
-                ShowNotification($"Binh chủng '{unitClassName}' không hợp lệ cho đội hình người chơi.", isError: true);
-                return;
-            }
-
-            if (_prepDraftClasses.Count >= _prepLevel.MaxSquadSlots)
-            {
-                ShowNotification($"Đã đạt giới hạn {_prepLevel.MaxSquadSlots} slot của Màn {_prepLevel.LevelIndex}!", isError: true);
-                return;
-            }
-
-            _prepDraftClasses.Add(parsed);
-            OnUiFeedbackClicked?.Invoke();
-            RefreshSquadPrepSummary();
-            RefreshSquadQueueVisuals();
-        }
-
-        public void TriggerRemoveSquadUnit(string unitClassName)
-        {
-            if (_prepLevel == null || string.IsNullOrWhiteSpace(unitClassName))
-            {
-                return;
-            }
-
-            if (!Enum.TryParse(unitClassName.Trim(), ignoreCase: true, out UnitClass parsed) || parsed == UnitClass.Boss)
-            {
-                return;
-            }
-
-            int lastIndex = _prepDraftClasses.LastIndexOf(parsed);
-            if (lastIndex < 0)
-            {
-                ShowNotification($"Chưa có {FormatUnitClassLabel(parsed)} trong đội hình để xóa.");
-                return;
-            }
-
-            _prepDraftClasses.RemoveAt(lastIndex);
-            OnUiFeedbackClicked?.Invoke();
-            RefreshSquadPrepSummary();
-            RefreshSquadQueueVisuals();
-        }
-
-        public void TriggerRemoveSquadSlotAt(int slotIndex)
-        {
-            if (slotIndex < 0 || slotIndex >= _prepDraftClasses.Count)
-            {
-                return;
-            }
-
-            _prepDraftClasses.RemoveAt(slotIndex);
-            OnUiFeedbackClicked?.Invoke();
-            RefreshSquadPrepSummary();
-            RefreshSquadQueueVisuals();
-        }
-
-        public void TriggerRemoveLastSquadUnit()
-        {
-            if (_prepDraftClasses.Count == 0)
-            {
-                return;
-            }
-
-            _prepDraftClasses.RemoveAt(_prepDraftClasses.Count - 1);
-            OnUiFeedbackClicked?.Invoke();
-            RefreshSquadPrepSummary();
-            RefreshSquadQueueVisuals();
-        }
-
-        public void TriggerClearSquad()
-        {
-            _prepDraftClasses.Clear();
-            OnUiFeedbackClicked?.Invoke();
-            RefreshSquadPrepSummary();
-            RefreshSquadQueueVisuals();
-        }
-
+        public void TriggerStartBattleCurrentSquad() => SquadPrepPresenter.TriggerStartBattleCurrentSquad();
+        public void TriggerAddSquadUnit(string unitClassName) => SquadPrepPresenter.TriggerAddSquadUnit(unitClassName);
+        public void TriggerRemoveSquadUnit(string unitClassName) => SquadPrepPresenter.TriggerRemoveSquadUnit(unitClassName);
+        public void TriggerRemoveSquadSlotAt(int slotIndex) => SquadPrepPresenter.TriggerRemoveSquadSlotAt(slotIndex);
+        public void TriggerRemoveLastSquadUnit() => SquadPrepPresenter.TriggerRemoveLastSquadUnit();
+        public void TriggerClearSquad() => SquadPrepPresenter.TriggerClearSquad();
         public void TriggerBackToMenu() => OnBackToMenuClicked?.Invoke();
         public void TriggerReturnToSquadPrep() => OnReturnToSquadPrepClicked?.Invoke();
         public void TriggerPause() => OnPauseClicked?.Invoke();
@@ -1470,9 +694,10 @@ namespace HexStrategy.App.View
             HideSkillDetailTooltip();
             OnTacticalSkillSlotClicked?.Invoke(slotIndex);
         }
+
         public void TriggerRetryBootstrap() => OnRetryBootstrapClicked?.Invoke();
         public void TriggerResetHighScores() => OnResetHighScoresClicked?.Invoke();
-        public void TriggerResetActiveLevelHighScores() => OnResetHighScoresForLevelClicked?.Invoke($"level_{_activeHighScoreTabLevelIndex:D2}");
+        public void TriggerResetActiveLevelHighScores() => OnResetHighScoresForLevelClicked?.Invoke($"level_{ActiveHighScoreTabLevelIndex:D2}");
         public void TriggerReplaySquadTutorial() => OnReplaySquadTutorialClicked?.Invoke();
         public void TriggerReplayBattleTutorial() => OnReplayBattleTutorialClicked?.Invoke();
         public void TriggerBgmVolumeChanged(float volume) => OnBgmVolumeChanged?.Invoke(volume);
@@ -1481,254 +706,35 @@ namespace HexStrategy.App.View
         public void TriggerToggleSfxMute() => OnToggleSfxMuteClicked?.Invoke();
         public void TriggerToggleAllAudioMute() => OnToggleAllAudioMuteClicked?.Invoke();
 
+        public void TriggerOpenSettings() => SettingsPresenter.TriggerOpenSettings();
+        public void TriggerCloseSettings() => SettingsPresenter.TriggerCloseSettings();
+        public void TriggerSelectDifficulty(int difficultyIndex) => SettingsPresenter.TriggerSelectDifficulty(difficultyIndex);
+        public void TriggerSelectDifficulty(DifficultyLevel difficulty) => SettingsPresenter.TriggerSelectDifficulty(difficulty);
+        public void TriggerOpenDifficultyModal() => SettingsPresenter.TriggerOpenDifficultyModal();
+        public void TriggerCloseDifficultyModal() => SettingsPresenter.TriggerCloseDifficultyModal();
+        public void TriggerSelectDifficultyFromModal(int difficultyIndex) => SettingsPresenter.TriggerSelectDifficultyFromModal(difficultyIndex);
+        public void TriggerSelectDifficultyFromModal(DifficultyLevel difficulty) => SettingsPresenter.TriggerSelectDifficultyFromModal(difficulty);
+        public void TriggerSubmitUnlockCode() => SettingsPresenter.TriggerSubmitUnlockCode();
+        public void TriggerSubmitDifficultyModalUnlockCode() => SettingsPresenter.TriggerSubmitDifficultyModalUnlockCode();
+        public void TriggerConfirmPlayerName() => SettingsPresenter.TriggerConfirmPlayerName();
+        public void TriggerCancelPlayerName() => SettingsPresenter.TriggerCancelPlayerName();
+        public void TriggerSettingsBgmSliderChanged(float value) => SettingsPresenter.TriggerSettingsBgmSliderChanged(value);
+        public void TriggerSettingsSfxSliderChanged(float value) => SettingsPresenter.TriggerSettingsSfxSliderChanged(value);
+
+        public void TriggerConfirmSaveToFirstEmptySlot() => SaveLoadPresenter.TriggerConfirmSaveToFirstEmptySlot();
+        public void TriggerSlotPrimaryAction(int slotIndex) => SaveLoadPresenter.TriggerSlotPrimaryAction(slotIndex);
+        public void TriggerSlotDeleteAction(int slotIndex) => SaveLoadPresenter.TriggerSlotDeleteAction(slotIndex);
+        public void TriggerCancelSaveLoadModal() => SaveLoadPresenter.TriggerCancelSaveLoadModal();
+
         // --- IGameObserver Implementation ---
-        public void OnUnitMoved(string unitId, IReadOnlyList<HexCoord> path)
-        {
-            HideSkillDetailTooltip();
-            HideCombatPreview();
-        }
-
-        public void OnUnitDamaged(string attackerId, string targetId, int damage, bool isCounter, bool isFlanking)
-        {
-            HideSkillDetailTooltip();
-            HideCombatPreview();
-            if (_activeSession != null &&
-                _activeSession.DefenseStructure != null &&
-                string.Equals(targetId, _activeSession.DefenseStructure.Id, StringComparison.Ordinal))
-            {
-                UpdateObjectiveHeader();
-            }
-        }
-
-        public void OnSkillUsed(string casterId, SkillType skillType, HexCoord targetCoord)
-        {
-            HideSkillDetailTooltip();
-            HideCombatPreview();
-            RefreshTacticalSkillButtons(_activeSession, null);
-        }
-
-        public void OnUnitDefeated(string unitId)
-        {
-            if (!_isAiActionBannerActive)
-            {
-                ShowNotification($"Đơn vị {unitId} đã bị hạ gục!");
-            }
-        }
-
-        public void OnBossPhaseChanged(string bossId)
-        {
-            ShowNotification("CẢNH BÁO: Thủ lĩnh Công thành bước vào Pha 2 (Cố thủ & Kết liễu)!", isError: true);
-        }
-
-        public void OnTurnChanged(int round, TurnPhase phase)
-        {
-            HideSkillDetailTooltip();
-            UpdateTurnHeader(round, phase);
-            UpdateEndTurnButtonLabel(phase);
-            UpdateObjectiveHeader();
-            RefreshTacticalSkillButtons(_activeSession);
-
-            if (phase == TurnPhase.EnemyPhase)
-            {
-                HideCombatPreview();
-            }
-            else if (phase == TurnPhase.SquadPrep)
-            {
-                ShowSelectedUnit(null, TerrainType.Plain);
-                ShowNotification(
-                    SquadPrepDeploymentPrompt,
-                    isError: false,
-                    durationOverride: 6.0f);
-            }
-            else if (phase == TurnPhase.PlayerPhase)
-            {
-                ShowAiActionBanner(null);
-                ShowSelectedUnit(null, TerrainType.Plain);
-            }
-        }
-
-        public void OnBattleEnded(BattleOutcome outcome, ScoreBreakdown breakdown)
-        {
-            HideSkillDetailTooltip();
-            ShowAiActionBanner(null);
-            HideCombatPreview();
-        }
-
-        private void UpdateTurnHeader(int round, TurnPhase phase)
-        {
-            if (_turnHeaderText == null)
-            {
-                return;
-            }
-
-            string commanderSuffix = !string.IsNullOrWhiteSpace(_currentPlayerName)
-                ? $"  |  Chỉ huy: {_currentPlayerName}"
-                : string.Empty;
-
-            if (phase == TurnPhase.SquadPrep)
-            {
-                _turnHeaderText.text = $"XẾP ĐỘI HÌNH ĐẦU TRẬN (2 HÀNG ĐẦU){commanderSuffix}";
-                return;
-            }
-
-            string phaseLabel = phase == TurnPhase.PlayerPhase
-                ? "Lượt Người chơi"
-                : (phase == TurnPhase.EnemyPhase ? "Lượt Địch (AI)" : phase.ToString());
-            _turnHeaderText.text = $"Lượt {round} — {phaseLabel}{commanderSuffix}";
-        }
-
-        private void UpdateEndTurnButtonLabel(TurnPhase phase)
-        {
-            if (_endTurnButton == null)
-            {
-                return;
-            }
-
-            Text label = _endTurnButton.GetComponentInChildren<Text>();
-            if (label != null)
-            {
-                label.text = phase == TurnPhase.SquadPrep
-                    ? "BẮT ĐẦU TRẬN\n[Enter]"
-                    : "KẾT THÚC LƯỢT\n[Enter]";
-            }
-        }
-
-        public void RefreshTacticalSkillButtons(BattleSession session, string activeTacticalSkillId = null)
-        {
-            EnsureSkillButtonIconsBound();
-            bool canCast = session != null && session.CurrentPhase == TurnPhase.PlayerPhase;
-            IReadOnlyList<ISkill> tactical = session != null ? session.PlayerTacticalSkills : null;
-            _isTactical1RecentlyReady = UpdateTacticalButton(_tacticalSkill1Button, _tacticalSkill1Icon, _tacticalSkill1ReadyGlow, tactical, 0, "[3] Pháo Bắn Đá", SkillType.StoneBarrage, canCast, activeTacticalSkillId);
-            _isTactical2RecentlyReady = UpdateTacticalButton(_tacticalSkill2Button, _tacticalSkill2Icon, _tacticalSkill2ReadyGlow, tactical, 1, "[4] Mưa Tên Lửa", SkillType.FireArrowVolley, canCast, activeTacticalSkillId);
-        }
-
-        private void SetScreen(AppScreenState screen)
-        {
-            _currentScreen = screen;
-            SetActiveSafe(_mainMenuPanel, screen == AppScreenState.MainMenu);
-            SetActiveSafe(_squadPrepPanel, screen == AppScreenState.SquadPrep);
-            SetActiveSafe(_battleHudPanel, screen == AppScreenState.Battle || screen == AppScreenState.Paused);
-            SetActiveSafe(_pauseOverlayPanel, screen == AppScreenState.Paused);
-            SetActiveSafe(_resultOverlayPanel, screen == AppScreenState.Result);
-            SetActiveSafe(_highScoresPanel, screen == AppScreenState.HighScores);
-            SetActiveSafe(_startupErrorPanel, screen == AppScreenState.StartupError);
-        }
-
-        private static void SetActiveSafe(GameObject go, bool active)
-        {
-            if (go != null)
-            {
-                go.SetActive(active);
-            }
-        }
-
-        public static string FormatSquadPrepSummary(LevelDefinition level, int unlockedLevelIndex)
-        {
-            if (level == null)
-            {
-                return string.Empty;
-            }
-
-            bool isLocked = level.LevelIndex > unlockedLevelIndex;
-            string lockNote = isLocked ? " [ĐÃ KHÓA]" : string.Empty;
-
-            string objectiveText;
-            if (!string.IsNullOrWhiteSpace(level.ObjectiveDescription))
-            {
-                objectiveText = level.ObjectiveDescription;
-            }
-            else if (level.ObjectiveType == ObjectiveType.Defense && level.DefenseObjective != null)
-            {
-                DefenseObjectiveDefinition defObj = level.DefenseObjective;
-                objectiveText = $"Bảo vệ {defObj.Name} ({defObj.MaxHp} HP, {defObj.Def} DEF) & diệt hết địch";
-            }
-            else
-            {
-                objectiveText = FormatObjective(level.ObjectiveType);
-            }
-
-            return
-                $"Màn {level.LevelIndex}/7: {level.Title}{lockNote}\n" +
-                $"Mục tiêu: {objectiveText}\n" +
-                $"Bản đồ: {level.GridWidth}x{level.GridHeight} | Lượt chuẩn: {level.ParTurns}";
-        }
-
-        private void RefreshSquadPrepSummary()
-        {
-            if (_squadPrepSummaryText == null || _prepLevel == null)
-            {
-                return;
-            }
-
-            _squadPrepSummaryText.text = FormatSquadPrepSummary(_prepLevel, _prepUnlockedLevelIndex);
-        }
-
-        private void UpdateSkillButtons(Unit unit)
-        {
-            EnsureSkillButtonIconsBound();
-            bool canAct = unit != null && unit.IsAlive && unit.Faction == Faction.Player && !unit.HasActed;
-            UpdateSingleSkillButton(_skill1Button, _skill1Icon, null, unit, 0, canAct, out _);
-            UpdateSingleSkillButton(_skill2Button, _skill2Icon, _skill2ReadyGlow, unit, 1, canAct, out _isSkill2RecentlyReady);
-            RefreshSkill1HealSubtitle(unit, canAct);
-            RefreshSkill2HintSubtitle(unit);
-        }
-
-        private void UpdateSingleSkillButton(
-            Button button,
-            Image icon,
-            Image readyGlow,
-            Unit unit,
-            int slotIndex,
-            bool canAct,
-            out bool isRecentlyReady)
-        {
-            isRecentlyReady = false;
-            if (button == null)
-            {
-                return;
-            }
-
-            Text label = FindPrimaryButtonLabel(button);
-            if (unit != null && slotIndex < unit.Skills.Count)
-            {
-                ISkill skill = unit.Skills[slotIndex];
-                bool readyNow = canAct && skill.IsReady;
-                button.interactable = readyNow;
-                isRecentlyReady = readyNow &&
-                                  _activeSession != null &&
-                                  _activeSession.IsSkillRecentlyReady(unit.Id, skill.SkillId);
-
-                if (label != null)
-                {
-                    string status = isRecentlyReady ? "Sẵn sàng ★" : FormatSkillStatus(skill);
-                    label.text = $"[{slotIndex + 1}] {FormatShortSkillTitle(skill.SkillType, skill.SkillId)}\n({status})";
-                }
-
-                if (icon != null)
-                {
-                    icon.enabled = true;
-                    icon.sprite = ResolveSkillIconSprite(skill.SkillType);
-                    icon.color = readyNow ? Color.white : new Color(0.58f, 0.58f, 0.62f, 0.70f);
-                }
-            }
-            else
-            {
-                button.interactable = false;
-                if (label != null)
-                {
-                    label.text = $"Kỹ năng {slotIndex + 1} [{slotIndex + 1}]\n(Trống)";
-                }
-
-                if (icon != null)
-                {
-                    icon.enabled = false;
-                }
-            }
-
-            if (readyGlow != null)
-            {
-                readyGlow.enabled = isRecentlyReady;
-            }
-        }
+        public void OnUnitMoved(string unitId, IReadOnlyList<HexCoord> path) => BattlePresenter.OnUnitMoved(unitId, path);
+        public void OnUnitDamaged(string attackerId, string targetId, int damage, bool isCounter, bool isFlanking) =>
+            BattlePresenter.OnUnitDamaged(attackerId, targetId, damage, isCounter, isFlanking);
+        public void OnSkillUsed(string casterId, SkillType skillType, HexCoord targetCoord) =>
+            BattlePresenter.OnSkillUsed(casterId, skillType, targetCoord);
+        public void OnUnitDefeated(string unitId) => BattlePresenter.OnUnitDefeated(unitId);
+        public void OnBossPhaseChanged(string bossId) => BattlePresenter.OnBossPhaseChanged(bossId);
+        public void OnTurnChanged(int round, TurnPhase phase) => BattlePresenter.OnTurnChanged(round, phase);
+        public void OnBattleEnded(BattleOutcome outcome, ScoreBreakdown breakdown) => BattlePresenter.OnBattleEnded(outcome, breakdown);
     }
 }

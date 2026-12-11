@@ -17,6 +17,7 @@
 *_BackUpThisFolder_ButDontShipItWithYourGame/
 *.log
 TestResults_*.xml
+!docs/TestResults_EditMode.xml
 TestRun_*.log
 
 # MemoryCaptures can get excessive in size.

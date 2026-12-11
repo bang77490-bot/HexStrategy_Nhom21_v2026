@@ -4,17 +4,13 @@ using HexStrategy.Data;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace HexStrategy.App.View
+namespace HexStrategy.App.View.Presenters
 {
-    public enum SaveLoadModalMode
-    {
-        Hidden = 0,
-        Load = 1,
-        SaveNew = 2,
-        SaveFullReplace = 3
-    }
-
-    public sealed partial class HudView
+    /// <summary>
+    /// Presents the 5-slot Save/Load modal dialog across Load, SaveNew, and SaveFullReplace modes,
+    /// rendering valid, empty, and corrupted slots safely.
+    /// </summary>
+    public sealed class SaveLoadModalPresenter
     {
         private static readonly Color ColSlotRowValidBg = new Color(0.29f, 0.23f, 0.17f, 0.96f);
         private static readonly Color ColSlotRowEmptyBg = new Color(0.24f, 0.20f, 0.16f, 0.90f);
@@ -34,23 +30,29 @@ namespace HexStrategy.App.View
 
         private static readonly Color ColModalBtnDisabled = new Color(0.58f, 0.54f, 0.50f, 0.86f);
 
+        private readonly HudView _view;
         private SaveLoadModalMode _saveLoadModalMode = SaveLoadModalMode.Hidden;
         private readonly List<SaveSlotInfo> _displayedSaveSlots = new List<SaveSlotInfo>();
         private string _pendingDefaultSaveName = string.Empty;
         private int _suggestedEmptySlotIndex = -1;
 
-        public bool IsSaveLoadModalOpen => _saveLoadModalMode != SaveLoadModalMode.Hidden;
-        public SaveLoadModalMode CurrentSaveLoadModalMode => _saveLoadModalMode;
+        public SaveLoadModalPresenter(HudView view)
+        {
+            _view = view ?? throw new ArgumentNullException(nameof(view));
+        }
+
+        public bool IsOpen => _saveLoadModalMode != SaveLoadModalMode.Hidden;
+        public SaveLoadModalMode Mode => _saveLoadModalMode;
         public IReadOnlyList<SaveSlotInfo> DisplayedSaveSlots => _displayedSaveSlots;
 
         public string CurrentSaveNameInput
         {
-            get => _saveNameInputField != null ? _saveNameInputField.text : _pendingDefaultSaveName;
+            get => _view.SaveNameInputField != null ? _view.SaveNameInputField.text : _pendingDefaultSaveName;
             set
             {
-                if (_saveNameInputField != null)
+                if (_view.SaveNameInputField != null)
                 {
-                    _saveNameInputField.text = value ?? string.Empty;
+                    _view.SaveNameInputField.text = value ?? string.Empty;
                 }
             }
         }
@@ -66,40 +68,40 @@ namespace HexStrategy.App.View
             int validCount = CountValidSlots(_displayedSaveSlots);
             int corruptedCount = CountCorruptedSlots(_displayedSaveSlots);
 
-            if (_saveLoadTitleText != null)
+            if (_view.SaveLoadTitleText != null)
             {
-                _saveLoadTitleText.text = "TIẾP TỤC TRẬN ĐÃ LƯU (5 Ô LƯU)";
-                _saveLoadTitleText.color = new Color(0.95f, 0.80f, 0.44f, 1.0f);
+                _view.SaveLoadTitleText.text = "TIẾP TỤC TRẬN ĐÃ LƯU (5 Ô LƯU)";
+                _view.SaveLoadTitleText.color = new Color(0.95f, 0.80f, 0.44f, 1.0f);
             }
 
-            if (_saveLoadSubtitleText != null)
+            if (_view.SaveLoadSubtitleText != null)
             {
                 if (validCount == 0 && corruptedCount == 0)
                 {
-                    _saveLoadSubtitleText.text =
+                    _view.SaveLoadSubtitleText.text =
                         "Chưa có tệp lưu nào trong 5 ô lưu. Hãy bắt đầu chiến dịch và lưu trận đấu để tiếp tục về sau.";
                 }
                 else if (corruptedCount > 0)
                 {
-                    _saveLoadSubtitleText.text =
+                    _view.SaveLoadSubtitleText.text =
                         $"Hiện có {validCount}/5 tệp hợp lệ và {corruptedCount} tệp bị hỏng. Chọn một ô đã lưu bên dưới để nạp trận đấu:";
                 }
                 else
                 {
-                    _saveLoadSubtitleText.text =
+                    _view.SaveLoadSubtitleText.text =
                         $"Hiện có {validCount}/5 tệp lưu độc lập. Chọn một ô bên dưới để nạp lại đúng trạng thái trận đấu:";
                 }
             }
 
-            SetActiveSafe(_saveNameInputBox, false);
-            SetActiveSafe(_saveLoadConfirmButton != null ? _saveLoadConfirmButton.gameObject : null, false);
-            if (_saveLoadCancelButtonText != null)
+            HudView.SetActiveSafe(_view.SaveNameInputBox, false);
+            HudView.SetActiveSafe(_view.SaveLoadConfirmButton != null ? _view.SaveLoadConfirmButton.gameObject : null, false);
+            if (_view.SaveLoadCancelButtonText != null)
             {
-                _saveLoadCancelButtonText.text = "Đóng";
+                _view.SaveLoadCancelButtonText.text = "Đóng";
             }
 
             RefreshSaveSlotRows();
-            SetActiveSafe(_saveLoadModalPanel, true);
+            HudView.SetActiveSafe(_view.SaveLoadModalPanel, true);
         }
 
         public void ShowSaveNewModal(
@@ -118,46 +120,46 @@ namespace HexStrategy.App.View
 
             int occupiedCount = CountOccupiedSlots(_displayedSaveSlots);
 
-            if (_saveLoadTitleText != null)
+            if (_view.SaveLoadTitleText != null)
             {
-                _saveLoadTitleText.text = $"LƯU TRẬN ĐẤU ({occupiedCount}/5 Ô ĐÃ DÙNG)";
-                _saveLoadTitleText.color = new Color(0.95f, 0.80f, 0.44f, 1.0f);
+                _view.SaveLoadTitleText.text = $"LƯU TRẬN ĐẤU ({occupiedCount}/5 Ô ĐÃ DÙNG)";
+                _view.SaveLoadTitleText.color = new Color(0.95f, 0.80f, 0.44f, 1.0f);
             }
 
-            if (_saveLoadSubtitleText != null)
+            if (_view.SaveLoadSubtitleText != null)
             {
-                _saveLoadSubtitleText.text =
+                _view.SaveLoadSubtitleText.text =
                     $"Trận hiện tại: Màn {Math.Max(1, levelIndex)} — Lượt {Math.Max(1, currentRound)}. " +
                     "Nhập tên tệp lưu (để trống sẽ dùng tên mặc định) và lưu vào ô trống (không ghi đè lịch sử cũ):";
             }
 
-            SetActiveSafe(_saveNameInputBox, true);
-            if (_saveNameInputField != null)
+            HudView.SetActiveSafe(_view.SaveNameInputBox, true);
+            if (_view.SaveNameInputField != null)
             {
-                _saveNameInputField.characterLimit = JsonSaveStorage.MaxSaveNameLength;
-                _saveNameInputField.text = _pendingDefaultSaveName;
+                _view.SaveNameInputField.characterLimit = JsonSaveStorage.MaxSaveNameLength;
+                _view.SaveNameInputField.text = _pendingDefaultSaveName;
             }
 
-            if (_saveLoadConfirmButton != null)
+            if (_view.SaveLoadConfirmButton != null)
             {
-                _saveLoadConfirmButton.gameObject.SetActive(true);
-                _saveLoadConfirmButton.interactable = _suggestedEmptySlotIndex > 0;
+                _view.SaveLoadConfirmButton.gameObject.SetActive(true);
+                _view.SaveLoadConfirmButton.interactable = _suggestedEmptySlotIndex > 0;
             }
 
-            if (_saveLoadConfirmButtonText != null)
+            if (_view.SaveLoadConfirmButtonText != null)
             {
-                _saveLoadConfirmButtonText.text = _suggestedEmptySlotIndex > 0
+                _view.SaveLoadConfirmButtonText.text = _suggestedEmptySlotIndex > 0
                     ? $"LƯU VÀO Ô TRỐNG {_suggestedEmptySlotIndex}/5"
                     : "LƯU TRẬN ĐẤU";
             }
 
-            if (_saveLoadCancelButtonText != null)
+            if (_view.SaveLoadCancelButtonText != null)
             {
-                _saveLoadCancelButtonText.text = "Hủy";
+                _view.SaveLoadCancelButtonText.text = "Hủy";
             }
 
             RefreshSaveSlotRows();
-            SetActiveSafe(_saveLoadModalPanel, true);
+            HudView.SetActiveSafe(_view.SaveLoadModalPanel, true);
         }
 
         public void ShowSaveFullDeleteModal(
@@ -174,41 +176,41 @@ namespace HexStrategy.App.View
             CacheDisplayedSlots(slots);
             _suggestedEmptySlotIndex = -1;
 
-            if (_saveLoadTitleText != null)
+            if (_view.SaveLoadTitleText != null)
             {
-                _saveLoadTitleText.text = "ĐÃ ĐẦY 5/5 Ô LƯU — CHỌN 1 TỆP CŨ ĐỂ XÓA VĨNH VIỄN";
-                _saveLoadTitleText.color = new Color(1.0f, 0.62f, 0.36f, 1.0f);
+                _view.SaveLoadTitleText.text = "ĐÃ ĐẦY 5/5 Ô LƯU — CHỌN 1 TỆP CŨ ĐỂ XÓA VĨNH VIỄN";
+                _view.SaveLoadTitleText.color = new Color(1.0f, 0.62f, 0.36f, 1.0f);
             }
 
-            if (_saveLoadSubtitleText != null)
+            if (_view.SaveLoadSubtitleText != null)
             {
-                _saveLoadSubtitleText.text =
+                _view.SaveLoadSubtitleText.text =
                     $"Tệp mới: Màn {Math.Max(1, levelIndex)} — Lượt {Math.Max(1, currentRound)}. " +
                     "Nhập tên tệp lưu mới rồi chọn 1 trong 5 tệp cũ bên dưới để XÓA VĨNH VIỄN và lưu tệp mới vào ô vừa trống:";
             }
 
-            SetActiveSafe(_saveNameInputBox, true);
-            if (_saveNameInputField != null)
+            HudView.SetActiveSafe(_view.SaveNameInputBox, true);
+            if (_view.SaveNameInputField != null)
             {
-                _saveNameInputField.characterLimit = JsonSaveStorage.MaxSaveNameLength;
-                _saveNameInputField.text = _pendingDefaultSaveName;
+                _view.SaveNameInputField.characterLimit = JsonSaveStorage.MaxSaveNameLength;
+                _view.SaveNameInputField.text = _pendingDefaultSaveName;
             }
 
-            SetActiveSafe(_saveLoadConfirmButton != null ? _saveLoadConfirmButton.gameObject : null, false);
-            if (_saveLoadCancelButtonText != null)
+            HudView.SetActiveSafe(_view.SaveLoadConfirmButton != null ? _view.SaveLoadConfirmButton.gameObject : null, false);
+            if (_view.SaveLoadCancelButtonText != null)
             {
-                _saveLoadCancelButtonText.text = "Hủy (Không xóa tệp nào)";
+                _view.SaveLoadCancelButtonText.text = "Hủy (Không xóa tệp nào)";
             }
 
             RefreshSaveSlotRows();
-            SetActiveSafe(_saveLoadModalPanel, true);
+            HudView.SetActiveSafe(_view.SaveLoadModalPanel, true);
         }
 
         public void HideSaveLoadModal()
         {
             _saveLoadModalMode = SaveLoadModalMode.Hidden;
             _suggestedEmptySlotIndex = -1;
-            SetActiveSafe(_saveLoadModalPanel, false);
+            HudView.SetActiveSafe(_view.SaveLoadModalPanel, false);
         }
 
         public void TriggerConfirmSaveToFirstEmptySlot()
@@ -226,8 +228,7 @@ namespace HexStrategy.App.View
                 return;
             }
 
-            string enteredName = CurrentSaveNameInput;
-            OnSaveToEmptySlotConfirmed?.Invoke(targetSlot, enteredName);
+            _view.RaiseSaveToEmptySlotConfirmed(targetSlot, CurrentSaveNameInput);
         }
 
         public void TriggerSlotPrimaryAction(int slotIndex)
@@ -240,15 +241,15 @@ namespace HexStrategy.App.View
             switch (_saveLoadModalMode)
             {
                 case SaveLoadModalMode.Load:
-                    OnLoadSlotSelected?.Invoke(slotIndex);
+                    _view.RaiseLoadSlotSelected(slotIndex);
                     break;
 
                 case SaveLoadModalMode.SaveNew:
-                    OnSaveToEmptySlotConfirmed?.Invoke(slotIndex, CurrentSaveNameInput);
+                    _view.RaiseSaveToEmptySlotConfirmed(slotIndex, CurrentSaveNameInput);
                     break;
 
                 case SaveLoadModalMode.SaveFullReplace:
-                    OnSaveReplaceSlotConfirmed?.Invoke(slotIndex, CurrentSaveNameInput);
+                    _view.RaiseSaveReplaceSlotConfirmed(slotIndex, CurrentSaveNameInput);
                     break;
             }
         }
@@ -262,7 +263,7 @@ namespace HexStrategy.App.View
                 return;
             }
 
-            OnDeleteSaveSlotRequested?.Invoke(slotIndex);
+            _view.RaiseDeleteSaveSlotRequested(slotIndex);
         }
 
         public void TriggerCancelSaveLoadModal()
@@ -272,7 +273,7 @@ namespace HexStrategy.App.View
                 return;
             }
 
-            OnSaveLoadModalCancelled?.Invoke();
+            _view.RaiseSaveLoadModalCancelled();
         }
 
         private void CacheDisplayedSlots(IReadOnlyList<SaveSlotInfo> slots)
@@ -299,7 +300,7 @@ namespace HexStrategy.App.View
 
         private void RefreshSaveSlotRows()
         {
-            if (_saveSlotListContainer == null)
+            if (_view.SaveSlotListContainer == null)
             {
                 return;
             }
@@ -307,7 +308,7 @@ namespace HexStrategy.App.View
             for (int i = 0; i < _displayedSaveSlots.Count; i++)
             {
                 SaveSlotInfo slot = _displayedSaveSlots[i];
-                Transform row = _saveSlotListContainer.Find($"SaveSlotRow_{slot.SlotIndex}");
+                Transform row = _view.SaveSlotListContainer.Find($"SaveSlotRow_{slot.SlotIndex}");
                 if (row == null)
                 {
                     continue;
@@ -339,7 +340,6 @@ namespace HexStrategy.App.View
                                  slot.Status == SaveSlotStatus.Empty &&
                                  slot.SlotIndex == _suggestedEmptySlotIndex;
 
-            // Row background, badge, title, metadata & status
             if (slot.Status == SaveSlotStatus.Valid)
             {
                 if (rowBg != null)
@@ -433,7 +433,6 @@ namespace HexStrategy.App.View
                 }
             }
 
-            // Action buttons per mode
             if (primaryBtn != null)
             {
                 switch (_saveLoadModalMode)
@@ -449,7 +448,7 @@ namespace HexStrategy.App.View
 
                         if (primaryImg != null)
                         {
-                            ApplySlicedUiSprite(primaryImg, ResolveUiSprite(slot.IsLoadable ? UiSpriteKind.ButtonPrimary : UiSpriteKind.ButtonIron));
+                            HudView.ApplySlicedUiSprite(primaryImg, _view.ResolveUiSprite(slot.IsLoadable ? UiSpriteKind.ButtonPrimary : UiSpriteKind.ButtonIron));
                             primaryImg.color = slot.IsLoadable ? Color.white : ColModalBtnDisabled;
                         }
                         break;
@@ -464,7 +463,7 @@ namespace HexStrategy.App.View
 
                         if (primaryImg != null)
                         {
-                            ApplySlicedUiSprite(primaryImg, ResolveUiSprite(canSaveHere ? UiSpriteKind.ButtonPrimary : UiSpriteKind.ButtonIron));
+                            HudView.ApplySlicedUiSprite(primaryImg, _view.ResolveUiSprite(canSaveHere ? UiSpriteKind.ButtonPrimary : UiSpriteKind.ButtonIron));
                             primaryImg.color = canSaveHere ? Color.white : ColModalBtnDisabled;
                         }
                         break;
@@ -478,7 +477,7 @@ namespace HexStrategy.App.View
 
                         if (primaryImg != null)
                         {
-                            ApplySlicedUiSprite(primaryImg, ResolveUiSprite(UiSpriteKind.ButtonCrimson));
+                            HudView.ApplySlicedUiSprite(primaryImg, _view.ResolveUiSprite(UiSpriteKind.ButtonCrimson));
                             primaryImg.color = Color.white;
                         }
                         break;
@@ -550,27 +549,13 @@ namespace HexStrategy.App.View
 
         private void EnsureSaveLoadModalReady()
         {
-            if (_saveLoadModalPanel != null)
+            if (_view.SaveLoadModalPanel != null)
             {
                 EnsureSaveLoadModalChildRefsBound();
                 return;
             }
 
-            Transform canvasParent = BattleHudCanvasRoot;
-            if (canvasParent == null && _mainMenuPanel != null)
-            {
-                canvasParent = _mainMenuPanel.transform.parent;
-            }
-
-            if (canvasParent == null)
-            {
-                Canvas anyCanvas = FindAnyObjectByType<Canvas>();
-                if (anyCanvas != null)
-                {
-                    canvasParent = anyCanvas.transform;
-                }
-            }
-
+            Transform canvasParent = _view.ResolveCanvasParent();
             if (canvasParent == null)
             {
                 return;
@@ -579,7 +564,7 @@ namespace HexStrategy.App.View
             Transform existingPanel = canvasParent.Find("SaveLoadModalPanel");
             if (existingPanel != null)
             {
-                _saveLoadModalPanel = existingPanel.gameObject;
+                _view.SaveLoadModalPanel = existingPanel.gameObject;
                 EnsureSaveLoadModalChildRefsBound();
                 return;
             }
@@ -589,55 +574,42 @@ namespace HexStrategy.App.View
 
         private void EnsureSaveLoadModalChildRefsBound()
         {
-            if (_saveLoadModalPanel == null)
+            if (_view.SaveLoadModalPanel == null)
             {
                 return;
             }
 
-            Transform card = _saveLoadModalPanel.transform.Find("SaveLoadCard");
+            Transform card = _view.SaveLoadModalPanel.transform.Find("SaveLoadCard");
             if (card == null)
             {
                 return;
             }
 
-            if (_saveLoadTitleText == null)
-                _saveLoadTitleText = card.Find("SaveLoadTitle")?.GetComponent<Text>();
-            if (_saveLoadSubtitleText == null)
-                _saveLoadSubtitleText = card.Find("SaveLoadSubtitle")?.GetComponent<Text>();
-            if (_saveNameInputBox == null)
-                _saveNameInputBox = card.Find("SaveNameInputBox")?.gameObject;
-            if (_saveNameInputField == null)
-                _saveNameInputField = card.Find("SaveNameInputBox/SaveNameInputField")?.GetComponent<InputField>();
-            if (_saveSlotListContainer == null)
-                _saveSlotListContainer = card.Find("SaveSlotListContainer");
-            if (_saveLoadConfirmButton == null)
-                _saveLoadConfirmButton = card.Find("SaveLoadFooterRow/BtnConfirmSave")?.GetComponent<Button>();
-            if (_saveLoadConfirmButtonText == null && _saveLoadConfirmButton != null)
-                _saveLoadConfirmButtonText = _saveLoadConfirmButton.GetComponentInChildren<Text>();
-            if (_saveLoadCancelButton == null)
-                _saveLoadCancelButton = card.Find("SaveLoadFooterRow/BtnCancelSaveLoad")?.GetComponent<Button>();
-            if (_saveLoadCancelButtonText == null && _saveLoadCancelButton != null)
-                _saveLoadCancelButtonText = _saveLoadCancelButton.GetComponentInChildren<Text>();
+            if (_view.SaveLoadTitleText == null)
+                _view.SaveLoadTitleText = card.Find("SaveLoadTitle")?.GetComponent<Text>();
+            if (_view.SaveLoadSubtitleText == null)
+                _view.SaveLoadSubtitleText = card.Find("SaveLoadSubtitle")?.GetComponent<Text>();
+            if (_view.SaveNameInputBox == null)
+                _view.SaveNameInputBox = card.Find("SaveNameInputBox")?.gameObject;
+            if (_view.SaveNameInputField == null)
+                _view.SaveNameInputField = card.Find("SaveNameInputBox/SaveNameInputField")?.GetComponent<InputField>();
+            if (_view.SaveSlotListContainer == null)
+                _view.SaveSlotListContainer = card.Find("SaveSlotListContainer");
+            if (_view.SaveLoadConfirmButton == null)
+                _view.SaveLoadConfirmButton = card.Find("SaveLoadFooterRow/BtnConfirmSave")?.GetComponent<Button>();
+            if (_view.SaveLoadConfirmButtonText == null && _view.SaveLoadConfirmButton != null)
+                _view.SaveLoadConfirmButtonText = _view.SaveLoadConfirmButton.GetComponentInChildren<Text>();
+            if (_view.SaveLoadCancelButton == null)
+                _view.SaveLoadCancelButton = card.Find("SaveLoadFooterRow/BtnCancelSaveLoad")?.GetComponent<Button>();
+            if (_view.SaveLoadCancelButtonText == null && _view.SaveLoadCancelButton != null)
+                _view.SaveLoadCancelButtonText = _view.SaveLoadCancelButton.GetComponentInChildren<Text>();
         }
 
         private void BuildRuntimeSaveLoadModal(Transform canvasParent)
         {
             var overlay = new GameObject("SaveLoadModalPanel", typeof(RectTransform), typeof(Image));
             overlay.transform.SetParent(canvasParent, worldPositionStays: false);
-
-            // Place cleanly below HelpReferencePanel & NotificationPanel so toasts stay visible on top
-            int targetSibling = canvasParent.childCount - 1;
-            if (_notificationPanel != null && _notificationPanel.transform.parent == canvasParent)
-            {
-                targetSibling = Math.Min(targetSibling, _notificationPanel.transform.GetSiblingIndex());
-            }
-
-            if (_helpReferencePanel != null && _helpReferencePanel.transform.parent == canvasParent)
-            {
-                targetSibling = Math.Min(targetSibling, _helpReferencePanel.transform.GetSiblingIndex());
-            }
-
-            overlay.transform.SetSiblingIndex(Mathf.Clamp(targetSibling, 0, canvasParent.childCount - 1));
+            _view.PlaceOverlayBelowHelpAndNotif(overlay.transform, canvasParent);
 
             RectTransform overlayRt = overlay.GetComponent<RectTransform>();
             overlayRt.anchorMin = Vector2.zero;
@@ -646,11 +618,11 @@ namespace HexStrategy.App.View
             overlayRt.offsetMax = Vector2.zero;
 
             Image backdrop = overlay.GetComponent<Image>();
-            backdrop.sprite = ResolveUiSprite(UiSpriteKind.BackdropVignette);
+            backdrop.sprite = _view.ResolveUiSprite(UiSpriteKind.BackdropVignette);
             backdrop.type = Image.Type.Simple;
             backdrop.color = new Color(0.62f, 0.54f, 0.46f, 0.88f);
             backdrop.raycastTarget = true;
-            ApplyBackdropTheme(overlay, isOverlay: true);
+            _view.ApplyBackdropTheme(overlay, isOverlay: true);
 
             var card = new GameObject("SaveLoadCard", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup));
             card.transform.SetParent(overlay.transform, worldPositionStays: false);
@@ -661,7 +633,7 @@ namespace HexStrategy.App.View
             cardRt.sizeDelta = new Vector2(1060f, 820f);
 
             Image cardBg = card.GetComponent<Image>();
-            ApplySlicedUiSprite(cardBg, ResolveUiSprite(UiSpriteKind.PanelCard));
+            HudView.ApplySlicedUiSprite(cardBg, _view.ResolveUiSprite(UiSpriteKind.PanelCard));
             cardBg.color = new Color(1.0f, 1.0f, 1.0f, 0.98f);
 
             VerticalLayoutGroup cardVlg = card.GetComponent<VerticalLayoutGroup>();
@@ -673,7 +645,7 @@ namespace HexStrategy.App.View
             cardVlg.childForceExpandWidth = true;
             cardVlg.childForceExpandHeight = false;
 
-            _saveLoadTitleText = CreateRuntimeText(
+            _view.SaveLoadTitleText = _view.CreateRuntimeText(
                 "SaveLoadTitle",
                 card.transform,
                 "QUẢN LÝ 5 Ô LƯU TRẬN ĐẤU",
@@ -686,14 +658,14 @@ namespace HexStrategy.App.View
             var dividerGo = new GameObject("SaveLoadDivider", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
             dividerGo.transform.SetParent(card.transform, worldPositionStays: false);
             Image divImg = dividerGo.GetComponent<Image>();
-            ApplySlicedUiSprite(divImg, ResolveUiSprite(UiSpriteKind.DividerLine));
+            HudView.ApplySlicedUiSprite(divImg, _view.ResolveUiSprite(UiSpriteKind.DividerLine));
             divImg.color = new Color(0.88f, 0.70f, 0.36f, 0.78f);
             divImg.raycastTarget = false;
             LayoutElement divLe = dividerGo.GetComponent<LayoutElement>();
             divLe.preferredHeight = 10f;
             divLe.minHeight = 10f;
 
-            _saveLoadSubtitleText = CreateRuntimeText(
+            _view.SaveLoadSubtitleText = _view.CreateRuntimeText(
                 "SaveLoadSubtitle",
                 card.transform,
                 string.Empty,
@@ -703,7 +675,6 @@ namespace HexStrategy.App.View
                 TextAnchor.MiddleCenter,
                 preferredHeight: 46f);
 
-            // Save name input row
             var inputBoxGo = new GameObject("SaveNameInputBox", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
             inputBoxGo.transform.SetParent(card.transform, worldPositionStays: false);
             LayoutElement inputBoxLe = inputBoxGo.GetComponent<LayoutElement>();
@@ -717,7 +688,7 @@ namespace HexStrategy.App.View
             inputHlg.childForceExpandWidth = false;
             inputHlg.childForceExpandHeight = true;
 
-            Text inputLabel = CreateRuntimeText(
+            Text inputLabel = _view.CreateRuntimeText(
                 "SaveNameLabel",
                 inputBoxGo.transform,
                 "Tên tệp lưu:",
@@ -733,14 +704,14 @@ namespace HexStrategy.App.View
             var inputFieldGo = new GameObject("SaveNameInputField", typeof(RectTransform), typeof(Image), typeof(InputField), typeof(LayoutElement));
             inputFieldGo.transform.SetParent(inputBoxGo.transform, worldPositionStays: false);
             Image inputBg = inputFieldGo.GetComponent<Image>();
-            ApplySlicedUiSprite(inputBg, ResolveUiSprite(UiSpriteKind.SubPanel));
+            HudView.ApplySlicedUiSprite(inputBg, _view.ResolveUiSprite(UiSpriteKind.SubPanel));
             inputBg.color = new Color(0.20f, 0.16f, 0.12f, 0.98f);
             LayoutElement inputFieldLe = inputFieldGo.GetComponent<LayoutElement>();
             inputFieldLe.flexibleWidth = 1f;
             inputFieldLe.preferredHeight = 52f;
             inputFieldLe.minHeight = 52f;
 
-            Text placeholderTxt = CreateRuntimeStretchedText(
+            Text placeholderTxt = _view.CreateRuntimeStretchedText(
                 "Placeholder",
                 inputFieldGo.transform,
                 "Nhập tên tệp lưu (để trống sẽ tự đặt theo màn/lượt)...",
@@ -751,7 +722,7 @@ namespace HexStrategy.App.View
                 paddingX: 16f,
                 paddingY: 6f);
 
-            Text textComponent = CreateRuntimeStretchedText(
+            Text textComponent = _view.CreateRuntimeStretchedText(
                 "Text",
                 inputFieldGo.transform,
                 string.Empty,
@@ -770,10 +741,9 @@ namespace HexStrategy.App.View
             inputField.characterLimit = JsonSaveStorage.MaxSaveNameLength;
             inputField.lineType = InputField.LineType.SingleLine;
 
-            _saveNameInputBox = inputBoxGo;
-            _saveNameInputField = inputField;
+            _view.SaveNameInputBox = inputBoxGo;
+            _view.SaveNameInputField = inputField;
 
-            // 5 Save slot rows container
             var listGo = new GameObject("SaveSlotListContainer", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(LayoutElement));
             listGo.transform.SetParent(card.transform, worldPositionStays: false);
             LayoutElement listLe = listGo.GetComponent<LayoutElement>();
@@ -786,14 +756,13 @@ namespace HexStrategy.App.View
             listVlg.childControlHeight = true;
             listVlg.childForceExpandWidth = true;
             listVlg.childForceExpandHeight = false;
-            _saveSlotListContainer = listGo.transform;
+            _view.SaveSlotListContainer = listGo.transform;
 
             for (int slot = 1; slot <= JsonSaveStorage.DefaultMaxSaveSlots; slot++)
             {
                 BuildRuntimeSaveSlotRow(listGo.transform, slot);
             }
 
-            // Footer row
             var footerGo = new GameObject("SaveLoadFooterRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
             footerGo.transform.SetParent(card.transform, worldPositionStays: false);
             LayoutElement footerLe = footerGo.GetComponent<LayoutElement>();
@@ -807,7 +776,7 @@ namespace HexStrategy.App.View
             footerHlg.childForceExpandWidth = true;
             footerHlg.childForceExpandHeight = true;
 
-            _saveLoadConfirmButton = CreateRuntimeActionButton(
+            _view.SaveLoadConfirmButton = _view.CreateRuntimeActionButton(
                 footerGo.transform,
                 "BtnConfirmSave",
                 "LƯU TRẬN ĐẤU",
@@ -816,10 +785,10 @@ namespace HexStrategy.App.View
                 preferredWidth: 0f,
                 preferredHeight: 58f,
                 siblingIndex: 0);
-            _saveLoadConfirmButton.onClick.AddListener(TriggerConfirmSaveToFirstEmptySlot);
-            _saveLoadConfirmButtonText = _saveLoadConfirmButton.GetComponentInChildren<Text>();
+            _view.SaveLoadConfirmButton.onClick.AddListener(TriggerConfirmSaveToFirstEmptySlot);
+            _view.SaveLoadConfirmButtonText = _view.SaveLoadConfirmButton.GetComponentInChildren<Text>();
 
-            _saveLoadCancelButton = CreateRuntimeActionButton(
+            _view.SaveLoadCancelButton = _view.CreateRuntimeActionButton(
                 footerGo.transform,
                 "BtnCancelSaveLoad",
                 "Hủy",
@@ -828,11 +797,11 @@ namespace HexStrategy.App.View
                 preferredWidth: 0f,
                 preferredHeight: 58f,
                 siblingIndex: 1);
-            _saveLoadCancelButton.onClick.AddListener(TriggerCancelSaveLoadModal);
-            _saveLoadCancelButtonText = _saveLoadCancelButton.GetComponentInChildren<Text>();
+            _view.SaveLoadCancelButton.onClick.AddListener(TriggerCancelSaveLoadModal);
+            _view.SaveLoadCancelButtonText = _view.SaveLoadCancelButton.GetComponentInChildren<Text>();
 
-            _saveLoadModalPanel = overlay;
-            _saveLoadModalPanel.SetActive(false);
+            _view.SaveLoadModalPanel = overlay;
+            _view.SaveLoadModalPanel.SetActive(false);
         }
 
         private void BuildRuntimeSaveSlotRow(Transform parent, int slotIndex)
@@ -841,7 +810,7 @@ namespace HexStrategy.App.View
             rowGo.transform.SetParent(parent, worldPositionStays: false);
 
             Image rowBg = rowGo.GetComponent<Image>();
-            ApplySlicedUiSprite(rowBg, ResolveUiSprite(UiSpriteKind.SubPanel));
+            HudView.ApplySlicedUiSprite(rowBg, _view.ResolveUiSprite(UiSpriteKind.SubPanel));
             rowBg.color = ColSlotRowEmptyBg;
 
             LayoutElement rowLe = rowGo.GetComponent<LayoutElement>();
@@ -857,16 +826,15 @@ namespace HexStrategy.App.View
             hlg.childForceExpandWidth = false;
             hlg.childForceExpandHeight = true;
 
-            // Badge
             var badgeGo = new GameObject("SlotBadgeBox", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
             badgeGo.transform.SetParent(rowGo.transform, worldPositionStays: false);
             Image badgeImg = badgeGo.GetComponent<Image>();
-            ApplySlicedUiSprite(badgeImg, ResolveUiSprite(UiSpriteKind.SubPanel));
+            HudView.ApplySlicedUiSprite(badgeImg, _view.ResolveUiSprite(UiSpriteKind.SubPanel));
             badgeImg.color = ColSlotBadgeEmpty;
             LayoutElement badgeLe = badgeGo.GetComponent<LayoutElement>();
             badgeLe.preferredWidth = 78f;
             badgeLe.minWidth = 78f;
-            CreateRuntimeStretchedText(
+            _view.CreateRuntimeStretchedText(
                 "SlotBadgeText",
                 badgeGo.transform,
                 $"Ô {slotIndex}",
@@ -877,7 +845,6 @@ namespace HexStrategy.App.View
                 paddingX: 4f,
                 paddingY: 4f);
 
-            // Info column
             var infoGo = new GameObject("SlotInfoColumn", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(LayoutElement));
             infoGo.transform.SetParent(rowGo.transform, worldPositionStays: false);
             infoGo.GetComponent<LayoutElement>().flexibleWidth = 1f;
@@ -889,7 +856,7 @@ namespace HexStrategy.App.View
             infoVlg.childForceExpandWidth = true;
             infoVlg.childForceExpandHeight = false;
 
-            CreateRuntimeText(
+            _view.CreateRuntimeText(
                 "SlotNameText",
                 infoGo.transform,
                 "Ô trống",
@@ -899,7 +866,7 @@ namespace HexStrategy.App.View
                 TextAnchor.MiddleLeft,
                 preferredHeight: 30f);
 
-            CreateRuntimeText(
+            _view.CreateRuntimeText(
                 "SlotMetaText",
                 infoGo.transform,
                 "Trạng thái: Ô trống",
@@ -909,8 +876,7 @@ namespace HexStrategy.App.View
                 TextAnchor.MiddleLeft,
                 preferredHeight: 24f);
 
-            // Status label
-            Text statusTxt = CreateRuntimeText(
+            Text statusTxt = _view.CreateRuntimeText(
                 "SlotStatusText",
                 rowGo.transform,
                 "TRỐNG",
@@ -923,9 +889,8 @@ namespace HexStrategy.App.View
             statusLe.preferredWidth = 96f;
             statusLe.minWidth = 96f;
 
-            // Primary action button
             int capturedSlot = slotIndex;
-            Button btnPrimary = CreateRuntimeActionButton(
+            Button btnPrimary = _view.CreateRuntimeActionButton(
                 rowGo.transform,
                 "BtnSlotPrimary",
                 "Nạp trận",
@@ -936,8 +901,7 @@ namespace HexStrategy.App.View
                 siblingIndex: 3);
             btnPrimary.onClick.AddListener(() => TriggerSlotPrimaryAction(capturedSlot));
 
-            // Secondary delete button (Load mode)
-            Button btnDelete = CreateRuntimeActionButton(
+            Button btnDelete = _view.CreateRuntimeActionButton(
                 rowGo.transform,
                 "BtnSlotSecondary",
                 "Xóa",
@@ -948,39 +912,6 @@ namespace HexStrategy.App.View
                 siblingIndex: 4);
             btnDelete.onClick.AddListener(() => TriggerSlotDeleteAction(capturedSlot));
             btnDelete.gameObject.SetActive(false);
-        }
-
-        private Text CreateRuntimeStretchedText(
-            string name,
-            Transform parent,
-            string content,
-            int fontSize,
-            FontStyle style,
-            Color color,
-            TextAnchor alignment,
-            float paddingX,
-            float paddingY)
-        {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
-            go.transform.SetParent(parent, worldPositionStays: false);
-
-            RectTransform rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = Vector2.zero;
-            rt.anchorMax = Vector2.one;
-            rt.offsetMin = new Vector2(paddingX, paddingY);
-            rt.offsetMax = new Vector2(-paddingX, -paddingY);
-
-            Text txt = go.GetComponent<Text>();
-            txt.font = ResolveUiFont();
-            txt.text = content;
-            txt.fontSize = fontSize;
-            txt.fontStyle = style;
-            txt.color = color;
-            txt.alignment = alignment;
-            txt.horizontalOverflow = HorizontalWrapMode.Wrap;
-            txt.verticalOverflow = VerticalWrapMode.Overflow;
-            txt.raycastTarget = false;
-            return txt;
         }
     }
 }

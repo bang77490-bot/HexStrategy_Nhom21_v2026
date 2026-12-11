@@ -4,7 +4,7 @@
 > **Học phần:** Bài tập lớn Lập trình hướng đối tượng (MI4090 – ĐHBK Hà Nội)
 > **Quy mô nhóm:** 01 sinh viên — Phân nhánh **Chiến thuật theo lượt trên bản đồ lục giác 2D (Hex-grid Turn-based Tactical Strategy)**
 > **Công nghệ & Nền tảng:** C# + Unity 2D, đóng gói thực thi độc lập trên **Windows (`.exe`)**
-> **Kiến trúc mục tiêu:** 3 tầng tách biệt nghiêm ngặt (`HexStrategy.Core` thuần C# `noEngineReferences: true` ← `HexStrategy.Data` ← `HexStrategy.App`) tuân thủ tuyệt đối `GEMINI.md`.
+> **Kiến trúc mục tiêu:** 3 tầng tách biệt nghiêm ngặt (`HexStrategy.Core` thuần C# `noEngineReferences: true` ← `HexStrategy.Data` thuần C# `noEngineReferences: true` ← `HexStrategy.App`) tuân thủ tuyệt đối `GEMINI.md`.
 > **Trạng thái đồng bộ:** Khớp 100% với mã nguồn hiện tại, `Assets/StreamingAssets/config/balance.json` và `Assets/StreamingAssets/levels/level_01.json`..`level_07.json`.
 
 ---
@@ -96,9 +96,9 @@ flowchart TD
     O1 -->|"Chờ lượt / lệnh tiếp theo"| I1
 ```
 
-**Chứng minh tách biệt Core – Engine (`A ↔ B`):**
-- `HexStrategy.Core.asmdef` bật `"noEngineReferences": true` với **0** tham chiếu Unity/IO/JSON/Audio.
-- Bộ kiểm thử NUnit EditMode gồm **121 test cases** (**84 Unit + 36 Integration & Regression**) chạy toàn bộ lõi chiến đấu, MP/địa hình, kỹ năng, 3 mức độ khó & hệ số điểm BXH, Thành trì Thủ thành HP/DEF, tiến trình mở khóa màn, AI, Tutorial, đồ họa/chuyển động đơn vị và Save/Load 5 ô bằng `FakeInputProvider`, `FakeGameObserver`, `FakeSaveStorage`, `FakeAIStrategy`, `TestDataBuilder` mà không cần dựng Unity Scene.
+**Chứng minh tách biệt Core & Data – Engine (`A ↔ B`):**
+- Cả `HexStrategy.Core.asmdef` và `HexStrategy.Data.asmdef` đều bật `"noEngineReferences": true` với **0** tham chiếu `UnityEngine` / `UnityEditor`; tầng `Data` chỉ nhận chuỗi đường dẫn thư mục (`string`) qua Constructor DI từ `GameBootstrap`.
+- Bộ kiểm thử NUnit EditMode gồm **121 test cases** (**84 Unit + 37 Integration & Regression**) chạy toàn bộ lõi chiến đấu, MP/địa hình, kỹ năng, 3 mức độ khó & hệ số điểm BXH, Thành trì Thủ thành HP/DEF, tiến trình mở khóa màn, AI, Tutorial, đồ họa/chuyển động đơn vị và Save/Load 5 ô bằng `FakeInputProvider`, `FakeGameObserver`, `FakeSaveStorage`, `FakeAIStrategy`, `TestDataBuilder` mà không cần dựng Unity Scene.
 
 ---
 
@@ -206,8 +206,8 @@ flowchart TD
 ## 5. Schema Dữ liệu JSON & Danh mục Tài nguyên (Output D)
 
 > **Quy ước đường dẫn tương thích Windows Standalone Build (`.exe`) theo `GEMINI.md`:**
-> - **Dữ liệu chỉ đọc (`balance.json`, `level_01..07.json`):** đặt tại `Assets/StreamingAssets/config/` và `Assets/StreamingAssets/levels/`, truy cập qua `Path.Combine(Application.streamingAssetsPath, ...)` ở tầng `Data`/`App`.
-> - **Dữ liệu ghi được (`campaign_profile.json`, `save_slot_1.json` .. `save_slot_5.json`, `highscores.json`):** lưu tại `Path.Combine(Application.persistentDataPath, ...)`.
+> - **Dữ liệu chỉ đọc (`balance.json`, `level_01..07.json`):** đặt tại `Assets/StreamingAssets/config/` và `Assets/StreamingAssets/levels/`; `GameBootstrap` ở tầng `App` đọc `Application.streamingAssetsPath` rồi tiêm chuỗi đường dẫn (`string`) vào `JsonBalanceLoader` / `JsonLevelLoader` (tầng `Data`, `noEngineReferences: true`).
+> - **Dữ liệu ghi được (`campaign_profile.json`, `save_slot_1.json` .. `save_slot_5.json`, `highscores.json`):** `GameBootstrap` lấy `Application.persistentDataPath` rồi tiêm chuỗi đường dẫn (`string`) vào `JsonSaveStorage` (`Data`).
 > - **Cấm tuyệt đối** hard-code đường dẫn tuyệt đối (`C:\...`, `D:\...`).
 
 ### 5.1. Schema `Assets/StreamingAssets/config/balance.json`

@@ -3,61 +3,78 @@ using HexStrategy.Core.Entities;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace HexStrategy.App.View
+namespace HexStrategy.App.View.Presenters
 {
-    public sealed partial class HudView
+    /// <summary>
+    /// Presents campaign settings (audio sliders, difficulty selector, campaign unlock code),
+    /// Main Menu difficulty selector/modal, and New Campaign player name modal.
+    /// </summary>
+    public sealed class SettingsAndProfilePresenter
     {
+        private readonly HudView _view;
+
         private bool _isSettingsModalOpen;
         private bool _isDifficultyModalOpen;
         private bool _isPlayerNameModalOpen;
         private bool _suppressSliderCallbacks;
         private int _settingsUnlockedLevelIndex = 1;
         private DifficultyLevel _selectedDifficulty = DifficultyLevel.Normal;
+        private bool _settingsListenersBound;
+        private bool _playerNameListenersBound;
+
+        public SettingsAndProfilePresenter(HudView view)
+        {
+            _view = view ?? throw new ArgumentNullException(nameof(view));
+        }
 
         public bool IsSettingsModalOpen => _isSettingsModalOpen;
         public bool IsDifficultyModalOpen => _isDifficultyModalOpen;
         public bool IsPlayerNameModalOpen => _isPlayerNameModalOpen;
         public DifficultyLevel SelectedDifficulty => _selectedDifficulty;
-        public bool IsAnyOverlayModalOpen => IsSaveLoadModalOpen || _isSettingsModalOpen || _isDifficultyModalOpen || _isPlayerNameModalOpen;
 
         public string CurrentUnlockCodeInput
         {
-            get => _unlockCodeInputField != null ? _unlockCodeInputField.text : string.Empty;
+            get => _view.UnlockCodeInputField != null ? _view.UnlockCodeInputField.text : string.Empty;
             set
             {
-                if (_unlockCodeInputField != null)
+                if (_view.UnlockCodeInputField != null)
                 {
-                    _unlockCodeInputField.text = value ?? string.Empty;
+                    _view.UnlockCodeInputField.text = value ?? string.Empty;
                 }
             }
         }
 
         public string CurrentDifficultyModalUnlockCodeInput
         {
-            get => _difficultyModalUnlockCodeInputField != null ? _difficultyModalUnlockCodeInputField.text : string.Empty;
+            get => _view.DifficultyModalUnlockCodeInputField != null ? _view.DifficultyModalUnlockCodeInputField.text : string.Empty;
             set
             {
-                if (_difficultyModalUnlockCodeInputField != null)
+                if (_view.DifficultyModalUnlockCodeInputField != null)
                 {
-                    _difficultyModalUnlockCodeInputField.text = value ?? string.Empty;
+                    _view.DifficultyModalUnlockCodeInputField.text = value ?? string.Empty;
                 }
             }
         }
 
         public string CurrentDifficultyModalUnlockCodeFeedback =>
-            _difficultyModalUnlockCodeFeedbackText != null ? _difficultyModalUnlockCodeFeedbackText.text : string.Empty;
+            _view.DifficultyModalUnlockCodeFeedbackText != null ? _view.DifficultyModalUnlockCodeFeedbackText.text : string.Empty;
 
         public string CurrentPlayerNameInput
         {
-            get => _playerNameInputField != null ? _playerNameInputField.text : string.Empty;
+            get => _view.PlayerNameInputField != null ? _view.PlayerNameInputField.text : string.Empty;
             set
             {
-                if (_playerNameInputField != null)
+                if (_view.PlayerNameInputField != null)
                 {
-                    _playerNameInputField.text = value ?? string.Empty;
-                    ValidatePlayerNameInputLive(_playerNameInputField.text);
+                    _view.PlayerNameInputField.text = value ?? string.Empty;
+                    ValidatePlayerNameInputLive(_view.PlayerNameInputField.text);
                 }
             }
+        }
+
+        public void SyncUnlockedLevelIndex(int unlockedLevelIndex)
+        {
+            _settingsUnlockedLevelIndex = Mathf.Clamp(unlockedLevelIndex, CampaignProfile.MinLevelIndex, CampaignProfile.MaxLevelIndex);
         }
 
         public void ShowSettingsModal(float bgmVolume, float sfxVolume, int unlockedLevelIndex)
@@ -78,14 +95,14 @@ namespace HexStrategy.App.View
             _isSettingsModalOpen = true;
 
             _suppressSliderCallbacks = true;
-            if (_settingsBgmSlider != null)
+            if (_view.SettingsBgmSlider != null)
             {
-                _settingsBgmSlider.SetValueWithoutNotify(Mathf.Clamp01(bgmVolume));
+                _view.SettingsBgmSlider.SetValueWithoutNotify(Mathf.Clamp01(bgmVolume));
             }
 
-            if (_settingsSfxSlider != null)
+            if (_view.SettingsSfxSlider != null)
             {
-                _settingsSfxSlider.SetValueWithoutNotify(Mathf.Clamp01(sfxVolume));
+                _view.SettingsSfxSlider.SetValueWithoutNotify(Mathf.Clamp01(sfxVolume));
             }
 
             _suppressSliderCallbacks = false;
@@ -94,70 +111,70 @@ namespace HexStrategy.App.View
             RefreshDifficultySelectionVisuals();
             UpdateSettingsUnlockStatusText(_settingsUnlockedLevelIndex);
 
-            if (_unlockCodeInputField != null)
+            if (_view.UnlockCodeInputField != null)
             {
-                _unlockCodeInputField.text = string.Empty;
+                _view.UnlockCodeInputField.text = string.Empty;
             }
 
-            if (_unlockCodeFeedbackText != null)
+            if (_view.UnlockCodeFeedbackText != null)
             {
-                _unlockCodeFeedbackText.text = string.Empty;
+                _view.UnlockCodeFeedbackText.text = string.Empty;
             }
 
-            SetActiveSafe(_settingsModalPanel, true);
+            HudView.SetActiveSafe(_view.SettingsModalPanel, true);
         }
 
         public void HideSettingsModal()
         {
             _isSettingsModalOpen = false;
-            SetActiveSafe(_settingsModalPanel, false);
+            HudView.SetActiveSafe(_view.SettingsModalPanel, false);
         }
 
         public void ShowUnlockCodeResult(bool success, string message, int unlockedLevelIndex)
         {
             int clamped = Mathf.Clamp(unlockedLevelIndex, CampaignProfile.MinLevelIndex, CampaignProfile.MaxLevelIndex);
             _settingsUnlockedLevelIndex = clamped;
-            _mainMenuUnlockedLevelIndex = clamped;
-            _prepUnlockedLevelIndex = clamped;
+            _view.MainMenuPresenter.SetMainMenuContinueLevel(clamped);
+            _view.SquadPrepPresenter.SyncUnlockedLevelIndex(clamped);
             UpdateSettingsUnlockStatusText(clamped);
-            RefreshMainMenuContinueLabels();
 
-            if (_levelButtons != null && _levelButtons.Length > 0)
+            if (_view.LevelButtonsArray != null && _view.LevelButtonsArray.Length > 0)
             {
-                RefreshSelectedLevelHighlight(_prepLevel != null ? _prepLevel.LevelIndex : CampaignProfile.MinLevelIndex);
+                LevelDefinition prepLevel = _view.SquadPrepPresenter.PrepLevel;
+                _view.SquadPrepPresenter.RefreshSelectedLevelHighlight(prepLevel != null ? prepLevel.LevelIndex : CampaignProfile.MinLevelIndex);
             }
 
-            if (_prepLevel != null)
+            if (_view.SquadPrepPresenter.PrepLevel != null)
             {
-                RefreshSquadPrepSummary();
+                _view.SquadPrepPresenter.RefreshSquadPrepSummary();
             }
 
-            if (_unlockCodeFeedbackText != null)
+            if (_view.UnlockCodeFeedbackText != null)
             {
-                _unlockCodeFeedbackText.text = message ?? string.Empty;
-                _unlockCodeFeedbackText.color = success
+                _view.UnlockCodeFeedbackText.text = message ?? string.Empty;
+                _view.UnlockCodeFeedbackText.color = success
                     ? new Color(0.56f, 0.94f, 0.66f, 1.0f)
                     : new Color(1.0f, 0.44f, 0.40f, 1.0f);
             }
 
-            if (success && _unlockCodeInputField != null)
+            if (success && _view.UnlockCodeInputField != null)
             {
-                _unlockCodeInputField.text = string.Empty;
+                _view.UnlockCodeInputField.text = string.Empty;
             }
 
-            if (_difficultyModalUnlockCodeFeedbackText != null)
+            if (_view.DifficultyModalUnlockCodeFeedbackText != null)
             {
-                _difficultyModalUnlockCodeFeedbackText.text = success
+                _view.DifficultyModalUnlockCodeFeedbackText.text = success
                     ? "Đã mở khóa toàn bộ 7 màn chơi!"
                     : "Mã không hợp lệ!";
-                _difficultyModalUnlockCodeFeedbackText.color = success
+                _view.DifficultyModalUnlockCodeFeedbackText.color = success
                     ? new Color(0.58f, 0.94f, 0.66f, 1.0f)
                     : new Color(1.0f, 0.50f, 0.46f, 1.0f);
             }
 
-            if (success && _difficultyModalUnlockCodeInputField != null)
+            if (success && _view.DifficultyModalUnlockCodeInputField != null)
             {
-                _difficultyModalUnlockCodeInputField.text = string.Empty;
+                _view.DifficultyModalUnlockCodeInputField.text = string.Empty;
             }
         }
 
@@ -171,39 +188,39 @@ namespace HexStrategy.App.View
                 ? string.Empty
                 : currentPlayerName.Trim();
 
-            if (_playerNameInputField != null)
+            if (_view.PlayerNameInputField != null)
             {
-                _playerNameInputField.text = initialInput;
+                _view.PlayerNameInputField.text = initialInput;
             }
 
             ValidatePlayerNameInputLive(initialInput);
-            SetActiveSafe(_playerNameModalPanel, true);
+            HudView.SetActiveSafe(_view.PlayerNameModalPanel, true);
 
-            if (_playerNameInputField != null)
+            if (_view.PlayerNameInputField != null)
             {
-                _playerNameInputField.ActivateInputField();
+                _view.PlayerNameInputField.ActivateInputField();
             }
         }
 
         public void HidePlayerNameModal()
         {
             _isPlayerNameModalOpen = false;
-            SetActiveSafe(_playerNameModalPanel, false);
+            HudView.SetActiveSafe(_view.PlayerNameModalPanel, false);
         }
 
         public void ShowPlayerNameError(string errorMessage)
         {
-            if (_playerNameValidationText != null)
+            if (_view.PlayerNameValidationText != null)
             {
-                _playerNameValidationText.text = string.IsNullOrWhiteSpace(errorMessage)
+                _view.PlayerNameValidationText.text = string.IsNullOrWhiteSpace(errorMessage)
                     ? "Tên hợp lệ phải có từ 1 đến 20 ký tự."
                     : errorMessage;
-                _playerNameValidationText.color = new Color(1.0f, 0.44f, 0.40f, 1.0f);
+                _view.PlayerNameValidationText.color = new Color(1.0f, 0.44f, 0.40f, 1.0f);
             }
         }
 
-        public void TriggerOpenSettings() => OnOpenSettingsClicked?.Invoke();
-        public void TriggerCloseSettings() => OnCloseSettingsClicked?.Invoke();
+        public void TriggerOpenSettings() => _view.RaiseOpenSettingsClicked();
+        public void TriggerCloseSettings() => _view.RaiseCloseSettingsClicked();
 
         public void TriggerSelectDifficulty(int difficultyIndex)
         {
@@ -217,7 +234,7 @@ namespace HexStrategy.App.View
         {
             _selectedDifficulty = Enum.IsDefined(typeof(DifficultyLevel), difficulty) ? difficulty : DifficultyLevel.Normal;
             RefreshDifficultySelectionVisuals();
-            OnDifficultyChanged?.Invoke(_selectedDifficulty);
+            _view.RaiseDifficultyChanged(_selectedDifficulty);
         }
 
         public void SetSelectedDifficulty(DifficultyLevel difficulty)
@@ -239,49 +256,30 @@ namespace HexStrategy.App.View
             _isDifficultyModalOpen = true;
             RefreshDifficultySelectionVisuals();
 
-            if (_difficultyModalUnlockCodeInputField != null)
+            if (_view.DifficultyModalUnlockCodeInputField != null)
             {
-                _difficultyModalUnlockCodeInputField.text = string.Empty;
+                _view.DifficultyModalUnlockCodeInputField.text = string.Empty;
             }
 
             RefreshDifficultyModalDefaultUnlockFeedback();
-            SetActiveSafe(_difficultyModalPanel, true);
-        }
-
-        private void RefreshDifficultyModalDefaultUnlockFeedback()
-        {
-            if (_difficultyModalUnlockCodeFeedbackText == null)
-            {
-                return;
-            }
-
-            int unlocked = Math.Max(_mainMenuUnlockedLevelIndex, _settingsUnlockedLevelIndex);
-            if (unlocked >= CampaignProfile.MaxLevelIndex)
-            {
-                _difficultyModalUnlockCodeFeedbackText.text = "Đã mở khóa đủ 7/7 màn";
-                _difficultyModalUnlockCodeFeedbackText.color = new Color(0.58f, 0.94f, 0.66f, 1.0f);
-            }
-            else
-            {
-                _difficultyModalUnlockCodeFeedbackText.text = string.Empty;
-            }
+            HudView.SetActiveSafe(_view.DifficultyModalPanel, true);
         }
 
         public void HideDifficultyModal()
         {
             _isDifficultyModalOpen = false;
-            SetActiveSafe(_difficultyModalPanel, false);
+            HudView.SetActiveSafe(_view.DifficultyModalPanel, false);
         }
 
         public void TriggerOpenDifficultyModal()
         {
-            OnUiFeedbackClicked?.Invoke();
+            _view.RaiseUiFeedbackClicked();
             ShowDifficultyModal(_selectedDifficulty);
         }
 
         public void TriggerCloseDifficultyModal()
         {
-            OnUiFeedbackClicked?.Invoke();
+            _view.RaiseUiFeedbackClicked();
             HideDifficultyModal();
         }
 
@@ -301,36 +299,31 @@ namespace HexStrategy.App.View
 
         public void TriggerSubmitUnlockCode()
         {
-            string code = _unlockCodeInputField != null ? _unlockCodeInputField.text.Trim() : string.Empty;
-            OnUnlockCodeSubmitted?.Invoke(code);
+            string code = _view.UnlockCodeInputField != null ? _view.UnlockCodeInputField.text.Trim() : string.Empty;
+            _view.RaiseUnlockCodeSubmitted(code);
         }
 
         public void TriggerSubmitDifficultyModalUnlockCode()
         {
-            string code = _difficultyModalUnlockCodeInputField != null
-                ? _difficultyModalUnlockCodeInputField.text.Trim()
+            string code = _view.DifficultyModalUnlockCodeInputField != null
+                ? _view.DifficultyModalUnlockCodeInputField.text.Trim()
                 : string.Empty;
-            OnUnlockCodeSubmitted?.Invoke(code);
-        }
-
-        private void HandleDifficultyModalUnlockCodeSubmit(string _)
-        {
-            TriggerSubmitDifficultyModalUnlockCode();
+            _view.RaiseUnlockCodeSubmitted(code);
         }
 
         public void TriggerConfirmPlayerName()
         {
-            string raw = _playerNameInputField != null ? _playerNameInputField.text : string.Empty;
+            string raw = _view.PlayerNameInputField != null ? _view.PlayerNameInputField.text : string.Empty;
             if (!CampaignProfile.TryValidatePlayerName(raw, out string normalized, out string error))
             {
                 ShowPlayerNameError(error);
                 return;
             }
 
-            OnPlayerNameConfirmed?.Invoke(normalized);
+            _view.RaisePlayerNameConfirmed(normalized);
         }
 
-        public void TriggerCancelPlayerName() => OnPlayerNameCancelled?.Invoke();
+        public void TriggerCancelPlayerName() => _view.RaisePlayerNameCancelled();
 
         public void TriggerSettingsBgmSliderChanged(float value)
         {
@@ -339,8 +332,8 @@ namespace HexStrategy.App.View
                 return;
             }
 
-            UpdateSettingsVolumeLabels(value, _settingsSfxSlider != null ? _settingsSfxSlider.value : 0.8f);
-            OnBgmVolumeChanged?.Invoke(value);
+            UpdateSettingsVolumeLabels(value, _view.SettingsSfxSlider != null ? _view.SettingsSfxSlider.value : 0.8f);
+            _view.RaiseBgmVolumeChanged(value);
         }
 
         public void TriggerSettingsSfxSliderChanged(float value)
@@ -350,113 +343,213 @@ namespace HexStrategy.App.View
                 return;
             }
 
-            UpdateSettingsVolumeLabels(_settingsBgmSlider != null ? _settingsBgmSlider.value : 0.55f, value);
-            OnSfxVolumeChanged?.Invoke(value);
+            UpdateSettingsVolumeLabels(_view.SettingsBgmSlider != null ? _view.SettingsBgmSlider.value : 0.55f, value);
+            _view.RaiseSfxVolumeChanged(value);
+        }
+
+        public void EnsureMainMenuDifficultyButtonBound()
+        {
+            if (_view.MainMenuPanel == null)
+            {
+                return;
+            }
+
+            Transform menuCard = _view.MainMenuPanel.transform.Find("MenuCard");
+            if (menuCard == null)
+            {
+                return;
+            }
+
+            // Hide legacy inline 3-button box if opening from an older scene snapshot
+            Transform legacyBox = menuCard.Find("MainMenuDifficultyBox");
+            if (legacyBox != null)
+            {
+                legacyBox.gameObject.SetActive(false);
+            }
+
+            if (_view.MainMenuDifficultyButton == null)
+            {
+                Transform existing = menuCard.Find("BtnMainMenuDifficulty");
+                if (existing != null)
+                {
+                    _view.MainMenuDifficultyButton = existing.GetComponent<Button>();
+                }
+                else
+                {
+                    RectTransform cardRt = menuCard.GetComponent<RectTransform>();
+                    if (cardRt != null && cardRt.sizeDelta.y < 780f)
+                    {
+                        cardRt.sizeDelta = new Vector2(cardRt.sizeDelta.x, 780f);
+                    }
+
+                    Transform continueTf = menuCard.Find("BtnContinue");
+                    int insertIdx = continueTf != null ? continueTf.GetSiblingIndex() + 1 : Mathf.Max(0, menuCard.childCount - 2);
+                    Button difficultyBtn = _view.CreateRuntimeActionButton(
+                        menuCard,
+                        "BtnMainMenuDifficulty",
+                        $"Độ khó: {FormatDifficultyDisplayName(_selectedDifficulty)}",
+                        UiSpriteKind.ButtonBronze,
+                        fontSize: 21,
+                        preferredWidth: 0f,
+                        preferredHeight: 56f,
+                        siblingIndex: insertIdx);
+                    difficultyBtn.onClick.AddListener(TriggerOpenDifficultyModal);
+                    _view.MainMenuDifficultyButton = difficultyBtn;
+                }
+            }
+
+            UpdateMainMenuDifficultyButtonLabel();
+        }
+
+        public void RefreshDifficultySelectionVisuals()
+        {
+            ApplyDifficultyButtonGroupVisuals(_view.DifficultyButtonsArray);
+            ApplyDifficultyButtonGroupVisuals(_view.DifficultyModalButtonsArray);
+            UpdateMainMenuDifficultyButtonLabel();
+
+            if (_view.DifficultyDescriptionText != null)
+            {
+                DifficultyConfig cfg = _view.BoundBalanceConfig != null
+                    ? _view.BoundBalanceConfig.GetDifficultyConfig(_selectedDifficulty)
+                    : null;
+                int statPct = cfg != null
+                    ? Mathf.RoundToInt(cfg.EnemyStatMultiplier * 100f)
+                    : (_selectedDifficulty == DifficultyLevel.Easy ? 85 : (_selectedDifficulty == DifficultyLevel.Hard ? 115 : 100));
+                float scoreMult = cfg != null
+                    ? cfg.ScoreMultiplier
+                    : (_selectedDifficulty == DifficultyLevel.Easy ? 0.80f : (_selectedDifficulty == DifficultyLevel.Hard ? 1.50f : 1.00f));
+                string scoreMultText = BattleHudPresenter.FormatScoreMultiplierText(scoreMult);
+                switch (_selectedDifficulty)
+                {
+                    case DifficultyLevel.Easy:
+                        _view.DifficultyDescriptionText.text =
+                            $"Dễ: Chỉ số quân địch {statPct}%, điểm BXH x{scoreMultText} — AI dàn trải mục tiêu, phù hợp làm quen chiến thuật.";
+                        break;
+                    case DifficultyLevel.Hard:
+                        _view.DifficultyDescriptionText.text =
+                            $"Khó: Chỉ số quân địch {statPct}%, điểm BXH x{scoreMultText} — AI sắc bén ưu tiên khắc chế, đánh sườn & công thành mạnh mẽ.";
+                        break;
+                    default:
+                        _view.DifficultyDescriptionText.text =
+                            $"Trung bình: Chỉ số quân địch {statPct}%, điểm BXH x{scoreMultText} — Trải nghiệm cân bằng chuẩn mực theo thiết kế.";
+                        break;
+                }
+            }
+        }
+
+        public string FormatDifficultyDisplayName(DifficultyLevel difficulty)
+        {
+            DifficultyConfig cfg = _view.BoundBalanceConfig != null
+                ? _view.BoundBalanceConfig.GetDifficultyConfig(difficulty)
+                : null;
+            if (cfg != null && !string.IsNullOrWhiteSpace(cfg.DisplayName))
+            {
+                return cfg.DisplayName;
+            }
+
+            switch (difficulty)
+            {
+                case DifficultyLevel.Easy: return "Dễ";
+                case DifficultyLevel.Hard: return "Khó";
+                default: return "Trung bình";
+            }
+        }
+
+        private void RefreshDifficultyModalDefaultUnlockFeedback()
+        {
+            if (_view.DifficultyModalUnlockCodeFeedbackText == null)
+            {
+                return;
+            }
+
+            int unlocked = Math.Max(_view.MainMenuPresenter.UnlockedLevelIndex, _settingsUnlockedLevelIndex);
+            if (unlocked >= CampaignProfile.MaxLevelIndex)
+            {
+                _view.DifficultyModalUnlockCodeFeedbackText.text = "Đã mở khóa đủ 7/7 màn";
+                _view.DifficultyModalUnlockCodeFeedbackText.color = new Color(0.58f, 0.94f, 0.66f, 1.0f);
+            }
+            else
+            {
+                _view.DifficultyModalUnlockCodeFeedbackText.text = string.Empty;
+            }
+        }
+
+        private void HandleDifficultyModalUnlockCodeSubmit(string _)
+        {
+            TriggerSubmitDifficultyModalUnlockCode();
         }
 
         private void ValidatePlayerNameInputLive(string rawValue)
         {
             bool valid = CampaignProfile.TryValidatePlayerName(rawValue, out string trimmed, out string error);
-            if (_playerNameConfirmButton != null)
+            if (_view.PlayerNameConfirmButton != null)
             {
-                _playerNameConfirmButton.interactable = valid;
+                _view.PlayerNameConfirmButton.interactable = valid;
             }
 
-            if (_playerNameValidationText != null)
+            if (_view.PlayerNameValidationText != null)
             {
                 if (valid)
                 {
-                    _playerNameValidationText.text = $"Hợp lệ ({trimmed.Length}/{CampaignProfile.MaxPlayerNameLength} ký tự)";
-                    _playerNameValidationText.color = new Color(0.62f, 0.92f, 0.72f, 1.0f);
+                    _view.PlayerNameValidationText.text = $"Hợp lệ ({trimmed.Length}/{CampaignProfile.MaxPlayerNameLength} ký tự)";
+                    _view.PlayerNameValidationText.color = new Color(0.62f, 0.92f, 0.72f, 1.0f);
                 }
                 else if (string.IsNullOrWhiteSpace(rawValue))
                 {
-                    _playerNameValidationText.text = $"Nhập từ {CampaignProfile.MinPlayerNameLength} đến {CampaignProfile.MaxPlayerNameLength} ký tự (tự động cắt khoảng trắng đầu/cuối).";
-                    _playerNameValidationText.color = new Color(0.84f, 0.78f, 0.68f, 1.0f);
+                    _view.PlayerNameValidationText.text = $"Nhập từ {CampaignProfile.MinPlayerNameLength} đến {CampaignProfile.MaxPlayerNameLength} ký tự (tự động cắt khoảng trắng đầu/cuối).";
+                    _view.PlayerNameValidationText.color = new Color(0.84f, 0.78f, 0.68f, 1.0f);
                 }
                 else
                 {
-                    _playerNameValidationText.text = error;
-                    _playerNameValidationText.color = new Color(1.0f, 0.44f, 0.40f, 1.0f);
+                    _view.PlayerNameValidationText.text = error;
+                    _view.PlayerNameValidationText.color = new Color(1.0f, 0.44f, 0.40f, 1.0f);
                 }
             }
         }
 
         private void UpdateSettingsVolumeLabels(float bgmVolume, float sfxVolume)
         {
-            if (_settingsBgmValueText != null)
+            if (_view.SettingsBgmValueText != null)
             {
-                _settingsBgmValueText.text = $"{Mathf.RoundToInt(Mathf.Clamp01(bgmVolume) * 100f)}%";
+                _view.SettingsBgmValueText.text = $"{Mathf.RoundToInt(Mathf.Clamp01(bgmVolume) * 100f)}%";
             }
 
-            if (_settingsSfxValueText != null)
+            if (_view.SettingsSfxValueText != null)
             {
-                _settingsSfxValueText.text = $"{Mathf.RoundToInt(Mathf.Clamp01(sfxVolume) * 100f)}%";
+                _view.SettingsSfxValueText.text = $"{Mathf.RoundToInt(Mathf.Clamp01(sfxVolume) * 100f)}%";
             }
         }
 
         private void UpdateSettingsUnlockStatusText(int unlockedLevelIndex)
         {
-            if (_settingsUnlockStatusText == null)
+            if (_view.SettingsUnlockStatusText == null)
             {
                 return;
             }
 
             if (unlockedLevelIndex >= CampaignProfile.MaxLevelIndex)
             {
-                _settingsUnlockStatusText.text = "Trạng thái tiến trình: Đã mở khóa toàn bộ 7/7 màn chơi!";
-                _settingsUnlockStatusText.color = new Color(0.60f, 0.94f, 0.68f, 1.0f);
+                _view.SettingsUnlockStatusText.text = "Trạng thái tiến trình: Đã mở khóa toàn bộ 7/7 màn chơi!";
+                _view.SettingsUnlockStatusText.color = new Color(0.60f, 0.94f, 0.68f, 1.0f);
             }
             else
             {
-                _settingsUnlockStatusText.text =
+                _view.SettingsUnlockStatusText.text =
                     $"Trạng thái tiến trình: Đang mở khóa Màn 1..{unlockedLevelIndex}/{CampaignProfile.MaxLevelIndex} (thắng màn trước để mở màn sau).";
-                _settingsUnlockStatusText.color = new Color(0.88f, 0.82f, 0.70f, 1.0f);
+                _view.SettingsUnlockStatusText.color = new Color(0.88f, 0.82f, 0.70f, 1.0f);
             }
-        }
-
-        private void EnsureMainMenuSettingsButtonBound()
-        {
-            if (_mainMenuSettingsButton != null || _mainMenuPanel == null)
-            {
-                return;
-            }
-
-            Transform utilityRow = _mainMenuPanel.transform.Find("MenuCard/MainMenuUtilityRow");
-            if (utilityRow == null)
-            {
-                return;
-            }
-
-            Transform existing = utilityRow.Find("BtnMainMenuSettings");
-            if (existing != null)
-            {
-                _mainMenuSettingsButton = existing.GetComponent<Button>();
-                return;
-            }
-
-            _mainMenuSettingsButton = CreateRuntimeActionButton(
-                utilityRow,
-                "BtnMainMenuSettings",
-                "Cài đặt",
-                UiSpriteKind.ButtonBronze,
-                fontSize: 20,
-                preferredWidth: 0f,
-                preferredHeight: 58f,
-                siblingIndex: 0);
-            _mainMenuSettingsButton.onClick.AddListener(TriggerOpenSettings);
         }
 
         private void EnsureSettingsModalReady()
         {
-            if (_settingsModalPanel != null)
+            if (_view.SettingsModalPanel != null)
             {
                 EnsureSettingsModalChildRefsBound();
                 BindSettingsDynamicListeners();
                 return;
             }
 
-            Transform canvasParent = ResolveCanvasParent();
+            Transform canvasParent = _view.ResolveCanvasParent();
             if (canvasParent == null)
             {
                 return;
@@ -465,7 +558,7 @@ namespace HexStrategy.App.View
             Transform existing = canvasParent.Find("SettingsPanel");
             if (existing != null)
             {
-                _settingsModalPanel = existing.gameObject;
+                _view.SettingsModalPanel = existing.gameObject;
                 EnsureSettingsModalChildRefsBound();
                 BindSettingsDynamicListeners();
                 return;
@@ -477,25 +570,25 @@ namespace HexStrategy.App.View
 
         private void EnsureSettingsModalChildRefsBound()
         {
-            if (_settingsModalPanel == null)
+            if (_view.SettingsModalPanel == null)
             {
                 return;
             }
 
-            Transform card = _settingsModalPanel.transform.Find("SettingsCard");
+            Transform card = _view.SettingsModalPanel.transform.Find("SettingsCard");
             if (card == null)
             {
                 return;
             }
 
-            if (_settingsBgmSlider == null) _settingsBgmSlider = card.Find("BgmVolumeBox/BgmSlider")?.GetComponent<Slider>();
-            if (_settingsBgmValueText == null) _settingsBgmValueText = card.Find("BgmVolumeBox/BgmHeaderRow/BgmValueText")?.GetComponent<Text>();
-            if (_settingsSfxSlider == null) _settingsSfxSlider = card.Find("SfxVolumeBox/SfxSlider")?.GetComponent<Slider>();
-            if (_settingsSfxValueText == null) _settingsSfxValueText = card.Find("SfxVolumeBox/SfxHeaderRow/SfxValueText")?.GetComponent<Text>();
-            if (_settingsUnlockStatusText == null) _settingsUnlockStatusText = card.Find("UnlockCodeBox/UnlockStatusText")?.GetComponent<Text>();
-            if (_unlockCodeInputField == null) _unlockCodeInputField = card.Find("UnlockCodeBox/UnlockCodeInputRow/UnlockCodeInputField")?.GetComponent<InputField>();
-            if (_unlockCodeConfirmButton == null) _unlockCodeConfirmButton = card.Find("UnlockCodeBox/UnlockCodeInputRow/BtnConfirmUnlockCode")?.GetComponent<Button>();
-            if (_unlockCodeFeedbackText == null) _unlockCodeFeedbackText = card.Find("UnlockCodeBox/UnlockCodeFeedbackText")?.GetComponent<Text>();
+            if (_view.SettingsBgmSlider == null) _view.SettingsBgmSlider = card.Find("BgmVolumeBox/BgmSlider")?.GetComponent<Slider>();
+            if (_view.SettingsBgmValueText == null) _view.SettingsBgmValueText = card.Find("BgmVolumeBox/BgmHeaderRow/BgmValueText")?.GetComponent<Text>();
+            if (_view.SettingsSfxSlider == null) _view.SettingsSfxSlider = card.Find("SfxVolumeBox/SfxSlider")?.GetComponent<Slider>();
+            if (_view.SettingsSfxValueText == null) _view.SettingsSfxValueText = card.Find("SfxVolumeBox/SfxHeaderRow/SfxValueText")?.GetComponent<Text>();
+            if (_view.SettingsUnlockStatusText == null) _view.SettingsUnlockStatusText = card.Find("UnlockCodeBox/UnlockStatusText")?.GetComponent<Text>();
+            if (_view.UnlockCodeInputField == null) _view.UnlockCodeInputField = card.Find("UnlockCodeBox/UnlockCodeInputRow/UnlockCodeInputField")?.GetComponent<InputField>();
+            if (_view.UnlockCodeConfirmButton == null) _view.UnlockCodeConfirmButton = card.Find("UnlockCodeBox/UnlockCodeInputRow/BtnConfirmUnlockCode")?.GetComponent<Button>();
+            if (_view.UnlockCodeFeedbackText == null) _view.UnlockCodeFeedbackText = card.Find("UnlockCodeBox/UnlockCodeFeedbackText")?.GetComponent<Text>();
 
             EnsureSettingsDifficultyBoxBound(card);
         }
@@ -510,9 +603,9 @@ namespace HexStrategy.App.View
             Transform diffBox = card.Find("DifficultyBox");
             if (diffBox != null)
             {
-                if (_difficultyButtons == null || _difficultyButtons.Length != 3)
+                if (_view.DifficultyButtonsArray == null || _view.DifficultyButtonsArray.Length != 3)
                 {
-                    _difficultyButtons = new[]
+                    _view.DifficultyButtonsArray = new[]
                     {
                         diffBox.Find("DifficultyButtonsRow/BtnDifficultyEasy")?.GetComponent<Button>(),
                         diffBox.Find("DifficultyButtonsRow/BtnDifficultyNormal")?.GetComponent<Button>(),
@@ -520,9 +613,9 @@ namespace HexStrategy.App.View
                     };
                 }
 
-                if (_difficultyDescriptionText == null)
+                if (_view.DifficultyDescriptionText == null)
                 {
-                    _difficultyDescriptionText = diffBox.Find("DifficultyDescText")?.GetComponent<Text>();
+                    _view.DifficultyDescriptionText = diffBox.Find("DifficultyDescText")?.GetComponent<Text>();
                 }
 
                 return;
@@ -545,7 +638,7 @@ namespace HexStrategy.App.View
             var box = new GameObject("DifficultyBox", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(LayoutElement));
             box.transform.SetParent(card, worldPositionStays: false);
             box.transform.SetSiblingIndex(Mathf.Clamp(siblingIndex, 0, card.childCount - 1));
-            ApplySlicedUiSprite(box.GetComponent<Image>(), ResolveUiSprite(UiSpriteKind.SubPanel));
+            HudView.ApplySlicedUiSprite(box.GetComponent<Image>(), _view.ResolveUiSprite(UiSpriteKind.SubPanel));
             box.GetComponent<Image>().color = new Color(0.28f, 0.22f, 0.17f, 0.96f);
 
             LayoutElement boxLe = box.GetComponent<LayoutElement>();
@@ -561,7 +654,7 @@ namespace HexStrategy.App.View
             vlg.childForceExpandWidth = true;
             vlg.childForceExpandHeight = false;
 
-            CreateRuntimeText(
+            _view.CreateRuntimeText(
                 "DifficultyTitle",
                 box.transform,
                 "MỨC ĐỘ KHÓ CHIẾN DỊCH",
@@ -589,11 +682,11 @@ namespace HexStrategy.App.View
                 ("BtnDifficultyHard", "Khó", DifficultyLevel.Hard)
             };
 
-            _difficultyButtons = new Button[specs.Length];
+            var buttons = new Button[specs.Length];
             for (int i = 0; i < specs.Length; i++)
             {
                 DifficultyLevel captured = specs[i].level;
-                Button btn = CreateRuntimeActionButton(
+                Button btn = _view.CreateRuntimeActionButton(
                     rowGo.transform,
                     specs[i].objName,
                     specs[i].label,
@@ -603,10 +696,12 @@ namespace HexStrategy.App.View
                     preferredHeight: 44f,
                     siblingIndex: i);
                 btn.onClick.AddListener(() => TriggerSelectDifficulty(captured));
-                _difficultyButtons[i] = btn;
+                buttons[i] = btn;
             }
 
-            _difficultyDescriptionText = CreateRuntimeText(
+            _view.DifficultyButtonsArray = buttons;
+
+            _view.DifficultyDescriptionText = _view.CreateRuntimeText(
                 "DifficultyDescText",
                 box.transform,
                 string.Empty,
@@ -617,68 +712,15 @@ namespace HexStrategy.App.View
                 preferredHeight: 24f);
         }
 
-        private void EnsureMainMenuDifficultyButtonBound()
-        {
-            if (_mainMenuPanel == null)
-            {
-                return;
-            }
-
-            Transform menuCard = _mainMenuPanel.transform.Find("MenuCard");
-            if (menuCard == null)
-            {
-                return;
-            }
-
-            // Hide legacy inline 3-button box if opening from an older scene snapshot
-            Transform legacyBox = menuCard.Find("MainMenuDifficultyBox");
-            if (legacyBox != null)
-            {
-                legacyBox.gameObject.SetActive(false);
-            }
-
-            if (_mainMenuDifficultyButton == null)
-            {
-                Transform existing = menuCard.Find("BtnMainMenuDifficulty");
-                if (existing != null)
-                {
-                    _mainMenuDifficultyButton = existing.GetComponent<Button>();
-                }
-                else
-                {
-                    RectTransform cardRt = menuCard.GetComponent<RectTransform>();
-                    if (cardRt != null && cardRt.sizeDelta.y < 780f)
-                    {
-                        cardRt.sizeDelta = new Vector2(cardRt.sizeDelta.x, 780f);
-                    }
-
-                    Transform continueTf = menuCard.Find("BtnContinue");
-                    int insertIdx = continueTf != null ? continueTf.GetSiblingIndex() + 1 : Mathf.Max(0, menuCard.childCount - 2);
-                    _mainMenuDifficultyButton = CreateRuntimeActionButton(
-                        menuCard,
-                        "BtnMainMenuDifficulty",
-                        $"Độ khó: {FormatDifficultyDisplayName(_selectedDifficulty)}",
-                        UiSpriteKind.ButtonBronze,
-                        fontSize: 21,
-                        preferredWidth: 0f,
-                        preferredHeight: 56f,
-                        siblingIndex: insertIdx);
-                    _mainMenuDifficultyButton.onClick.AddListener(TriggerOpenDifficultyModal);
-                }
-            }
-
-            UpdateMainMenuDifficultyButtonLabel();
-        }
-
         private void EnsureDifficultyModalReady()
         {
-            if (_difficultyModalPanel != null)
+            if (_view.DifficultyModalPanel != null)
             {
                 EnsureDifficultyModalChildRefsBound();
                 return;
             }
 
-            Transform canvasParent = ResolveCanvasParent();
+            Transform canvasParent = _view.ResolveCanvasParent();
             if (canvasParent == null)
             {
                 return;
@@ -687,7 +729,7 @@ namespace HexStrategy.App.View
             Transform existing = canvasParent.Find("DifficultyModalPanel");
             if (existing != null)
             {
-                _difficultyModalPanel = existing.gameObject;
+                _view.DifficultyModalPanel = existing.gameObject;
                 EnsureDifficultyModalChildRefsBound();
                 return;
             }
@@ -697,31 +739,33 @@ namespace HexStrategy.App.View
 
         private void EnsureDifficultyModalChildRefsBound()
         {
-            if (_difficultyModalPanel == null)
+            if (_view.DifficultyModalPanel == null)
             {
                 return;
             }
 
-            Transform card = _difficultyModalPanel.transform.Find("DifficultyModalCard");
+            Transform card = _view.DifficultyModalPanel.transform.Find("DifficultyModalCard");
             if (card == null)
             {
                 return;
             }
 
-            if (_difficultyModalButtons == null || _difficultyModalButtons.Length != 3 ||
-                _difficultyModalButtons[0] == null || _difficultyModalButtons[1] == null || _difficultyModalButtons[2] == null)
+            Button[] modalButtons = _view.DifficultyModalButtonsArray;
+            if (modalButtons == null || modalButtons.Length != 3 ||
+                modalButtons[0] == null || modalButtons[1] == null || modalButtons[2] == null)
             {
-                _difficultyModalButtons = new[]
+                modalButtons = new[]
                 {
                     card.Find("BtnDifficultyModalEasy")?.GetComponent<Button>(),
                     card.Find("BtnDifficultyModalNormal")?.GetComponent<Button>(),
                     card.Find("BtnDifficultyModalHard")?.GetComponent<Button>()
                 };
+                _view.DifficultyModalButtonsArray = modalButtons;
             }
 
-            for (int i = 0; i < _difficultyModalButtons.Length; i++)
+            for (int i = 0; i < modalButtons.Length; i++)
             {
-                EnsureDifficultySelectedFrame(_difficultyModalButtons[i]);
+                EnsureDifficultySelectedFrame(modalButtons[i]);
             }
 
             Transform unlockSection = card.Find("DifficultyModalUnlockSection");
@@ -742,9 +786,9 @@ namespace HexStrategy.App.View
                     vlg.padding = new RectOffset(36, 36, 22, 22);
                 }
 
-                for (int i = 0; i < _difficultyModalButtons.Length; i++)
+                for (int i = 0; i < modalButtons.Length; i++)
                 {
-                    Button btn = _difficultyModalButtons[i];
+                    Button btn = modalButtons[i];
                     if (btn != null && btn.TryGetComponent(out LayoutElement btnLe))
                     {
                         btnLe.preferredHeight = 58f;
@@ -758,23 +802,23 @@ namespace HexStrategy.App.View
             }
             else
             {
-                if (_difficultyModalUnlockCodeInputField == null)
+                if (_view.DifficultyModalUnlockCodeInputField == null)
                 {
-                    _difficultyModalUnlockCodeInputField = unlockSection
+                    _view.DifficultyModalUnlockCodeInputField = unlockSection
                         .Find("DifficultyUnlockCodeRow/DifficultyUnlockCodeInputField")
                         ?.GetComponent<InputField>();
                 }
 
-                if (_difficultyModalUnlockCodeButton == null)
+                if (_view.DifficultyModalUnlockCodeButton == null)
                 {
-                    _difficultyModalUnlockCodeButton = unlockSection
+                    _view.DifficultyModalUnlockCodeButton = unlockSection
                         .Find("DifficultyUnlockCodeRow/BtnDifficultyModalUnlockCode")
                         ?.GetComponent<Button>();
                 }
 
-                if (_difficultyModalUnlockCodeFeedbackText == null)
+                if (_view.DifficultyModalUnlockCodeFeedbackText == null)
                 {
-                    _difficultyModalUnlockCodeFeedbackText = unlockSection
+                    _view.DifficultyModalUnlockCodeFeedbackText = unlockSection
                         .Find("DifficultyUnlockCodeFeedbackText")
                         ?.GetComponent<Text>();
                 }
@@ -785,17 +829,17 @@ namespace HexStrategy.App.View
 
         private void BindDifficultyModalUnlockListeners()
         {
-            if (_difficultyModalUnlockCodeInputField != null)
+            if (_view.DifficultyModalUnlockCodeInputField != null)
             {
-                _difficultyModalUnlockCodeInputField.onSubmit.RemoveListener(HandleDifficultyModalUnlockCodeSubmit);
-                _difficultyModalUnlockCodeInputField.onSubmit.AddListener(HandleDifficultyModalUnlockCodeSubmit);
+                _view.DifficultyModalUnlockCodeInputField.onSubmit.RemoveListener(HandleDifficultyModalUnlockCodeSubmit);
+                _view.DifficultyModalUnlockCodeInputField.onSubmit.AddListener(HandleDifficultyModalUnlockCodeSubmit);
             }
 
-            if (_difficultyModalUnlockCodeButton != null &&
-                _difficultyModalUnlockCodeButton.onClick.GetPersistentEventCount() == 0)
+            if (_view.DifficultyModalUnlockCodeButton != null &&
+                _view.DifficultyModalUnlockCodeButton.onClick.GetPersistentEventCount() == 0)
             {
-                _difficultyModalUnlockCodeButton.onClick.RemoveListener(TriggerSubmitDifficultyModalUnlockCode);
-                _difficultyModalUnlockCodeButton.onClick.AddListener(TriggerSubmitDifficultyModalUnlockCode);
+                _view.DifficultyModalUnlockCodeButton.onClick.RemoveListener(TriggerSubmitDifficultyModalUnlockCode);
+                _view.DifficultyModalUnlockCodeButton.onClick.AddListener(TriggerSubmitDifficultyModalUnlockCode);
             }
         }
 
@@ -805,7 +849,7 @@ namespace HexStrategy.App.View
             unlockDivGo.transform.SetParent(card, worldPositionStays: false);
             unlockDivGo.transform.SetSiblingIndex(Mathf.Clamp(insertSiblingIndex, 0, card.childCount - 1));
             Image unlockDivImg = unlockDivGo.GetComponent<Image>();
-            ApplySlicedUiSprite(unlockDivImg, ResolveUiSprite(UiSpriteKind.DividerLine));
+            HudView.ApplySlicedUiSprite(unlockDivImg, _view.ResolveUiSprite(UiSpriteKind.DividerLine));
             unlockDivImg.color = new Color(0.88f, 0.70f, 0.36f, 0.80f);
             unlockDivImg.raycastTarget = false;
             LayoutElement unlockDivLe = unlockDivGo.GetComponent<LayoutElement>();
@@ -822,7 +866,7 @@ namespace HexStrategy.App.View
             sectionGo.transform.SetSiblingIndex(Mathf.Clamp(insertSiblingIndex + 1, 0, card.childCount - 1));
 
             Image sectionBg = sectionGo.GetComponent<Image>();
-            ApplySlicedUiSprite(sectionBg, ResolveUiSprite(UiSpriteKind.SubPanel));
+            HudView.ApplySlicedUiSprite(sectionBg, _view.ResolveUiSprite(UiSpriteKind.SubPanel));
             sectionBg.color = new Color(0.18f, 0.14f, 0.11f, 0.62f);
 
             LayoutElement sectionLe = sectionGo.GetComponent<LayoutElement>();
@@ -838,7 +882,7 @@ namespace HexStrategy.App.View
             sectionVlg.childForceExpandWidth = true;
             sectionVlg.childForceExpandHeight = false;
 
-            CreateRuntimeText(
+            _view.CreateRuntimeText(
                 "DifficultyUnlockCodeHeader",
                 sectionGo.transform,
                 "MÃ MỞ KHÓA TOÀN BỘ MÀN CHƠI",
@@ -862,31 +906,32 @@ namespace HexStrategy.App.View
             rowHlg.childForceExpandWidth = false;
             rowHlg.childForceExpandHeight = true;
 
-            _difficultyModalUnlockCodeInputField = BuildRuntimeInputField(
+            InputField unlockInput = BuildRuntimeInputField(
                 "DifficultyUnlockCodeInputField",
                 rowGo.transform,
                 "Nhập mã mở khóa...",
                 24);
-            LayoutElement inputLe = _difficultyModalUnlockCodeInputField.GetComponent<LayoutElement>();
+            LayoutElement inputLe = unlockInput.GetComponent<LayoutElement>();
             inputLe.preferredHeight = 46f;
             inputLe.minHeight = 46f;
             inputLe.flexibleWidth = 1f;
-            Image inputBg = _difficultyModalUnlockCodeInputField.GetComponent<Image>();
+            Image inputBg = unlockInput.GetComponent<Image>();
             if (inputBg != null)
             {
                 inputBg.color = new Color(0.14f, 0.11f, 0.08f, 0.98f);
             }
 
-            Outline bronzeBorder = _difficultyModalUnlockCodeInputField.gameObject.GetComponent<Outline>();
+            Outline bronzeBorder = unlockInput.gameObject.GetComponent<Outline>();
             if (bronzeBorder == null)
             {
-                bronzeBorder = _difficultyModalUnlockCodeInputField.gameObject.AddComponent<Outline>();
+                bronzeBorder = unlockInput.gameObject.AddComponent<Outline>();
             }
 
             bronzeBorder.effectColor = new Color(0.76f, 0.57f, 0.27f, 0.90f);
             bronzeBorder.effectDistance = new Vector2(1.5f, -1.5f);
+            _view.DifficultyModalUnlockCodeInputField = unlockInput;
 
-            _difficultyModalUnlockCodeButton = CreateRuntimeActionButton(
+            Button unlockBtn = _view.CreateRuntimeActionButton(
                 rowGo.transform,
                 "BtnDifficultyModalUnlockCode",
                 "Mở khóa",
@@ -895,12 +940,14 @@ namespace HexStrategy.App.View
                 preferredWidth: 136f,
                 preferredHeight: 46f,
                 siblingIndex: 1);
-            if (_difficultyModalUnlockCodeButton.TryGetComponent(out LayoutElement unlockBtnLe))
+            if (unlockBtn.TryGetComponent(out LayoutElement unlockBtnLe))
             {
                 unlockBtnLe.minWidth = 128f;
             }
 
-            _difficultyModalUnlockCodeFeedbackText = CreateRuntimeText(
+            _view.DifficultyModalUnlockCodeButton = unlockBtn;
+
+            Text feedbackText = _view.CreateRuntimeText(
                 "DifficultyUnlockCodeFeedbackText",
                 sectionGo.transform,
                 string.Empty,
@@ -909,16 +956,17 @@ namespace HexStrategy.App.View
                 new Color(0.58f, 0.94f, 0.66f, 1.0f),
                 TextAnchor.MiddleLeft,
                 22f);
-            _difficultyModalUnlockCodeFeedbackText.resizeTextForBestFit = true;
-            _difficultyModalUnlockCodeFeedbackText.resizeTextMinSize = 12;
-            _difficultyModalUnlockCodeFeedbackText.resizeTextMaxSize = 15;
+            feedbackText.resizeTextForBestFit = true;
+            feedbackText.resizeTextMinSize = 12;
+            feedbackText.resizeTextMaxSize = 15;
+            _view.DifficultyModalUnlockCodeFeedbackText = feedbackText;
         }
 
         private void BuildRuntimeDifficultyModal(Transform canvasParent)
         {
             var overlay = new GameObject("DifficultyModalPanel", typeof(RectTransform), typeof(Image));
             overlay.transform.SetParent(canvasParent, worldPositionStays: false);
-            PlaceOverlayBelowHelpAndNotif(overlay.transform, canvasParent);
+            _view.PlaceOverlayBelowHelpAndNotif(overlay.transform, canvasParent);
 
             RectTransform overlayRt = overlay.GetComponent<RectTransform>();
             overlayRt.anchorMin = Vector2.zero;
@@ -927,11 +975,11 @@ namespace HexStrategy.App.View
             overlayRt.offsetMax = Vector2.zero;
 
             Image backdrop = overlay.GetComponent<Image>();
-            backdrop.sprite = ResolveUiSprite(UiSpriteKind.BackdropVignette);
+            backdrop.sprite = _view.ResolveUiSprite(UiSpriteKind.BackdropVignette);
             backdrop.type = Image.Type.Simple;
             backdrop.color = new Color(0.62f, 0.54f, 0.46f, 0.90f);
             backdrop.raycastTarget = true;
-            ApplyBackdropTheme(overlay, isOverlay: true);
+            _view.ApplyBackdropTheme(overlay, isOverlay: true);
 
             var card = new GameObject("DifficultyModalCard", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup));
             card.transform.SetParent(overlay.transform, worldPositionStays: false);
@@ -941,7 +989,7 @@ namespace HexStrategy.App.View
             cardRt.pivot = new Vector2(0.5f, 0.5f);
             cardRt.sizeDelta = new Vector2(640f, 586f);
             Image cardBg = card.GetComponent<Image>();
-            ApplySlicedUiSprite(cardBg, ResolveUiSprite(UiSpriteKind.PanelCard));
+            HudView.ApplySlicedUiSprite(cardBg, _view.ResolveUiSprite(UiSpriteKind.PanelCard));
             cardBg.color = new Color(1.0f, 1.0f, 1.0f, 0.99f);
 
             var backingGo = new GameObject("CardOpaqueBacking", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
@@ -965,34 +1013,34 @@ namespace HexStrategy.App.View
             vlg.childForceExpandWidth = true;
             vlg.childForceExpandHeight = false;
 
-            CreateRuntimeText("DifficultyModalTitle", card.transform, "CHỌN ĐỘ KHÓ CHIẾN DỊCH", 28, FontStyle.Bold, new Color(0.95f, 0.80f, 0.44f, 1.0f), TextAnchor.MiddleCenter, 36f);
+            _view.CreateRuntimeText("DifficultyModalTitle", card.transform, "CHỌN ĐỘ KHÓ CHIẾN DỊCH", 28, FontStyle.Bold, new Color(0.95f, 0.80f, 0.44f, 1.0f), TextAnchor.MiddleCenter, 36f);
 
             var divGo = new GameObject("DifficultyModalDivider", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
             divGo.transform.SetParent(card.transform, worldPositionStays: false);
             Image divImg = divGo.GetComponent<Image>();
-            ApplySlicedUiSprite(divImg, ResolveUiSprite(UiSpriteKind.DividerLine));
+            HudView.ApplySlicedUiSprite(divImg, _view.ResolveUiSprite(UiSpriteKind.DividerLine));
             divImg.color = new Color(0.88f, 0.70f, 0.36f, 0.80f);
             divImg.raycastTarget = false;
             LayoutElement divLe = divGo.GetComponent<LayoutElement>();
             divLe.preferredHeight = 8f;
             divLe.minHeight = 8f;
 
-            DifficultyConfig easyCfg = _balanceConfig != null ? _balanceConfig.GetDifficultyConfig(DifficultyLevel.Easy) : null;
-            DifficultyConfig normalCfg = _balanceConfig != null ? _balanceConfig.GetDifficultyConfig(DifficultyLevel.Normal) : null;
-            DifficultyConfig hardCfg = _balanceConfig != null ? _balanceConfig.GetDifficultyConfig(DifficultyLevel.Hard) : null;
+            DifficultyConfig easyCfg = _view.BoundBalanceConfig != null ? _view.BoundBalanceConfig.GetDifficultyConfig(DifficultyLevel.Easy) : null;
+            DifficultyConfig normalCfg = _view.BoundBalanceConfig != null ? _view.BoundBalanceConfig.GetDifficultyConfig(DifficultyLevel.Normal) : null;
+            DifficultyConfig hardCfg = _view.BoundBalanceConfig != null ? _view.BoundBalanceConfig.GetDifficultyConfig(DifficultyLevel.Hard) : null;
 
             (string objName, string label, DifficultyLevel level)[] specs =
             {
-                ("BtnDifficultyModalEasy", $"Dễ  —  Nhẹ nhàng (x{FormatScoreMultiplierText(easyCfg != null ? easyCfg.ScoreMultiplier : 0.80f)} điểm)", DifficultyLevel.Easy),
-                ("BtnDifficultyModalNormal", $"Trung bình  —  Cân bằng chuẩn mực (x{FormatScoreMultiplierText(normalCfg != null ? normalCfg.ScoreMultiplier : 1.00f)} điểm)", DifficultyLevel.Normal),
-                ("BtnDifficultyModalHard", $"Khó  —  Địch mạnh, AI sắc bén (x{FormatScoreMultiplierText(hardCfg != null ? hardCfg.ScoreMultiplier : 1.50f)} điểm)", DifficultyLevel.Hard)
+                ("BtnDifficultyModalEasy", $"Dễ  —  Nhẹ nhàng (x{BattleHudPresenter.FormatScoreMultiplierText(easyCfg != null ? easyCfg.ScoreMultiplier : 0.80f)} điểm)", DifficultyLevel.Easy),
+                ("BtnDifficultyModalNormal", $"Trung bình  —  Cân bằng chuẩn mực (x{BattleHudPresenter.FormatScoreMultiplierText(normalCfg != null ? normalCfg.ScoreMultiplier : 1.00f)} điểm)", DifficultyLevel.Normal),
+                ("BtnDifficultyModalHard", $"Khó  —  Địch mạnh, AI sắc bén (x{BattleHudPresenter.FormatScoreMultiplierText(hardCfg != null ? hardCfg.ScoreMultiplier : 1.50f)} điểm)", DifficultyLevel.Hard)
             };
 
-            _difficultyModalButtons = new Button[specs.Length];
+            var modalButtons = new Button[specs.Length];
             for (int i = 0; i < specs.Length; i++)
             {
                 DifficultyLevel captured = specs[i].level;
-                Button btn = CreateRuntimeActionButton(
+                Button btn = _view.CreateRuntimeActionButton(
                     card.transform,
                     specs[i].objName,
                     specs[i].label,
@@ -1003,8 +1051,10 @@ namespace HexStrategy.App.View
                     siblingIndex: card.transform.childCount);
                 btn.onClick.AddListener(() => TriggerSelectDifficultyFromModal(captured));
                 EnsureDifficultySelectedFrame(btn);
-                _difficultyModalButtons[i] = btn;
+                modalButtons[i] = btn;
             }
+
+            _view.DifficultyModalButtonsArray = modalButtons;
 
             BuildRuntimeDifficultyModalUnlockSection(card.transform, card.transform.childCount);
             BindDifficultyModalUnlockListeners();
@@ -1019,7 +1069,7 @@ namespace HexStrategy.App.View
             footerHlg.childForceExpandWidth = false;
             footerHlg.childForceExpandHeight = true;
 
-            Button btnClose = CreateRuntimeActionButton(
+            Button btnClose = _view.CreateRuntimeActionButton(
                 footerGo.transform,
                 "BtnCloseDifficultyModal",
                 "Đóng",
@@ -1030,34 +1080,18 @@ namespace HexStrategy.App.View
                 siblingIndex: 0);
             btnClose.onClick.AddListener(TriggerCloseDifficultyModal);
 
-            _difficultyModalPanel = overlay;
+            _view.DifficultyModalPanel = overlay;
             overlay.SetActive(false);
-        }
-
-        private string FormatDifficultyDisplayName(DifficultyLevel difficulty)
-        {
-            DifficultyConfig cfg = _balanceConfig != null ? _balanceConfig.GetDifficultyConfig(difficulty) : null;
-            if (cfg != null && !string.IsNullOrWhiteSpace(cfg.DisplayName))
-            {
-                return cfg.DisplayName;
-            }
-
-            switch (difficulty)
-            {
-                case DifficultyLevel.Easy: return "Dễ";
-                case DifficultyLevel.Hard: return "Khó";
-                default: return "Trung bình";
-            }
         }
 
         private void UpdateMainMenuDifficultyButtonLabel()
         {
-            if (_mainMenuDifficultyButton == null)
+            if (_view.MainMenuDifficultyButton == null)
             {
                 return;
             }
 
-            Text txt = _mainMenuDifficultyButton.GetComponentInChildren<Text>(includeInactive: true);
+            Text txt = _view.MainMenuDifficultyButton.GetComponentInChildren<Text>(includeInactive: true);
             if (txt != null)
             {
                 txt.text = $"Độ khó: {FormatDifficultyDisplayName(_selectedDifficulty)}";
@@ -1094,7 +1128,7 @@ namespace HexStrategy.App.View
                 frameImg = frameGo.GetComponent<Image>();
             }
 
-            ApplySlicedUiSprite(frameImg, ResolveBorderFrameSprite());
+            HudView.ApplySlicedUiSprite(frameImg, _view.ResolveBorderFrameSprite());
             frameImg.color = new Color(1.0f, 0.84f, 0.28f, 1.0f);
             frameImg.raycastTarget = false;
             return frameImg;
@@ -1119,7 +1153,7 @@ namespace HexStrategy.App.View
                 Image bg = btn.GetComponent<Image>();
                 if (bg != null)
                 {
-                    ApplySlicedUiSprite(bg, ResolveUiSprite(isSelected ? UiSpriteKind.ButtonBronze : UiSpriteKind.ButtonStandard));
+                    HudView.ApplySlicedUiSprite(bg, _view.ResolveUiSprite(isSelected ? UiSpriteKind.ButtonBronze : UiSpriteKind.ButtonStandard));
                     bg.color = isSelected ? Color.white : new Color(0.80f, 0.76f, 0.72f, 0.94f);
                 }
 
@@ -1132,40 +1166,11 @@ namespace HexStrategy.App.View
                 Text txt = btn.GetComponentInChildren<Text>(includeInactive: true);
                 if (txt != null)
                 {
-                    txt.color = isSelected ? new Color(1.0f, 0.94f, 0.56f, 1.0f) : ColMedievalCreamText;
+                    txt.color = isSelected ? new Color(1.0f, 0.94f, 0.56f, 1.0f) : HudView.ColMedievalCreamText;
                     txt.fontStyle = isSelected ? FontStyle.Bold : FontStyle.Normal;
                 }
             }
         }
-
-        private void RefreshDifficultySelectionVisuals()
-        {
-            ApplyDifficultyButtonGroupVisuals(_difficultyButtons);
-            ApplyDifficultyButtonGroupVisuals(_difficultyModalButtons);
-            UpdateMainMenuDifficultyButtonLabel();
-
-            if (_difficultyDescriptionText != null)
-            {
-                DifficultyConfig cfg = _balanceConfig != null ? _balanceConfig.GetDifficultyConfig(_selectedDifficulty) : null;
-                int statPct = cfg != null ? Mathf.RoundToInt(cfg.EnemyStatMultiplier * 100f) : (_selectedDifficulty == DifficultyLevel.Easy ? 85 : (_selectedDifficulty == DifficultyLevel.Hard ? 115 : 100));
-                float scoreMult = cfg != null ? cfg.ScoreMultiplier : (_selectedDifficulty == DifficultyLevel.Easy ? 0.80f : (_selectedDifficulty == DifficultyLevel.Hard ? 1.50f : 1.00f));
-                string scoreMultText = FormatScoreMultiplierText(scoreMult);
-                switch (_selectedDifficulty)
-                {
-                    case DifficultyLevel.Easy:
-                        _difficultyDescriptionText.text = $"Dễ: Chỉ số quân địch {statPct}%, điểm BXH x{scoreMultText} — AI dàn trải mục tiêu, phù hợp làm quen chiến thuật.";
-                        break;
-                    case DifficultyLevel.Hard:
-                        _difficultyDescriptionText.text = $"Khó: Chỉ số quân địch {statPct}%, điểm BXH x{scoreMultText} — AI sắc bén ưu tiên khắc chế, đánh sườn & công thành mạnh mẽ.";
-                        break;
-                    default:
-                        _difficultyDescriptionText.text = $"Trung bình: Chỉ số quân địch {statPct}%, điểm BXH x{scoreMultText} — Trải nghiệm cân bằng chuẩn mực theo thiết kế.";
-                        break;
-                }
-            }
-        }
-
-        private bool _settingsListenersBound;
 
         private void BindSettingsDynamicListeners()
         {
@@ -1174,22 +1179,22 @@ namespace HexStrategy.App.View
                 return;
             }
 
-            if (_settingsBgmSlider != null)
+            if (_view.SettingsBgmSlider != null)
             {
-                _settingsBgmSlider.onValueChanged.RemoveListener(TriggerSettingsBgmSliderChanged);
-                _settingsBgmSlider.onValueChanged.AddListener(TriggerSettingsBgmSliderChanged);
+                _view.SettingsBgmSlider.onValueChanged.RemoveListener(TriggerSettingsBgmSliderChanged);
+                _view.SettingsBgmSlider.onValueChanged.AddListener(TriggerSettingsBgmSliderChanged);
             }
 
-            if (_settingsSfxSlider != null)
+            if (_view.SettingsSfxSlider != null)
             {
-                _settingsSfxSlider.onValueChanged.RemoveListener(TriggerSettingsSfxSliderChanged);
-                _settingsSfxSlider.onValueChanged.AddListener(TriggerSettingsSfxSliderChanged);
+                _view.SettingsSfxSlider.onValueChanged.RemoveListener(TriggerSettingsSfxSliderChanged);
+                _view.SettingsSfxSlider.onValueChanged.AddListener(TriggerSettingsSfxSliderChanged);
             }
 
-            if (_unlockCodeInputField != null)
+            if (_view.UnlockCodeInputField != null)
             {
-                _unlockCodeInputField.onSubmit.RemoveListener(HandleSettingsUnlockCodeSubmit);
-                _unlockCodeInputField.onSubmit.AddListener(HandleSettingsUnlockCodeSubmit);
+                _view.UnlockCodeInputField.onSubmit.RemoveListener(HandleSettingsUnlockCodeSubmit);
+                _view.UnlockCodeInputField.onSubmit.AddListener(HandleSettingsUnlockCodeSubmit);
             }
 
             _settingsListenersBound = true;
@@ -1202,14 +1207,14 @@ namespace HexStrategy.App.View
 
         private void EnsurePlayerNameModalReady()
         {
-            if (_playerNameModalPanel != null)
+            if (_view.PlayerNameModalPanel != null)
             {
                 EnsurePlayerNameModalChildRefsBound();
                 BindPlayerNameDynamicListeners();
                 return;
             }
 
-            Transform canvasParent = ResolveCanvasParent();
+            Transform canvasParent = _view.ResolveCanvasParent();
             if (canvasParent == null)
             {
                 return;
@@ -1218,7 +1223,7 @@ namespace HexStrategy.App.View
             Transform existing = canvasParent.Find("PlayerNameModalPanel");
             if (existing != null)
             {
-                _playerNameModalPanel = existing.gameObject;
+                _view.PlayerNameModalPanel = existing.gameObject;
                 EnsurePlayerNameModalChildRefsBound();
                 BindPlayerNameDynamicListeners();
                 return;
@@ -1230,77 +1235,39 @@ namespace HexStrategy.App.View
 
         private void EnsurePlayerNameModalChildRefsBound()
         {
-            if (_playerNameModalPanel == null)
+            if (_view.PlayerNameModalPanel == null)
             {
                 return;
             }
 
-            Transform card = _playerNameModalPanel.transform.Find("PlayerNameCard");
+            Transform card = _view.PlayerNameModalPanel.transform.Find("PlayerNameCard");
             if (card == null)
             {
                 return;
             }
 
-            if (_playerNameInputField == null) _playerNameInputField = card.Find("PlayerNameInputField")?.GetComponent<InputField>();
-            if (_playerNameValidationText == null) _playerNameValidationText = card.Find("PlayerNameValidationText")?.GetComponent<Text>();
-            if (_playerNameConfirmButton == null) _playerNameConfirmButton = card.Find("PlayerNameFooterRow/BtnConfirmPlayerName")?.GetComponent<Button>();
+            if (_view.PlayerNameInputField == null) _view.PlayerNameInputField = card.Find("PlayerNameInputField")?.GetComponent<InputField>();
+            if (_view.PlayerNameValidationText == null) _view.PlayerNameValidationText = card.Find("PlayerNameValidationText")?.GetComponent<Text>();
+            if (_view.PlayerNameConfirmButton == null) _view.PlayerNameConfirmButton = card.Find("PlayerNameFooterRow/BtnConfirmPlayerName")?.GetComponent<Button>();
         }
-
-        private bool _playerNameListenersBound;
 
         private void BindPlayerNameDynamicListeners()
         {
-            if (_playerNameListenersBound || _playerNameInputField == null)
+            if (_playerNameListenersBound || _view.PlayerNameInputField == null)
             {
                 return;
             }
 
-            _playerNameInputField.onValueChanged.RemoveListener(ValidatePlayerNameInputLive);
-            _playerNameInputField.onValueChanged.AddListener(ValidatePlayerNameInputLive);
+            _view.PlayerNameInputField.onValueChanged.RemoveListener(ValidatePlayerNameInputLive);
+            _view.PlayerNameInputField.onValueChanged.AddListener(ValidatePlayerNameInputLive);
             _playerNameListenersBound = true;
-        }
-
-        private Transform ResolveCanvasParent()
-        {
-            Transform canvasParent = BattleHudCanvasRoot;
-            if (canvasParent == null && _mainMenuPanel != null)
-            {
-                canvasParent = _mainMenuPanel.transform.parent;
-            }
-
-            if (canvasParent == null)
-            {
-                Canvas anyCanvas = FindAnyObjectByType<Canvas>();
-                if (anyCanvas != null)
-                {
-                    canvasParent = anyCanvas.transform;
-                }
-            }
-
-            return canvasParent;
-        }
-
-        private void PlaceOverlayBelowHelpAndNotif(Transform overlay, Transform canvasParent)
-        {
-            int targetSibling = canvasParent.childCount - 1;
-            if (_notificationPanel != null && _notificationPanel.transform.parent == canvasParent)
-            {
-                targetSibling = Math.Min(targetSibling, _notificationPanel.transform.GetSiblingIndex());
-            }
-
-            if (_helpReferencePanel != null && _helpReferencePanel.transform.parent == canvasParent)
-            {
-                targetSibling = Math.Min(targetSibling, _helpReferencePanel.transform.GetSiblingIndex());
-            }
-
-            overlay.SetSiblingIndex(Mathf.Clamp(targetSibling, 0, canvasParent.childCount - 1));
         }
 
         private void BuildRuntimeSettingsModal(Transform canvasParent)
         {
             var overlay = new GameObject("SettingsPanel", typeof(RectTransform), typeof(Image));
             overlay.transform.SetParent(canvasParent, worldPositionStays: false);
-            PlaceOverlayBelowHelpAndNotif(overlay.transform, canvasParent);
+            _view.PlaceOverlayBelowHelpAndNotif(overlay.transform, canvasParent);
 
             RectTransform overlayRt = overlay.GetComponent<RectTransform>();
             overlayRt.anchorMin = Vector2.zero;
@@ -1309,11 +1276,11 @@ namespace HexStrategy.App.View
             overlayRt.offsetMax = Vector2.zero;
 
             Image backdrop = overlay.GetComponent<Image>();
-            backdrop.sprite = ResolveUiSprite(UiSpriteKind.BackdropVignette);
+            backdrop.sprite = _view.ResolveUiSprite(UiSpriteKind.BackdropVignette);
             backdrop.type = Image.Type.Simple;
             backdrop.color = new Color(0.62f, 0.54f, 0.46f, 0.88f);
             backdrop.raycastTarget = true;
-            ApplyBackdropTheme(overlay, isOverlay: true);
+            _view.ApplyBackdropTheme(overlay, isOverlay: true);
 
             var card = new GameObject("SettingsCard", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup));
             card.transform.SetParent(overlay.transform, worldPositionStays: false);
@@ -1323,7 +1290,7 @@ namespace HexStrategy.App.View
             cardRt.pivot = new Vector2(0.5f, 0.5f);
             cardRt.sizeDelta = new Vector2(760f, 640f);
             Image cardBg = card.GetComponent<Image>();
-            ApplySlicedUiSprite(cardBg, ResolveUiSprite(UiSpriteKind.PanelCard));
+            HudView.ApplySlicedUiSprite(cardBg, _view.ResolveUiSprite(UiSpriteKind.PanelCard));
             cardBg.color = new Color(1.0f, 1.0f, 1.0f, 0.98f);
 
             VerticalLayoutGroup cardVlg = card.GetComponent<VerticalLayoutGroup>();
@@ -1335,22 +1302,22 @@ namespace HexStrategy.App.View
             cardVlg.childForceExpandWidth = true;
             cardVlg.childForceExpandHeight = false;
 
-            CreateRuntimeText("SettingsTitle", card.transform, "CÀI ĐẶT HỆ THỐNG", 32, FontStyle.Bold, new Color(0.95f, 0.80f, 0.44f, 1.0f), TextAnchor.MiddleCenter, 44f);
+            _view.CreateRuntimeText("SettingsTitle", card.transform, "CÀI ĐẶT HỆ THỐNG", 32, FontStyle.Bold, new Color(0.95f, 0.80f, 0.44f, 1.0f), TextAnchor.MiddleCenter, 44f);
 
-            // BGM Slider Box
-            BuildRuntimeVolumeSliderBox(card.transform, "BgmVolumeBox", "BgmHeaderRow", "BgmSlider", "BgmValueText", "Âm lượng Nhạc nền (BGM)", out _settingsBgmSlider, out _settingsBgmValueText);
+            BuildRuntimeVolumeSliderBox(card.transform, "BgmVolumeBox", "BgmHeaderRow", "BgmSlider", "BgmValueText", "Âm lượng Nhạc nền (BGM)", out Slider bgmSlider, out Text bgmValueText);
+            _view.SettingsBgmSlider = bgmSlider;
+            _view.SettingsBgmValueText = bgmValueText;
 
-            // SFX Slider Box
-            BuildRuntimeVolumeSliderBox(card.transform, "SfxVolumeBox", "SfxHeaderRow", "SfxSlider", "SfxValueText", "Âm lượng Hiệu ứng âm thanh (SFX)", out _settingsSfxSlider, out _settingsSfxValueText);
+            BuildRuntimeVolumeSliderBox(card.transform, "SfxVolumeBox", "SfxHeaderRow", "SfxSlider", "SfxValueText", "Âm lượng Hiệu ứng âm thanh (SFX)", out Slider sfxSlider, out Text sfxValueText);
+            _view.SettingsSfxSlider = sfxSlider;
+            _view.SettingsSfxValueText = sfxValueText;
 
-            // Difficulty Selector Box
             cardRt.sizeDelta = new Vector2(820f, 820f);
             BuildRuntimeDifficultyBox(card.transform, card.transform.childCount);
 
-            // Unlock Code Box
             var codeBox = new GameObject("UnlockCodeBox", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(LayoutElement));
             codeBox.transform.SetParent(card.transform, worldPositionStays: false);
-            ApplySlicedUiSprite(codeBox.GetComponent<Image>(), ResolveUiSprite(UiSpriteKind.SubPanel));
+            HudView.ApplySlicedUiSprite(codeBox.GetComponent<Image>(), _view.ResolveUiSprite(UiSpriteKind.SubPanel));
             codeBox.GetComponent<Image>().color = new Color(0.28f, 0.22f, 0.17f, 0.96f);
             LayoutElement codeBoxLe = codeBox.GetComponent<LayoutElement>();
             codeBoxLe.preferredHeight = 196f;
@@ -1364,8 +1331,8 @@ namespace HexStrategy.App.View
             codeVlg.childForceExpandWidth = true;
             codeVlg.childForceExpandHeight = false;
 
-            CreateRuntimeText("UnlockCodeTitle", codeBox.transform, "MÃ MỞ KHÓA TOÀN BỘ MÀN CHƠI", 19, FontStyle.Bold, new Color(0.95f, 0.80f, 0.44f, 1.0f), TextAnchor.MiddleLeft, 26f);
-            _settingsUnlockStatusText = CreateRuntimeText("UnlockStatusText", codeBox.transform, "Trạng thái tiến trình: Đang mở khóa Màn 1..1/7", 16, FontStyle.Normal, new Color(0.88f, 0.82f, 0.70f, 1.0f), TextAnchor.MiddleLeft, 24f);
+            _view.CreateRuntimeText("UnlockCodeTitle", codeBox.transform, "MÃ MỞ KHÓA TOÀN BỘ MÀN CHƠI", 19, FontStyle.Bold, new Color(0.95f, 0.80f, 0.44f, 1.0f), TextAnchor.MiddleLeft, 26f);
+            _view.SettingsUnlockStatusText = _view.CreateRuntimeText("UnlockStatusText", codeBox.transform, "Trạng thái tiến trình: Đang mở khóa Màn 1..1/7", 16, FontStyle.Normal, new Color(0.88f, 0.82f, 0.70f, 1.0f), TextAnchor.MiddleLeft, 24f);
 
             var inputRow = new GameObject("UnlockCodeInputRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
             inputRow.transform.SetParent(codeBox.transform, worldPositionStays: false);
@@ -1377,10 +1344,11 @@ namespace HexStrategy.App.View
             rowHlg.childForceExpandWidth = false;
             rowHlg.childForceExpandHeight = true;
 
-            _unlockCodeInputField = BuildRuntimeInputField("UnlockCodeInputField", inputRow.transform, "Nhập mã mở khóa chiến dịch...", 20);
-            _unlockCodeInputField.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            InputField unlockInput = BuildRuntimeInputField("UnlockCodeInputField", inputRow.transform, "Nhập mã mở khóa chiến dịch...", 20);
+            unlockInput.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            _view.UnlockCodeInputField = unlockInput;
 
-            _unlockCodeConfirmButton = CreateRuntimeActionButton(
+            Button unlockConfirmBtn = _view.CreateRuntimeActionButton(
                 inputRow.transform,
                 "BtnConfirmUnlockCode",
                 "Xác nhận mã",
@@ -1389,11 +1357,12 @@ namespace HexStrategy.App.View
                 preferredWidth: 168f,
                 preferredHeight: 48f,
                 siblingIndex: 1);
-            _unlockCodeConfirmButton.onClick.AddListener(TriggerSubmitUnlockCode);
+            unlockConfirmBtn.onClick.AddListener(TriggerSubmitUnlockCode);
+            _view.UnlockCodeConfirmButton = unlockConfirmBtn;
 
-            _unlockCodeFeedbackText = CreateRuntimeText("UnlockCodeFeedbackText", codeBox.transform, string.Empty, 16, FontStyle.Bold, new Color(0.60f, 0.94f, 0.68f, 1.0f), TextAnchor.MiddleLeft, 26f);
+            _view.UnlockCodeFeedbackText = _view.CreateRuntimeText("UnlockCodeFeedbackText", codeBox.transform, string.Empty, 16, FontStyle.Bold, new Color(0.60f, 0.94f, 0.68f, 1.0f), TextAnchor.MiddleLeft, 26f);
 
-            Button btnClose = CreateRuntimeActionButton(
+            Button btnClose = _view.CreateRuntimeActionButton(
                 card.transform,
                 "BtnCloseSettings",
                 "Đóng Cài đặt",
@@ -1404,7 +1373,7 @@ namespace HexStrategy.App.View
                 siblingIndex: card.transform.childCount);
             btnClose.onClick.AddListener(TriggerCloseSettings);
 
-            _settingsModalPanel = overlay;
+            _view.SettingsModalPanel = overlay;
             overlay.SetActive(false);
         }
 
@@ -1420,7 +1389,7 @@ namespace HexStrategy.App.View
         {
             var box = new GameObject(boxName, typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(LayoutElement));
             box.transform.SetParent(parent, worldPositionStays: false);
-            ApplySlicedUiSprite(box.GetComponent<Image>(), ResolveUiSprite(UiSpriteKind.SubPanel));
+            HudView.ApplySlicedUiSprite(box.GetComponent<Image>(), _view.ResolveUiSprite(UiSpriteKind.SubPanel));
             box.GetComponent<Image>().color = new Color(0.28f, 0.22f, 0.17f, 0.96f);
             LayoutElement boxLe = box.GetComponent<LayoutElement>();
             boxLe.preferredHeight = 98f;
@@ -1444,10 +1413,10 @@ namespace HexStrategy.App.View
             hlg.childForceExpandWidth = false;
             hlg.childForceExpandHeight = true;
 
-            Text lbl = CreateRuntimeText("Label", headerRow.transform, labelText, 19, FontStyle.Bold, new Color(0.96f, 0.93f, 0.86f, 1.0f), TextAnchor.MiddleLeft, 28f);
+            Text lbl = _view.CreateRuntimeText("Label", headerRow.transform, labelText, 19, FontStyle.Bold, new Color(0.96f, 0.93f, 0.86f, 1.0f), TextAnchor.MiddleLeft, 28f);
             lbl.GetComponent<LayoutElement>().flexibleWidth = 1f;
 
-            valueText = CreateRuntimeText(valueTextName, headerRow.transform, "100%", 19, FontStyle.Bold, new Color(0.95f, 0.80f, 0.44f, 1.0f), TextAnchor.MiddleRight, 28f);
+            valueText = _view.CreateRuntimeText(valueTextName, headerRow.transform, "100%", 19, FontStyle.Bold, new Color(0.95f, 0.80f, 0.44f, 1.0f), TextAnchor.MiddleRight, 28f);
             LayoutElement valLe = valueText.GetComponent<LayoutElement>();
             valLe.preferredWidth = 80f;
             valLe.minWidth = 80f;
@@ -1502,7 +1471,7 @@ namespace HexStrategy.App.View
             RectTransform hRt = handleGo.GetComponent<RectTransform>();
             hRt.sizeDelta = new Vector2(24f, 28f);
             Image hImg = handleGo.GetComponent<Image>();
-            ApplySlicedUiSprite(hImg, ResolveUiSprite(UiSpriteKind.ButtonBronze));
+            HudView.ApplySlicedUiSprite(hImg, _view.ResolveUiSprite(UiSpriteKind.ButtonBronze));
             hImg.color = Color.white;
 
             Slider s = sliderGo.GetComponent<Slider>();
@@ -1520,13 +1489,13 @@ namespace HexStrategy.App.View
             var inputGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(InputField), typeof(LayoutElement));
             inputGo.transform.SetParent(parent, worldPositionStays: false);
             Image bg = inputGo.GetComponent<Image>();
-            ApplySlicedUiSprite(bg, ResolveUiSprite(UiSpriteKind.SubPanel));
+            HudView.ApplySlicedUiSprite(bg, _view.ResolveUiSprite(UiSpriteKind.SubPanel));
             bg.color = new Color(0.18f, 0.14f, 0.11f, 0.98f);
             LayoutElement le = inputGo.GetComponent<LayoutElement>();
             le.preferredHeight = 50f;
             le.minHeight = 50f;
 
-            Text ph = CreateRuntimeStretchedText(
+            Text ph = _view.CreateRuntimeStretchedText(
                 "Placeholder",
                 inputGo.transform,
                 placeholderText,
@@ -1537,7 +1506,7 @@ namespace HexStrategy.App.View
                 16f,
                 6f);
 
-            Text txt = CreateRuntimeStretchedText(
+            Text txt = _view.CreateRuntimeStretchedText(
                 "Text",
                 inputGo.transform,
                 string.Empty,
@@ -1562,7 +1531,7 @@ namespace HexStrategy.App.View
         {
             var overlay = new GameObject("PlayerNameModalPanel", typeof(RectTransform), typeof(Image));
             overlay.transform.SetParent(canvasParent, worldPositionStays: false);
-            PlaceOverlayBelowHelpAndNotif(overlay.transform, canvasParent);
+            _view.PlaceOverlayBelowHelpAndNotif(overlay.transform, canvasParent);
 
             RectTransform overlayRt = overlay.GetComponent<RectTransform>();
             overlayRt.anchorMin = Vector2.zero;
@@ -1571,11 +1540,11 @@ namespace HexStrategy.App.View
             overlayRt.offsetMax = Vector2.zero;
 
             Image backdrop = overlay.GetComponent<Image>();
-            backdrop.sprite = ResolveUiSprite(UiSpriteKind.BackdropVignette);
+            backdrop.sprite = _view.ResolveUiSprite(UiSpriteKind.BackdropVignette);
             backdrop.type = Image.Type.Simple;
             backdrop.color = new Color(0.62f, 0.54f, 0.46f, 0.88f);
             backdrop.raycastTarget = true;
-            ApplyBackdropTheme(overlay, isOverlay: true);
+            _view.ApplyBackdropTheme(overlay, isOverlay: true);
 
             var card = new GameObject("PlayerNameCard", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup));
             card.transform.SetParent(overlay.transform, worldPositionStays: false);
@@ -1585,7 +1554,7 @@ namespace HexStrategy.App.View
             cardRt.pivot = new Vector2(0.5f, 0.5f);
             cardRt.sizeDelta = new Vector2(650f, 360f);
             Image cardBg = card.GetComponent<Image>();
-            ApplySlicedUiSprite(cardBg, ResolveUiSprite(UiSpriteKind.PanelCard));
+            HudView.ApplySlicedUiSprite(cardBg, _view.ResolveUiSprite(UiSpriteKind.PanelCard));
             cardBg.color = new Color(1.0f, 1.0f, 1.0f, 0.98f);
 
             VerticalLayoutGroup vlg = card.GetComponent<VerticalLayoutGroup>();
@@ -1597,11 +1566,11 @@ namespace HexStrategy.App.View
             vlg.childForceExpandWidth = true;
             vlg.childForceExpandHeight = false;
 
-            CreateRuntimeText("PlayerNameTitle", card.transform, "CHIẾN DỊCH MỚI", 30, FontStyle.Bold, new Color(0.95f, 0.80f, 0.44f, 1.0f), TextAnchor.MiddleCenter, 40f);
-            CreateRuntimeText("PlayerNamePromptText", card.transform, "Tên của ngài là:", 22, FontStyle.Bold, new Color(0.97f, 0.94f, 0.87f, 1.0f), TextAnchor.MiddleLeft, 32f);
+            _view.CreateRuntimeText("PlayerNameTitle", card.transform, "CHIẾN DỊCH MỚI", 30, FontStyle.Bold, new Color(0.95f, 0.80f, 0.44f, 1.0f), TextAnchor.MiddleCenter, 40f);
+            _view.CreateRuntimeText("PlayerNamePromptText", card.transform, "Tên của ngài là:", 22, FontStyle.Bold, new Color(0.97f, 0.94f, 0.87f, 1.0f), TextAnchor.MiddleLeft, 32f);
 
-            _playerNameInputField = BuildRuntimeInputField("PlayerNameInputField", card.transform, "Nhập tên chỉ huy (1–20 ký tự)...", 28);
-            _playerNameValidationText = CreateRuntimeText("PlayerNameValidationText", card.transform, "Nhập từ 1 đến 20 ký tự (tự động cắt khoảng trắng đầu/cuối).", 16, FontStyle.Normal, new Color(0.84f, 0.78f, 0.68f, 1.0f), TextAnchor.MiddleLeft, 28f);
+            _view.PlayerNameInputField = BuildRuntimeInputField("PlayerNameInputField", card.transform, "Nhập tên chỉ huy (1–20 ký tự)...", 28);
+            _view.PlayerNameValidationText = _view.CreateRuntimeText("PlayerNameValidationText", card.transform, "Nhập từ 1 đến 20 ký tự (tự động cắt khoảng trắng đầu/cuối).", 16, FontStyle.Normal, new Color(0.84f, 0.78f, 0.68f, 1.0f), TextAnchor.MiddleLeft, 28f);
 
             var footerRow = new GameObject("PlayerNameFooterRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
             footerRow.transform.SetParent(card.transform, worldPositionStays: false);
@@ -1614,7 +1583,7 @@ namespace HexStrategy.App.View
             footerHlg.childForceExpandWidth = true;
             footerHlg.childForceExpandHeight = true;
 
-            _playerNameConfirmButton = CreateRuntimeActionButton(
+            Button confirmBtn = _view.CreateRuntimeActionButton(
                 footerRow.transform,
                 "BtnConfirmPlayerName",
                 "Bắt đầu Chiến dịch",
@@ -1623,9 +1592,10 @@ namespace HexStrategy.App.View
                 preferredWidth: 0f,
                 preferredHeight: 56f,
                 siblingIndex: 0);
-            _playerNameConfirmButton.onClick.AddListener(TriggerConfirmPlayerName);
+            confirmBtn.onClick.AddListener(TriggerConfirmPlayerName);
+            _view.PlayerNameConfirmButton = confirmBtn;
 
-            Button btnCancel = CreateRuntimeActionButton(
+            Button btnCancel = _view.CreateRuntimeActionButton(
                 footerRow.transform,
                 "BtnCancelPlayerName",
                 "Hủy",
@@ -1636,7 +1606,7 @@ namespace HexStrategy.App.View
                 siblingIndex: 1);
             btnCancel.onClick.AddListener(TriggerCancelPlayerName);
 
-            _playerNameModalPanel = overlay;
+            _view.PlayerNameModalPanel = overlay;
             overlay.SetActive(false);
         }
     }

@@ -49,12 +49,14 @@ Assets/Scripts/
 │   ├── Interfaces/  # IInputProvider, ISaveStorage, ICampaignProfileStorage, IGameObserver, IPathfinder,
 │   │                # IAIStrategy, ISkill, IDamageCalculator, IUnitFactory, IBalanceRepository, ILevelRepository
 │   └── Exceptions/  # GameException -> InvalidMoveException, InvalidLevelDataException, SaveCorruptedException
-├── Data/  (HexStrategy.Data.asmdef -> chỉ tham chiếu HexStrategy.Core)
+├── Data/  (HexStrategy.Data.asmdef — noEngineReferences: true, 0 UnityEngine; chỉ tham chiếu Core & nhận string path DI)
 │   └── JsonBalanceLoader, JsonLevelLoader, JsonSaveStorage (5 ô lưu nguyên tử .tmp, campaign_profile.json, highscores.json v2.0), SaveSlotModels (ISaveSlotStorage), JsonValidationHelper
 └── App/   (HexStrategy.App.asmdef -> tham chiếu Core, Data, Unity.InputSystem)
-    ├── Bootstrap/   # GameBootstrap (Composition Root), BattleController, UserFacingErrorFormatter
+    ├── Bootstrap/   # GameBootstrap (Composition Root), BattleController, CampaignProgressionService, AppSettingsAndAudioCoordinator,
+    │                # SaveSlotCoordinator, TutorialFlowCoordinator, BattleCommandDispatcher, BattleInputRouter, UserFacingErrorFormatter
     ├── Input/       # UnityInputAdapter (: IInputProvider), HexCoordinateMapper
-    ├── View/        # BattleView*, HudView* (Settings Độ khó, Chrome-tab HighScores, SquadPrep 0/N...), Level1TutorialView*, ProceduralHexSpriteFactory* (gồm GameLogo & Keep), ProceduralUiSpriteFactory
+    ├── View/        # BattleView*, HudView (Thin Coordinator + Presenters/: MainMenuPresenter, SettingsAndProfilePresenter, SquadPrepPresenter,
+    │                # HighScoreTabPresenter, BattleHudPresenter, SkillTooltipPresenter, SaveLoadModalPresenter), Level1TutorialView*, SpriteFactories
     ├── Audio/       # AudioController (: IGameObserver, gồm SkillReady chime), AudioMixState, ProceduralAudioClipFactory
     └── Editor/      # IronHexSceneUiBuilder (Editor-only, sinh PNG/UI, không đóng gói vào bản .exe)
 ```
@@ -111,7 +113,7 @@ Assets/Scripts/
 
 ## 5. Hướng dẫn Chạy Bộ Kiểm thử Tự động (121 NUnit EditMode Test Cases)
 
-Toàn bộ **121 test cases** (**84 Unit Test cases** + **36 Integration & Regression Test cases**) đặt tại `Assets/Tests/EditMode/` (viết theo chuẩn AAA, dùng 5 Fakes/Builders xác định trong `Assets/Tests/EditMode/Fakes/`).
+Toàn bộ **121 test cases** (**84 Unit Test cases** + **37 Integration & Regression Test cases**) đặt tại `Assets/Tests/EditMode/` (viết theo chuẩn AAA, dùng 5 Fakes/Builders xác định trong `Assets/Tests/EditMode/Fakes/`).
 
 ### Chạy trong Unity Editor (Khuyến nghị)
 1. Mở dự án trong Unity Editor `6000.6.10f1`.
@@ -125,23 +127,35 @@ Toàn bộ **121 test cases** (**84 Unit Test cases** + **36 Integration & Regre
 & "C:\Program Files\Unity\Hub\Editor\6000.6.10f1\Editor\Unity.exe" `
   -batchmode -nographics -projectPath "." `
   -runTests -testPlatform EditMode `
-  -testResults "TestResults_EditMode.xml" `
-  -logFile "TestRun_EditMode.log"
+  -testResults "docs/TestResults_EditMode.xml" `
+  -logFile "TestRun_EditMode.log" `
+  -quit
 ```
+- **Minh chứng kết quả XML:** [docs/TestResults_EditMode.xml](docs/TestResults_EditMode.xml) *(khi đóng Unity Editor, chạy lệnh trên để xuất/cập nhật tệp XML `121/121 PASS`)*.
 
 ### Kiểm tra biên dịch thuần C# bằng .NET SDK
 ```powershell
-dotnet build HexStrategy.Tests.EditMode.csproj -nologo -v minimal
+dotnet build HexStrategy.Core.csproj -nologo -v minimal
+dotnet build HexStrategy.Data.csproj -nologo -v minimal
+dotnet build HexStrategy.App.csproj -nologo -v minimal
 dotnet build HexStrategy.App.Editor.csproj -nologo -v minimal
+dotnet build HexStrategy.Tests.EditMode.csproj -nologo -v minimal
 ```
 
 ---
 
-## 6. Cấu trúc Tài liệu & Hồ sơ Bàn giao
+## 6. Cấu trúc Tài liệu, Sơ đồ UML & Hồ sơ Bàn giao
 
 - [GEMINI.md](GEMINI.md) — Bộ quy tắc kiến trúc 3 tầng, OOP/SOLID và kiểm thử bắt buộc của dự án.
 - [docs/01_KhaoSat_GDD.md](docs/01_KhaoSat_GDD.md) — Đặc tả trò chơi (GDD), Luật `R01–R12`, 7 màn chơi và Bảng Cân bằng khớp 100% JSON.
 - [docs/02_PhanTich.md](docs/02_PhanTich.md) — Phân tích Use Case, Từ điển Thực thể và Giả mã Thuật toán (Dijkstra, A*, Utility AI).
-- [docs/03_ThietKe_OOP.md](docs/03_ThietKe_OOP.md) — Kiến trúc 3 tầng, DIP/DI, 6 quan hệ UML, 5 mẫu GoF & phân tích Đánh đổi (W).
-- [docs/04_KiemThu_Playtest_BugLog.md](docs/04_KiemThu_Playtest_BugLog.md) — Ma trận Truy vết **121 test cases** (**84 Unit + 36 Integration & Regression**), Bảng Playtest (10 kịch bản), Bug Log (8 lỗi + Regression Tests) & Kịch bản Kiểm định sống (`G_Epistemic`).
-- `docs/uml/` — 4 sơ đồ PlantUML đồng bộ 1-1 với mã nguồn: `usecase.puml`, `class_diagram.puml`, `sequence_turn_action.puml`, `state_machine.puml`.
+- [docs/03_ThietKe_OOP.md](docs/03_ThietKe_OOP.md) — Kiến trúc 3 tầng (`Core` & `Data` đều `noEngineReferences: true`, SRP cho tầng `App`), DIP/DI, 6 quan hệ UML, 5 mẫu GoF & phân tích Đánh đổi (W).
+- [docs/04_KiemThu_Playtest_BugLog.md](docs/04_KiemThu_Playtest_BugLog.md) — Ma trận Truy vết **121 test cases** (**84 Unit + 37 Integration & Regression** từ `TC-01` đến `TC-121`), Bảng Playtest (10 kịch bản `PT-01..PT-10`, tiêu chí **5.2**), Bug Log (9 lỗi + Regression Tests, tiêu chí **5.2**) & Kịch bản Kiểm định sống (`G_Epistemic`, tiêu chí **5.3**).
+- [docs/TestResults_EditMode.xml](docs/TestResults_EditMode.xml) — Minh chứng kết quả chạy bộ kiểm thử NUnit EditMode (`121/121`).
+- **`docs/uml/` — 4 sơ đồ PlantUML + bản xuất `.png` & `.svg` đồng bộ 1-1 với mã nguồn:**
+  - Use Case Diagram: [usecase.puml](docs/uml/usecase.puml) | [usecase.png](docs/uml/usecase.png) | [usecase.svg](docs/uml/usecase.svg)
+  - Class Diagram: [class_diagram.puml](docs/uml/class_diagram.puml) | [class_diagram.png](docs/uml/class_diagram.png) | [class_diagram.svg](docs/uml/class_diagram.svg)
+  - Sequence Diagram: [sequence_turn_action.puml](docs/uml/sequence_turn_action.puml) | [sequence_turn_action.png](docs/uml/sequence_turn_action.png) | [sequence_turn_action.svg](docs/uml/sequence_turn_action.svg)
+  - State Machine Diagram: [state_machine.puml](docs/uml/state_machine.puml) | [state_machine.png](docs/uml/state_machine.png) | [state_machine.svg](docs/uml/state_machine.svg)
+
+![Sơ đồ Lớp UML — IronHex: Tactical Siege](docs/uml/class_diagram.png)

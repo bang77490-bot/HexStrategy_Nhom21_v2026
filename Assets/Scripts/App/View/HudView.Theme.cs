@@ -10,13 +10,13 @@ namespace HexStrategy.App.View
 {
     public sealed partial class HudView
     {
-        private static T GetOrAddComponent<T>(Component target) where T : Component
+        internal static T GetOrAddComponent<T>(Component target) where T : Component
         {
             T existing = target.GetComponent<T>();
             return existing != null ? existing : target.gameObject.AddComponent<T>();
         }
 
-        private Sprite ResolveUnitSprite(UnitClass unitClass, Faction faction = Faction.Player)
+        internal Sprite ResolveUnitSprite(UnitClass unitClass, Faction faction = Faction.Player)
         {
             if (_visualSource != null)
             {
@@ -26,12 +26,12 @@ namespace HexStrategy.App.View
             return EnsureFallbackSprites().GetWarriorSprite(unitClass, faction);
         }
 
-        private bool HasCustomUnitSprite(UnitClass unitClass)
+        internal bool HasCustomUnitSprite(UnitClass unitClass)
         {
             return _visualSource != null && _visualSource.HasCustomUnitSprite(unitClass);
         }
 
-        private Sprite ResolveSkillIconSprite(SkillType skillType)
+        internal Sprite ResolveSkillIconSprite(SkillType skillType)
         {
             if (_visualSource != null)
             {
@@ -41,17 +41,17 @@ namespace HexStrategy.App.View
             return EnsureFallbackSprites().GetSkillIconSprite(skillType);
         }
 
-        private Sprite ResolveBorderFrameSprite()
+        internal Sprite ResolveBorderFrameSprite()
         {
             return ResolveUiSprite(UiSpriteKind.SelectionFrame);
         }
 
-        private Sprite ResolveUnitDiscSprite()
+        internal Sprite ResolveUnitDiscSprite()
         {
             return EnsureFallbackSprites().GetUnitDiscSprite();
         }
 
-        private Sprite ResolveGameLogoSprite()
+        internal Sprite ResolveGameLogoSprite()
         {
             if (_gameLogoSprite != null)
             {
@@ -232,13 +232,13 @@ namespace HexStrategy.App.View
             return ResolveUiFont();
         }
 
-        private Sprite ResolveUiSprite(UiSpriteKind kind)
+        internal Sprite ResolveUiSprite(UiSpriteKind kind)
         {
             Sprite custom = GetCustomUiSpriteOverride(kind);
             return custom != null ? custom : EnsureUiSprites().GetSprite(kind);
         }
 
-        private static void ApplySlicedUiSprite(Image img, Sprite sprite)
+        internal static void ApplySlicedUiSprite(Image img, Sprite sprite)
         {
             if (img == null || sprite == null)
             {
@@ -249,7 +249,7 @@ namespace HexStrategy.App.View
             img.type = Image.Type.Sliced;
         }
 
-        private void ApplyMinimalistUiThemeFallback()
+        internal void ApplyMinimalistUiThemeFallback()
         {
             ApplyBackdropTheme(_mainMenuPanel, isOverlay: false);
             ApplyBackdropTheme(_squadPrepPanel, isOverlay: false);
@@ -327,7 +327,7 @@ namespace HexStrategy.App.View
             ApplyButtonsTheme(_playerNameModalPanel);
         }
 
-        private void ApplyBackdropTheme(GameObject panel, bool isOverlay)
+        internal void ApplyBackdropTheme(GameObject panel, bool isOverlay)
         {
             if (panel == null)
             {
@@ -518,7 +518,7 @@ namespace HexStrategy.App.View
             }
         }
 
-        private Font ResolveUiFont()
+        internal Font ResolveUiFont()
         {
             if (_squadPrepSummaryText != null && _squadPrepSummaryText.font != null)
             {
@@ -534,7 +534,7 @@ namespace HexStrategy.App.View
             return builtin != null ? builtin : Resources.GetBuiltinResource<Font>("Arial.ttf");
         }
 
-        private Text CreateRuntimeText(
+        internal Text CreateRuntimeText(
             string name,
             Transform parent,
             string content,
@@ -564,7 +564,174 @@ namespace HexStrategy.App.View
             return txt;
         }
 
-        private static void ClearChildren(Transform parent)
+        internal Text CreateRuntimeStretchedText(
+            string name,
+            Transform parent,
+            string content,
+            int fontSize,
+            FontStyle style,
+            Color color,
+            TextAnchor alignment,
+            float paddingX,
+            float paddingY)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(parent, worldPositionStays: false);
+
+            RectTransform rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = new Vector2(paddingX, paddingY);
+            rt.offsetMax = new Vector2(-paddingX, -paddingY);
+
+            Text txt = go.GetComponent<Text>();
+            txt.font = ResolveUiFont();
+            txt.text = content;
+            txt.fontSize = fontSize;
+            txt.fontStyle = style;
+            txt.color = color;
+            txt.alignment = alignment;
+            txt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            txt.verticalOverflow = VerticalWrapMode.Overflow;
+            txt.raycastTarget = false;
+            return txt;
+        }
+
+        internal Button CreateRuntimeActionButton(
+            Transform parent,
+            string name,
+            string labelText,
+            UiSpriteKind buttonKind,
+            int fontSize,
+            float preferredWidth,
+            float preferredHeight,
+            int siblingIndex)
+        {
+            var btnGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+            btnGo.transform.SetParent(parent, worldPositionStays: false);
+            btnGo.transform.SetSiblingIndex(Mathf.Clamp(siblingIndex, 0, parent.childCount - 1));
+
+            Image img = btnGo.GetComponent<Image>();
+            ApplySlicedUiSprite(img, ResolveUiSprite(buttonKind));
+            img.color = Color.white;
+
+            LayoutElement le = btnGo.GetComponent<LayoutElement>();
+            if (preferredWidth > 0f)
+            {
+                le.preferredWidth = preferredWidth;
+                le.minWidth = preferredWidth;
+                le.flexibleWidth = 0f;
+            }
+
+            if (preferredHeight > 0f)
+            {
+                le.preferredHeight = preferredHeight;
+                le.minHeight = preferredHeight;
+            }
+
+            Button btn = btnGo.GetComponent<Button>();
+            btn.targetGraphic = img;
+            btn.colors = CreateMedievalButtonColorBlock();
+
+            var textGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            textGo.transform.SetParent(btnGo.transform, worldPositionStays: false);
+            RectTransform trt = textGo.GetComponent<RectTransform>();
+            trt.anchorMin = Vector2.zero;
+            trt.anchorMax = Vector2.one;
+            trt.offsetMin = new Vector2(10f, 4f);
+            trt.offsetMax = new Vector2(-10f, -4f);
+
+            Text txt = textGo.GetComponent<Text>();
+            txt.font = ResolveUiFont();
+            txt.text = labelText;
+            txt.fontSize = fontSize;
+            txt.fontStyle = FontStyle.Bold;
+            txt.color = ColMedievalCreamText;
+            txt.alignment = TextAnchor.MiddleCenter;
+            txt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            txt.verticalOverflow = VerticalWrapMode.Overflow;
+            txt.raycastTarget = false;
+            ApplyMedievalButtonTextStyle(btn);
+
+            return btn;
+        }
+
+        internal static Text FindPrimaryButtonLabel(Button button)
+        {
+            if (button == null)
+            {
+                return null;
+            }
+
+            Transform labelTf = button.transform.Find("Label");
+            if (labelTf != null)
+            {
+                Text txt = labelTf.GetComponent<Text>();
+                if (txt != null)
+                {
+                    return txt;
+                }
+            }
+
+            Transform textTf = button.transform.Find("Text");
+            if (textTf != null)
+            {
+                Text txt = textTf.GetComponent<Text>();
+                if (txt != null)
+                {
+                    return txt;
+                }
+            }
+
+            Text[] allTexts = button.GetComponentsInChildren<Text>(includeInactive: true);
+            for (int i = 0; i < allTexts.Length; i++)
+            {
+                if (!string.Equals(allTexts[i].gameObject.name, "SkillSubLabel", StringComparison.Ordinal))
+                {
+                    return allTexts[i];
+                }
+            }
+
+            return null;
+        }
+
+        internal Transform ResolveCanvasParent()
+        {
+            Transform canvasParent = BattleHudCanvasRoot;
+            if (canvasParent == null && _mainMenuPanel != null)
+            {
+                canvasParent = _mainMenuPanel.transform.parent;
+            }
+
+            if (canvasParent == null)
+            {
+                Canvas anyCanvas = FindAnyObjectByType<Canvas>();
+                if (anyCanvas != null)
+                {
+                    canvasParent = anyCanvas.transform;
+                }
+            }
+
+            return canvasParent;
+        }
+
+        internal void PlaceOverlayBelowHelpAndNotif(Transform overlay, Transform canvasParent)
+        {
+            int targetSibling = canvasParent.childCount - 1;
+            if (_notificationPanel != null && _notificationPanel.transform.parent == canvasParent)
+            {
+                targetSibling = Math.Min(targetSibling, _notificationPanel.transform.GetSiblingIndex());
+            }
+
+            if (_helpReferencePanel != null && _helpReferencePanel.transform.parent == canvasParent)
+            {
+                targetSibling = Math.Min(targetSibling, _helpReferencePanel.transform.GetSiblingIndex());
+            }
+
+            overlay.SetSiblingIndex(Mathf.Clamp(targetSibling, 0, canvasParent.childCount - 1));
+        }
+
+        internal static void ClearChildren(Transform parent)
         {
             for (int i = parent.childCount - 1; i >= 0; i--)
             {
@@ -572,7 +739,7 @@ namespace HexStrategy.App.View
             }
         }
 
-        private static string FormatShortSkillTitle(SkillType skillType, string fallbackId)
+        internal static string FormatShortSkillTitle(SkillType skillType, string fallbackId)
         {
             switch (skillType)
             {
@@ -589,7 +756,7 @@ namespace HexStrategy.App.View
             }
         }
 
-        private static string FormatSkillStatus(ISkill skill)
+        internal static string FormatSkillStatus(ISkill skill)
         {
             if (skill.IsExhausted)
             {
@@ -606,7 +773,7 @@ namespace HexStrategy.App.View
                 : "Sẵn sàng";
         }
 
-        private static string FormatShortVietnameseClass(UnitClass unitClass)
+        internal static string FormatShortVietnameseClass(UnitClass unitClass)
         {
             switch (unitClass)
             {
@@ -620,7 +787,7 @@ namespace HexStrategy.App.View
             }
         }
 
-        private static string FormatUnitClassLabel(UnitClass unitClass)
+        internal static string FormatUnitClassLabel(UnitClass unitClass)
         {
             switch (unitClass)
             {

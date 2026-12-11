@@ -7,29 +7,13 @@ using UnityEngine.UI;
 using UnityEngine.InputSystem;
 #endif
 
-namespace HexStrategy.App.View
+namespace HexStrategy.App.View.Presenters
 {
-    public readonly struct SkillDetailTooltipModel
-    {
-        public readonly string Title;
-        public readonly string BodyRichText;
-        public readonly string StatusRichText;
-        public readonly SkillType SkillType;
-
-        public SkillDetailTooltipModel(
-            string title,
-            string bodyRichText,
-            string statusRichText,
-            SkillType skillType)
-        {
-            Title = title ?? string.Empty;
-            BodyRichText = bodyRichText ?? string.Empty;
-            StatusRichText = statusRichText ?? string.Empty;
-            SkillType = skillType;
-        }
-    }
-
-    public sealed partial class HudView
+    /// <summary>
+    /// Presents dynamic right-click skill inspection tooltips, Heal subtitle amounts,
+    /// Skill 2 inspection hints, and viewport-clamped tooltip positioning.
+    /// </summary>
+    public sealed class SkillTooltipPresenter
     {
         private enum SkillTooltipSource
         {
@@ -44,6 +28,7 @@ namespace HexStrategy.App.View
         private static readonly Color ColSkill2HintActiveText = new Color(0.95f, 0.85f, 0.58f, 0.94f);
         private static readonly Color ColSkill2HintMutedText = new Color(0.80f, 0.72f, 0.54f, 0.58f);
 
+        private readonly HudView _view;
         private readonly Vector3[] _tooltipWorldCorners = new Vector3[4];
 
         private bool _isSkillDetailTooltipOpen;
@@ -58,10 +43,15 @@ namespace HexStrategy.App.View
         private string _lastSkillTooltipBody = string.Empty;
         private string _lastSkillTooltipStatus = string.Empty;
 
-        public bool IsSkillDetailTooltipOpen => _isSkillDetailTooltipOpen;
-        public string ActiveSkillDetailTooltipTitle => _isSkillDetailTooltipOpen ? _lastSkillTooltipTitle : string.Empty;
-        public string ActiveSkillDetailTooltipBody => _isSkillDetailTooltipOpen ? _lastSkillTooltipBody : string.Empty;
-        public string ActiveSkillDetailTooltipStatus => _isSkillDetailTooltipOpen ? _lastSkillTooltipStatus : string.Empty;
+        public SkillTooltipPresenter(HudView view)
+        {
+            _view = view ?? throw new ArgumentNullException(nameof(view));
+        }
+
+        public bool IsOpen => _isSkillDetailTooltipOpen;
+        public string ActiveTitle => _isSkillDetailTooltipOpen ? _lastSkillTooltipTitle : string.Empty;
+        public string ActiveBody => _isSkillDetailTooltipOpen ? _lastSkillTooltipBody : string.Empty;
+        public string ActiveStatus => _isSkillDetailTooltipOpen ? _lastSkillTooltipStatus : string.Empty;
 
         public static int ResolveHealAmount(BalanceConfig balanceConfig, ISkill skill = null)
         {
@@ -271,7 +261,7 @@ namespace HexStrategy.App.View
 
                 default:
                 {
-                    title = FormatShortSkillTitle(skill.SkillType, skill.SkillId);
+                    title = HudView.FormatShortSkillTitle(skill.SkillType, skill.SkillId);
                     body = $"<b>Phạm vi:</b> {minRange}–{maxRange} ô  |  <b>Hồi chiêu:</b> {cooldownTurns} lượt";
                     break;
                 }
@@ -324,13 +314,31 @@ namespace HexStrategy.App.View
             return new Vector2(x, y);
         }
 
+        public void CloseIfUnitChanged(Unit nextUnit, Unit previousInspectedUnit)
+        {
+            if (!_isSkillDetailTooltipOpen || _activeTooltipSource != SkillTooltipSource.UnitSkill2)
+            {
+                return;
+            }
+
+            bool samePlayerUnit = nextUnit != null &&
+                                  previousInspectedUnit != null &&
+                                  string.Equals(nextUnit.Id, previousInspectedUnit.Id, StringComparison.Ordinal) &&
+                                  nextUnit.Faction == Faction.Player;
+            if (!samePlayerUnit)
+            {
+                HideSkillDetailTooltip();
+            }
+        }
+
         public void ToggleSelectedUnitSkill2Tooltip()
         {
-            if (_currentScreen != AppScreenState.Battle ||
-                _inspectedUnit == null ||
-                !_inspectedUnit.IsAlive ||
-                _inspectedUnit.Faction != Faction.Player ||
-                _inspectedUnit.Skills.Count < 2)
+            Unit inspected = _view.BattlePresenter.InspectedUnit;
+            if (_view.CurrentScreen != AppScreenState.Battle ||
+                inspected == null ||
+                !inspected.IsAlive ||
+                inspected.Faction != Faction.Player ||
+                inspected.Skills.Count < 2)
             {
                 HideSkillDetailTooltip();
                 return;
@@ -338,34 +346,36 @@ namespace HexStrategy.App.View
 
             if (_isSkillDetailTooltipOpen &&
                 _activeTooltipSource == SkillTooltipSource.UnitSkill2 &&
-                string.Equals(_activeTooltipUnitId, _inspectedUnit.Id, StringComparison.Ordinal))
+                string.Equals(_activeTooltipUnitId, inspected.Id, StringComparison.Ordinal))
             {
                 HideSkillDetailTooltip();
-                OnUiFeedbackClicked?.Invoke();
+                _view.RaiseUiFeedbackClicked();
                 return;
             }
 
-            TurnPhase currentPhase = _activeSession != null ? _activeSession.CurrentPhase : TurnPhase.PlayerPhase;
+            BattleSession session = _view.BattlePresenter.ActiveSession;
+            TurnPhase currentPhase = session != null ? session.CurrentPhase : TurnPhase.PlayerPhase;
             SkillDetailTooltipModel model = BuildSkillDetailTooltipModel(
-                _inspectedUnit.Skills[1],
-                _inspectedUnit,
-                _balanceConfig,
+                inspected.Skills[1],
+                inspected,
+                _view.BoundBalanceConfig,
                 currentPhase);
 
             ShowSkillDetailTooltip(
                 model,
                 SkillTooltipSource.UnitSkill2,
-                _inspectedUnit.Id,
-                Skill2ButtonRect);
-            OnUiFeedbackClicked?.Invoke();
+                inspected.Id,
+                _view.Skill2ButtonRect);
+            _view.RaiseUiFeedbackClicked();
         }
 
         public void ToggleTacticalSkillTooltip(int tacticalSlotIndex)
         {
-            if (_currentScreen != AppScreenState.Battle ||
-                _activeSession == null ||
+            BattleSession session = _view.BattlePresenter.ActiveSession;
+            if (_view.CurrentScreen != AppScreenState.Battle ||
+                session == null ||
                 tacticalSlotIndex < 0 ||
-                tacticalSlotIndex >= _activeSession.PlayerTacticalSkills.Count)
+                tacticalSlotIndex >= session.PlayerTacticalSkills.Count)
             {
                 HideSkillDetailTooltip();
                 return;
@@ -378,20 +388,20 @@ namespace HexStrategy.App.View
             if (_isSkillDetailTooltipOpen && _activeTooltipSource == source)
             {
                 HideSkillDetailTooltip();
-                OnUiFeedbackClicked?.Invoke();
+                _view.RaiseUiFeedbackClicked();
                 return;
             }
 
-            ISkill tacticalSkill = _activeSession.PlayerTacticalSkills[tacticalSlotIndex];
+            ISkill tacticalSkill = session.PlayerTacticalSkills[tacticalSlotIndex];
             SkillDetailTooltipModel model = BuildSkillDetailTooltipModel(
                 tacticalSkill,
                 ownerUnit: null,
-                _balanceConfig,
-                _activeSession.CurrentPhase);
+                _view.BoundBalanceConfig,
+                session.CurrentPhase);
 
-            RectTransform anchorRect = tacticalSlotIndex == 0 ? TacticalSkill1ButtonRect : TacticalSkill2ButtonRect;
+            RectTransform anchorRect = tacticalSlotIndex == 0 ? _view.TacticalSkill1ButtonRect : _view.TacticalSkill2ButtonRect;
             ShowSkillDetailTooltip(model, source, unitId: null, anchorRect);
-            OnUiFeedbackClicked?.Invoke();
+            _view.RaiseUiFeedbackClicked();
         }
 
         public void HideSkillDetailTooltip()
@@ -402,7 +412,7 @@ namespace HexStrategy.App.View
             _lastSkillTooltipTitle = string.Empty;
             _lastSkillTooltipBody = string.Empty;
             _lastSkillTooltipStatus = string.Empty;
-            SetActiveSafe(_skillDetailTooltipPanel, false);
+            HudView.SetActiveSafe(_view.SkillDetailTooltipPanel, false);
         }
 
         public bool ConsumeSkillDetailTooltipOnCancel()
@@ -417,56 +427,7 @@ namespace HexStrategy.App.View
             return _lastSkillTooltipRightClickDismissFrame == Time.frameCount;
         }
 
-        private void ShowSkillDetailTooltip(
-            SkillDetailTooltipModel model,
-            SkillTooltipSource source,
-            string unitId,
-            RectTransform anchorButtonRect)
-        {
-            EnsureSkillDetailTooltipReady();
-            _isSkillDetailTooltipOpen = true;
-            _activeTooltipSource = source;
-            _activeTooltipUnitId = unitId;
-            _skillTooltipOpenedFrame = Time.frameCount;
-            _lastSkillTooltipTitle = model.Title;
-            _lastSkillTooltipBody = model.BodyRichText;
-            _lastSkillTooltipStatus = model.StatusRichText;
-
-            if (_skillDetailTooltipPanel == null)
-            {
-                return;
-            }
-
-            if (_skillDetailTooltipIcon != null)
-            {
-                _skillDetailTooltipIcon.enabled = true;
-                _skillDetailTooltipIcon.sprite = ResolveSkillIconSprite(model.SkillType);
-                _skillDetailTooltipIcon.color = Color.white;
-            }
-
-            if (_skillDetailTooltipTitleText != null)
-            {
-                _skillDetailTooltipTitleText.text = model.Title;
-            }
-
-            if (_skillDetailTooltipBodyText != null)
-            {
-                _skillDetailTooltipBodyText.supportRichText = true;
-                _skillDetailTooltipBodyText.text = model.BodyRichText;
-            }
-
-            if (_skillDetailTooltipStatusText != null)
-            {
-                _skillDetailTooltipStatusText.supportRichText = true;
-                _skillDetailTooltipStatusText.text = model.StatusRichText;
-            }
-
-            _skillDetailTooltipPanel.transform.SetAsLastSibling();
-            _skillDetailTooltipPanel.SetActive(true);
-            PositionSkillDetailTooltipAboveButton(anchorButtonRect);
-        }
-
-        private void PollSkillDetailTooltipDismiss()
+        public void PollDismiss()
         {
             if (!_isSkillDetailTooltipOpen || Time.frameCount == _skillTooltipOpenedFrame)
             {
@@ -476,7 +437,7 @@ namespace HexStrategy.App.View
             if (WasLeftMousePressedThisFrame())
             {
                 if (!TryGetPointerScreenPosition(out Vector2 screenPos) ||
-                    !IsScreenPointInsideRect(_skillDetailTooltipRect, screenPos))
+                    !IsScreenPointInsideRect(_view.SkillDetailTooltipRect, screenPos))
                 {
                     HideSkillDetailTooltip();
                 }
@@ -497,33 +458,163 @@ namespace HexStrategy.App.View
             }
         }
 
-        private bool IsScreenPointOverInspectableSkillButton(Vector2 screenPos)
+        public void EnsureSkill1HealSubtitleBound()
         {
-            return IsScreenPointInsideRect(Skill2ButtonRect, screenPos) ||
-                   IsScreenPointInsideRect(TacticalSkill1ButtonRect, screenPos) ||
-                   IsScreenPointInsideRect(TacticalSkill2ButtonRect, screenPos);
-        }
-
-        private void EnsureSkill1HealSubtitleBound()
-        {
+            Text infoText = _view.Skill1HealInfoText;
             EnsureSkillSubLabelLayout(
-                _skill1Button,
-                ref _skill1HealInfoText,
+                _view.Skill1Button,
+                ref infoText,
                 fontSize: 13,
                 FontStyle.Bold,
                 ColSkill1HealMutedText,
-                defaultText: FormatHealSubtitle(_balanceConfig));
+                defaultText: FormatHealSubtitle(_view.BoundBalanceConfig));
+            _view.Skill1HealInfoText = infoText;
         }
 
-        private void EnsureSkill2HintBound()
+        public void EnsureSkill2HintBound()
         {
+            Text hintText = _view.Skill2HintText;
             EnsureSkillSubLabelLayout(
-                _skill2Button,
-                ref _skill2HintText,
+                _view.Skill2Button,
+                ref hintText,
                 fontSize: 11,
                 FontStyle.Italic,
                 ColSkill2HintMutedText,
                 defaultText: "Chuột phải: Xem chi tiết");
+            _view.Skill2HintText = hintText;
+        }
+
+        public void RefreshSkill1HealSubtitle(Unit unit, bool canAct)
+        {
+            EnsureSkill1HealSubtitleBound();
+            Text healInfo = _view.Skill1HealInfoText;
+            if (healInfo == null)
+            {
+                return;
+            }
+
+            if (unit == null)
+            {
+                healInfo.text = FormatHealSubtitle(_view.BoundBalanceConfig);
+                healInfo.color = ColSkill1HealMutedText;
+                return;
+            }
+
+            if (unit.Skills.Count == 0 || unit.Skills[0].SkillType != SkillType.Heal)
+            {
+                healInfo.text = string.Empty;
+                return;
+            }
+
+            ISkill skill0 = unit.Skills[0];
+            healInfo.text = FormatHealSubtitle(_view.BoundBalanceConfig, skill0);
+            bool readyNow = canAct && skill0.IsReady;
+            healInfo.color = readyNow ? ColSkill1HealReadyText : ColSkill1HealMutedText;
+        }
+
+        public void RefreshSkill2HintSubtitle(Unit unit)
+        {
+            EnsureSkill2HintBound();
+            Text hintText = _view.Skill2HintText;
+            if (hintText == null)
+            {
+                return;
+            }
+
+            if (unit == null)
+            {
+                hintText.text = "Chuột phải: Xem chi tiết";
+                hintText.color = ColSkill2HintMutedText;
+                return;
+            }
+
+            bool canInspect = unit.IsAlive && unit.Faction == Faction.Player && unit.Skills.Count >= 2;
+            hintText.text = canInspect ? "Chuột phải: Xem chi tiết" : string.Empty;
+            hintText.color = canInspect ? ColSkill2HintActiveText : ColSkill2HintMutedText;
+        }
+
+        public void EnsureSkillRightClickHandlersBound()
+        {
+            BindRightClickHandler(_view.Skill2Button, ref _skill2RightClickHandler, ToggleSelectedUnitSkill2Tooltip);
+            BindRightClickHandler(_view.TacticalSkill1Button, ref _tacticalSkill1RightClickHandler, HandleTactical1RightClicked);
+            BindRightClickHandler(_view.TacticalSkill2Button, ref _tacticalSkill2RightClickHandler, HandleTactical2RightClicked);
+        }
+
+        public void UnbindSkillRightClickHandlers()
+        {
+            if (_skill2RightClickHandler != null)
+            {
+                _skill2RightClickHandler.OnRightClicked -= ToggleSelectedUnitSkill2Tooltip;
+                _skill2RightClickHandler = null;
+            }
+
+            if (_tacticalSkill1RightClickHandler != null)
+            {
+                _tacticalSkill1RightClickHandler.OnRightClicked -= HandleTactical1RightClicked;
+                _tacticalSkill1RightClickHandler = null;
+            }
+
+            if (_tacticalSkill2RightClickHandler != null)
+            {
+                _tacticalSkill2RightClickHandler.OnRightClicked -= HandleTactical2RightClicked;
+                _tacticalSkill2RightClickHandler = null;
+            }
+        }
+
+        private void ShowSkillDetailTooltip(
+            SkillDetailTooltipModel model,
+            SkillTooltipSource source,
+            string unitId,
+            RectTransform anchorButtonRect)
+        {
+            EnsureSkillDetailTooltipReady();
+            _isSkillDetailTooltipOpen = true;
+            _activeTooltipSource = source;
+            _activeTooltipUnitId = unitId;
+            _skillTooltipOpenedFrame = Time.frameCount;
+            _lastSkillTooltipTitle = model.Title;
+            _lastSkillTooltipBody = model.BodyRichText;
+            _lastSkillTooltipStatus = model.StatusRichText;
+
+            if (_view.SkillDetailTooltipPanel == null)
+            {
+                return;
+            }
+
+            if (_view.SkillDetailTooltipIcon != null)
+            {
+                _view.SkillDetailTooltipIcon.enabled = true;
+                _view.SkillDetailTooltipIcon.sprite = _view.ResolveSkillIconSprite(model.SkillType);
+                _view.SkillDetailTooltipIcon.color = Color.white;
+            }
+
+            if (_view.SkillDetailTooltipTitleText != null)
+            {
+                _view.SkillDetailTooltipTitleText.text = model.Title;
+            }
+
+            if (_view.SkillDetailTooltipBodyText != null)
+            {
+                _view.SkillDetailTooltipBodyText.supportRichText = true;
+                _view.SkillDetailTooltipBodyText.text = model.BodyRichText;
+            }
+
+            if (_view.SkillDetailTooltipStatusText != null)
+            {
+                _view.SkillDetailTooltipStatusText.supportRichText = true;
+                _view.SkillDetailTooltipStatusText.text = model.StatusRichText;
+            }
+
+            _view.SkillDetailTooltipPanel.transform.SetAsLastSibling();
+            _view.SkillDetailTooltipPanel.SetActive(true);
+            PositionSkillDetailTooltipAboveButton(anchorButtonRect);
+        }
+
+        private bool IsScreenPointOverInspectableSkillButton(Vector2 screenPos)
+        {
+            return IsScreenPointInsideRect(_view.Skill2ButtonRect, screenPos) ||
+                   IsScreenPointInsideRect(_view.TacticalSkill1ButtonRect, screenPos) ||
+                   IsScreenPointInsideRect(_view.TacticalSkill2ButtonRect, screenPos);
         }
 
         private void EnsureSkillSubLabelLayout(
@@ -564,7 +655,7 @@ namespace HexStrategy.App.View
                     srt.offsetMax = new Vector2(-8f, 0f);
 
                     subTextRef = subGo.GetComponent<Text>();
-                    subTextRef.font = ResolveUiFont();
+                    subTextRef.font = _view.ResolveUiFont();
                     subTextRef.text = defaultText;
                     subTextRef.fontSize = fontSize;
                     subTextRef.fontStyle = fontStyle;
@@ -575,7 +666,7 @@ namespace HexStrategy.App.View
                     subTextRef.raycastTarget = false;
 
                     Shadow subShadow = subGo.AddComponent<Shadow>();
-                    subShadow.effectColor = ColMedievalTextShadow;
+                    subShadow.effectColor = HudView.ColMedievalTextShadow;
                     subShadow.effectDistance = new Vector2(1f, -1.2f);
                 }
             }
@@ -590,7 +681,7 @@ namespace HexStrategy.App.View
                 irt.sizeDelta = new Vector2(42f, 42f);
             }
 
-            Text primaryLabel = FindPrimaryButtonLabel(button);
+            Text primaryLabel = HudView.FindPrimaryButtonLabel(button);
             if (primaryLabel != null)
             {
                 RectTransform lrt = primaryLabel.rectTransform;
@@ -599,81 +690,6 @@ namespace HexStrategy.App.View
                 lrt.offsetMin = new Vector2(54f, 0f);
                 lrt.offsetMax = new Vector2(-6f, -4f);
                 primaryLabel.alignment = TextAnchor.MiddleLeft;
-            }
-        }
-
-        private void RefreshSkill1HealSubtitle(Unit unit, bool canAct)
-        {
-            EnsureSkill1HealSubtitleBound();
-            if (_skill1HealInfoText == null)
-            {
-                return;
-            }
-
-            if (unit == null)
-            {
-                _skill1HealInfoText.text = FormatHealSubtitle(_balanceConfig);
-                _skill1HealInfoText.color = ColSkill1HealMutedText;
-                return;
-            }
-
-            if (unit.Skills.Count == 0 || unit.Skills[0].SkillType != SkillType.Heal)
-            {
-                _skill1HealInfoText.text = string.Empty;
-                return;
-            }
-
-            ISkill skill0 = unit.Skills[0];
-            _skill1HealInfoText.text = FormatHealSubtitle(_balanceConfig, skill0);
-            bool readyNow = canAct && skill0.IsReady;
-            _skill1HealInfoText.color = readyNow ? ColSkill1HealReadyText : ColSkill1HealMutedText;
-        }
-
-        private void RefreshSkill2HintSubtitle(Unit unit)
-        {
-            EnsureSkill2HintBound();
-            if (_skill2HintText == null)
-            {
-                return;
-            }
-
-            if (unit == null)
-            {
-                _skill2HintText.text = "Chuột phải: Xem chi tiết";
-                _skill2HintText.color = ColSkill2HintMutedText;
-                return;
-            }
-
-            bool canInspect = unit.IsAlive && unit.Faction == Faction.Player && unit.Skills.Count >= 2;
-            _skill2HintText.text = canInspect ? "Chuột phải: Xem chi tiết" : string.Empty;
-            _skill2HintText.color = canInspect ? ColSkill2HintActiveText : ColSkill2HintMutedText;
-        }
-
-        private void EnsureSkillRightClickHandlersBound()
-        {
-            BindRightClickHandler(_skill2Button, ref _skill2RightClickHandler, ToggleSelectedUnitSkill2Tooltip);
-            BindRightClickHandler(_tacticalSkill1Button, ref _tacticalSkill1RightClickHandler, HandleTactical1RightClicked);
-            BindRightClickHandler(_tacticalSkill2Button, ref _tacticalSkill2RightClickHandler, HandleTactical2RightClicked);
-        }
-
-        private void UnbindSkillRightClickHandlers()
-        {
-            if (_skill2RightClickHandler != null)
-            {
-                _skill2RightClickHandler.OnRightClicked -= ToggleSelectedUnitSkill2Tooltip;
-                _skill2RightClickHandler = null;
-            }
-
-            if (_tacticalSkill1RightClickHandler != null)
-            {
-                _tacticalSkill1RightClickHandler.OnRightClicked -= HandleTactical1RightClicked;
-                _tacticalSkill1RightClickHandler = null;
-            }
-
-            if (_tacticalSkill2RightClickHandler != null)
-            {
-                _tacticalSkill2RightClickHandler.OnRightClicked -= HandleTactical2RightClicked;
-                _tacticalSkill2RightClickHandler = null;
             }
         }
 
@@ -690,7 +706,7 @@ namespace HexStrategy.App.View
                 return;
             }
 
-            SkillButtonRightClickHandler component = GetOrAddComponent<SkillButtonRightClickHandler>(button);
+            SkillButtonRightClickHandler component = HudView.GetOrAddComponent<SkillButtonRightClickHandler>(button);
             if (!ReferenceEquals(handlerRef, component))
             {
                 if (handlerRef != null)
@@ -706,37 +722,37 @@ namespace HexStrategy.App.View
 
         private void EnsureSkillDetailTooltipReady()
         {
-            if (_battleHudPanel == null)
+            if (_view.BattleHudPanel == null)
             {
                 return;
             }
 
-            if (_skillDetailTooltipPanel == null)
+            if (_view.SkillDetailTooltipPanel == null)
             {
-                Transform existing = _battleHudPanel.transform.Find("SkillDetailTooltipPanel");
+                Transform existing = _view.BattleHudPanel.transform.Find("SkillDetailTooltipPanel");
                 if (existing != null)
                 {
-                    _skillDetailTooltipPanel = existing.gameObject;
-                    _skillDetailTooltipRect = existing.GetComponent<RectTransform>();
-                    _skillDetailTooltipIcon = existing.Find("TooltipHeaderRow/TooltipSkillIcon")?.GetComponent<Image>();
-                    _skillDetailTooltipTitleText = existing.Find("TooltipHeaderRow/TooltipTitleText")?.GetComponent<Text>();
-                    _skillDetailTooltipBodyText = existing.Find("TooltipBodyText")?.GetComponent<Text>();
-                    _skillDetailTooltipStatusText = existing.Find("TooltipStatusText")?.GetComponent<Text>();
+                    _view.SkillDetailTooltipPanel = existing.gameObject;
+                    _view.SkillDetailTooltipRect = existing.GetComponent<RectTransform>();
+                    _view.SkillDetailTooltipIcon = existing.Find("TooltipHeaderRow/TooltipSkillIcon")?.GetComponent<Image>();
+                    _view.SkillDetailTooltipTitleText = existing.Find("TooltipHeaderRow/TooltipTitleText")?.GetComponent<Text>();
+                    _view.SkillDetailTooltipBodyText = existing.Find("TooltipBodyText")?.GetComponent<Text>();
+                    _view.SkillDetailTooltipStatusText = existing.Find("TooltipStatusText")?.GetComponent<Text>();
                 }
                 else
                 {
-                    BuildRuntimeSkillDetailTooltipPanel(_battleHudPanel.transform);
+                    BuildRuntimeSkillDetailTooltipPanel(_view.BattleHudPanel.transform);
                 }
             }
-            else if (_skillDetailTooltipRect == null)
+            else if (_view.SkillDetailTooltipRect == null)
             {
-                _skillDetailTooltipRect = _skillDetailTooltipPanel.GetComponent<RectTransform>();
+                _view.SkillDetailTooltipRect = _view.SkillDetailTooltipPanel.GetComponent<RectTransform>();
             }
         }
 
         private void BuildRuntimeSkillDetailTooltipPanel(Transform battleHudTransform)
         {
-            Font font = ResolveUiFont();
+            Font font = _view.ResolveUiFont();
 
             var panelGo = new GameObject(
                 "SkillDetailTooltipPanel",
@@ -755,7 +771,7 @@ namespace HexStrategy.App.View
             rt.sizeDelta = new Vector2(436f, 180f);
 
             Image bg = panelGo.GetComponent<Image>();
-            ApplySlicedUiSprite(bg, ResolveUiSprite(UiSpriteKind.PanelCard));
+            HudView.ApplySlicedUiSprite(bg, _view.ResolveUiSprite(UiSpriteKind.PanelCard));
             bg.color = Color.white;
             bg.raycastTarget = true;
 
@@ -793,7 +809,7 @@ namespace HexStrategy.App.View
             borderRt.offsetMin = Vector2.zero;
             borderRt.offsetMax = Vector2.zero;
             Image borderImg = borderGo.GetComponent<Image>();
-            ApplySlicedUiSprite(borderImg, ResolveBorderFrameSprite());
+            HudView.ApplySlicedUiSprite(borderImg, _view.ResolveBorderFrameSprite());
             borderImg.color = new Color(0.84f, 0.62f, 0.30f, 1.0f);
             borderImg.raycastTarget = false;
 
@@ -835,7 +851,7 @@ namespace HexStrategy.App.View
             titleTxt.verticalOverflow = VerticalWrapMode.Overflow;
             titleTxt.raycastTarget = false;
             Shadow titleShadow = titleGo.AddComponent<Shadow>();
-            titleShadow.effectColor = ColMedievalTextShadow;
+            titleShadow.effectColor = HudView.ColMedievalTextShadow;
             titleShadow.effectDistance = new Vector2(1f, -1.2f);
 
             var dividerGo = new GameObject("TooltipDivider", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
@@ -844,7 +860,7 @@ namespace HexStrategy.App.View
             divLe.preferredHeight = 4f;
             divLe.minHeight = 4f;
             Image divImg = dividerGo.GetComponent<Image>();
-            ApplySlicedUiSprite(divImg, ResolveUiSprite(UiSpriteKind.DividerLine));
+            HudView.ApplySlicedUiSprite(divImg, _view.ResolveUiSprite(UiSpriteKind.DividerLine));
             divImg.color = new Color(0.88f, 0.70f, 0.36f, 0.78f);
             divImg.raycastTarget = false;
 
@@ -857,7 +873,7 @@ namespace HexStrategy.App.View
             bodyTxt.fontStyle = FontStyle.Normal;
             bodyTxt.lineSpacing = 1.2f;
             bodyTxt.supportRichText = true;
-            bodyTxt.color = ColMedievalCreamText;
+            bodyTxt.color = HudView.ColMedievalCreamText;
             bodyTxt.alignment = TextAnchor.UpperLeft;
             bodyTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
             bodyTxt.verticalOverflow = VerticalWrapMode.Overflow;
@@ -871,7 +887,7 @@ namespace HexStrategy.App.View
             statusTxt.fontSize = 14;
             statusTxt.fontStyle = FontStyle.Bold;
             statusTxt.supportRichText = true;
-            statusTxt.color = ColMedievalCreamText;
+            statusTxt.color = HudView.ColMedievalCreamText;
             statusTxt.alignment = TextAnchor.MiddleLeft;
             statusTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
             statusTxt.verticalOverflow = VerticalWrapMode.Overflow;
@@ -892,29 +908,29 @@ namespace HexStrategy.App.View
 
             panelGo.SetActive(false);
 
-            _skillDetailTooltipPanel = panelGo;
-            _skillDetailTooltipRect = rt;
-            _skillDetailTooltipIcon = iconImg;
-            _skillDetailTooltipTitleText = titleTxt;
-            _skillDetailTooltipBodyText = bodyTxt;
-            _skillDetailTooltipStatusText = statusTxt;
+            _view.SkillDetailTooltipPanel = panelGo;
+            _view.SkillDetailTooltipRect = rt;
+            _view.SkillDetailTooltipIcon = iconImg;
+            _view.SkillDetailTooltipTitleText = titleTxt;
+            _view.SkillDetailTooltipBodyText = bodyTxt;
+            _view.SkillDetailTooltipStatusText = statusTxt;
         }
 
         private void PositionSkillDetailTooltipAboveButton(RectTransform targetButtonRect)
         {
-            if (_skillDetailTooltipRect == null || _battleHudPanel == null || targetButtonRect == null)
+            if (_view.SkillDetailTooltipRect == null || _view.BattleHudPanel == null || targetButtonRect == null)
             {
                 return;
             }
 
-            var containerRect = _battleHudPanel.GetComponent<RectTransform>();
+            var containerRect = _view.BattleHudPanel.GetComponent<RectTransform>();
             if (containerRect == null)
             {
                 return;
             }
 
             Canvas.ForceUpdateCanvases();
-            LayoutRebuilder.ForceRebuildLayoutImmediate(_skillDetailTooltipRect);
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_view.SkillDetailTooltipRect);
 
             Rect containerBounds = containerRect.rect;
             if (containerBounds.width < 100f || containerBounds.height < 100f)
@@ -923,7 +939,7 @@ namespace HexStrategy.App.View
             }
 
             Rect buttonLocalRect = GetLocalRectInContainer(containerRect, targetButtonRect);
-            Vector2 tooltipSize = _skillDetailTooltipRect.rect.size;
+            Vector2 tooltipSize = _view.SkillDetailTooltipRect.rect.size;
             if (tooltipSize.x < 100f)
             {
                 tooltipSize.x = 436f;
@@ -935,13 +951,13 @@ namespace HexStrategy.App.View
             }
 
             float topSafeCut = 104f;
-            if (TopBarRect != null)
+            if (_view.TopBarRect != null)
             {
-                Rect topLocalRect = GetLocalRectInContainer(containerRect, TopBarRect);
+                Rect topLocalRect = GetLocalRectInContainer(containerRect, _view.TopBarRect);
                 topSafeCut = Mathf.Max(topSafeCut, containerBounds.yMax - topLocalRect.yMin + 12f);
             }
 
-            _skillDetailTooltipRect.anchoredPosition = ComputeSkillDetailTooltipAnchoredPosition(
+            _view.SkillDetailTooltipRect.anchoredPosition = ComputeSkillDetailTooltipAnchoredPosition(
                 containerBounds,
                 buttonLocalRect,
                 tooltipSize,
@@ -968,45 +984,6 @@ namespace HexStrategy.App.View
             }
 
             return Rect.MinMaxRect(minX, minY, maxX, maxY);
-        }
-
-        private static Text FindPrimaryButtonLabel(Button button)
-        {
-            if (button == null)
-            {
-                return null;
-            }
-
-            Transform labelTf = button.transform.Find("Label");
-            if (labelTf != null)
-            {
-                Text txt = labelTf.GetComponent<Text>();
-                if (txt != null)
-                {
-                    return txt;
-                }
-            }
-
-            Transform textTf = button.transform.Find("Text");
-            if (textTf != null)
-            {
-                Text txt = textTf.GetComponent<Text>();
-                if (txt != null)
-                {
-                    return txt;
-                }
-            }
-
-            Text[] allTexts = button.GetComponentsInChildren<Text>(includeInactive: true);
-            for (int i = 0; i < allTexts.Length; i++)
-            {
-                if (!string.Equals(allTexts[i].gameObject.name, "SkillSubLabel", StringComparison.Ordinal))
-                {
-                    return allTexts[i];
-                }
-            }
-
-            return null;
         }
 
         private static string FormatClassDisplayNameForTooltip(UnitClass unitClass)

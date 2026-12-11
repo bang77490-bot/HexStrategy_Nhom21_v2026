@@ -92,7 +92,7 @@ state "Vòng đời Đơn vị & Pha Boss (Unit & Boss Phase)" as UnitSM {
     Ready : HasMoved = false, HasActed = false\nRemainingMovePoints = MovePoints (3 MP: Sword/Lance/Archer; 2 MP: Axe/Shield/Boss)
     Moved : HasMoved = true, HasActed = false\nNếu RemainingMP > 0 vẫn tiếp tục Move; luôn có thể Attack / UseSkill / Wait
     Acted : HasActed = true (Làm mờ Sprite)\nCHẶN mọi lệnh di chuyển & tấn công
-    Defeated <<Terminal>> : CurrentHp == 0, IsAlive = false\nGỡ khỏi HexTile (_occupant = null)
+    state Defeated <<Terminal>> : CurrentHp == 0, IsAlive = false\nGỡ khỏi HexTile (_occupant = null)
 
     Ready --> Moved : Move [ValidPath && Cost <= RemainingMP]\n/ MoveTo(dest, cost)
     Moved --> Moved : Move [RemainingMP > 0 && ValidPath && Cost <= RemainingMP]\n/ MoveTo(dest, cost)

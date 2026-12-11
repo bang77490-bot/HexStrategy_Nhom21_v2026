@@ -721,17 +721,19 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
 }
 
 ' ============================================================================
-' TẦNG 2: HexStrategy.Data (JSON Loaders & Storage Adapters)
+' TẦNG 2: HexStrategy.Data (Pure C#, noEngineReferences: true, DI Paths)
 ' ============================================================================
-package "HexStrategy.Data (Persistence & Config JSON)" #FEF5E7 {
+package "HexStrategy.Data (Pure C# — noEngineReferences: true, 0 UnityEngine)" #FEF5E7 {
   class JsonBalanceLoader {
     - _streamingAssetsRoot : string
+    + JsonBalanceLoader(streamingAssetsRoot : string)
     + LoadBalanceConfig() : BalanceConfig
     + ParseAndValidate(json : string, sourceName : string) : BalanceConfig
   }
 
   class JsonLevelLoader {
     - _streamingAssetsRoot : string
+    + JsonLevelLoader(streamingAssetsRoot : string)
     + LoadLevel(levelId : string) : LevelDefinition
     + LoadAllLevels() : IReadOnlyList<LevelDefinition>
     + ParseAndValidate(json : string, sourceName : string) : LevelDefinition
@@ -759,6 +761,7 @@ package "HexStrategy.Data (Persistence & Config JSON)" #FEF5E7 {
   class JsonSaveStorage {
     - _persistentDataRoot : string
     + MaxSaveSlots : int = 5
+    + JsonSaveStorage(persistentDataRoot : string)
     + SaveBattle(snapshot : BattleSnapshot) : void
     + LoadBattle() : BattleSnapshot
     + HasSavedBattle() : bool
@@ -772,10 +775,14 @@ package "HexStrategy.Data (Persistence & Config JSON)" #FEF5E7 {
 }
 
 ' ============================================================================
-' TẦNG 3: HexStrategy.App (Unity MonoBehaviour Thin Adapters & Composition Root)
+' TẦNG 3: HexStrategy.App (Unity Thin Adapters, Composition Root & SRP)
 ' ============================================================================
-package "HexStrategy.App (Unity Thin Adapters)" #F5EEF8 {
+package "HexStrategy.App (Unity Thin Adapters & SRP Coordinators/Presenters)" #F5EEF8 {
   class GameBootstrap <<CompositionRoot>> {
+    - _progressionService : CampaignProgressionService
+    - _settingsAndAudioCoordinator : AppSettingsAndAudioCoordinator
+    - _saveSlotCoordinator : SaveSlotCoordinator
+    - _tutorialCoordinator : TutorialFlowCoordinator
     + BootstrapDependencies(streamingAssetsRoot : string, persistentDataRoot : string) : void
     + ContinueFromHighestUnlockedLevel() : void
     + SetDifficulty(difficulty : DifficultyLevel) : void
@@ -791,11 +798,72 @@ package "HexStrategy.App (Unity Thin Adapters)" #F5EEF8 {
     - _pathfinder : IPathfinder
     - _moveValidator : MoveValidator
     - _saveStorage : ISaveStorage
+    - _commandDispatcher : BattleCommandDispatcher
+    - _inputRouter : BattleInputRouter
     - _isPaused : bool
     + OnPlayerFirstMoveCompleted : event Action<string, int, int, int>
     + ProcessInputTick() : void
     + TogglePause() : void
     + SaveCurrentBattle() : bool
+  }
+
+  package "Bootstrap SRP Coordinators" #EDE4F5 {
+    class CampaignProgressionService {
+      - _profileStorage : ICampaignProfileStorage
+      - _profile : CampaignProfile
+      + UnlockedLevelIndex : int
+      + CurrentDifficulty : DifficultyLevel
+      + LoadProfile() : CampaignProfile
+      + TrySetPlayerName(...) : bool
+      + TryRedeemUnlockCode(...) : bool
+      + RecordVictoryOutcome(levelIndex : int, totalScore : int) : bool
+    }
+
+    class AppSettingsAndAudioCoordinator {
+      - _progressionService : CampaignProgressionService
+      + OpenSettingsMenu() : void
+      + SetDifficulty(difficulty : DifficultyLevel) : void
+      + TryRedeemUnlockCode(code : string, out message : string) : bool
+      + HandleBgmVolumeChanged(volume : float) : void
+      + HandleSfxVolumeChanged(volume : float) : void
+    }
+
+    class SaveSlotCoordinator {
+      - _saveStorage : ISaveSlotStorage
+      + OpenLoadSlotMenu() : void
+      + OpenSaveSlotMenu() : void
+      + SavePendingBattleToEmptySlot(slotIndex : int, customSaveName : string) : bool
+      + ReplaceSaveSlotWithPendingBattle(slotIndex : int, customSaveName : string) : bool
+      + LoadSavedBattleFromSlot(slotIndex : int) : bool
+    }
+
+    class TutorialFlowCoordinator {
+      - _progressionService : CampaignProgressionService
+      + StartSquadPrepTutorialIfEligible(level : LevelDefinition) : void
+      + StartBattleTutorialIfEligible(...) : void
+      + NotifyPlayerFirstMoveCompleted(...) : void
+      + HandleTutorialCompleted(mode : TutorialMode) : void
+    }
+
+    class BattleCommandDispatcher {
+      - _turnManager : TurnManager
+      + PollAndDispatch(onCommandExecuted : Action<CommandDispatchResult>) : void
+      + EnqueueOrExecute(cmd : BattleCommand, ...) : void
+      + ExecuteBattleCommand(cmd : BattleCommand) : CommandDispatchResult
+      + SaveCurrentBattle(isEnemyTurnPlaying : bool) : bool
+    }
+
+    class BattleInputRouter {
+      - _turnManager : TurnManager
+      - _ruleEngine : RuleEngine
+      - _pathfinder : IPathfinder
+      - _moveValidator : MoveValidator
+      + HandleHexClicked(coord : HexCoord, isBlocked : bool) : void
+      + HandleHexHovered(coord : HexCoord?, isBlocked : bool) : void
+      + HandleCancelRequested() : void
+      + RequestSkillSlot(slotIndex : int) : void
+      + RequestTacticalSkillSlot(slotIndex : int) : void
+    }
   }
 
   class UnityInputAdapter {
@@ -821,12 +889,70 @@ package "HexStrategy.App (Unity Thin Adapters)" #F5EEF8 {
   class HudView {
     - _uiSprites : ProceduralUiSpriteFactory
     - _gameLogoSprite : Sprite
+    - _mainMenuPresenter : MainMenuPresenter
+    - _settingsPresenter : SettingsAndProfilePresenter
+    - _squadPrepPresenter : SquadPrepPresenter
+    - _highScorePresenter : HighScoreTabPresenter
+    - _battlePresenter : BattleHudPresenter
+    - _tooltipPresenter : SkillTooltipPresenter
+    - _saveLoadPresenter : SaveLoadModalPresenter
     + ShowSquadPrep(level : LevelDefinition, unlockedLevelIndex : int, selectedUnits : IReadOnlyList<SquadSlotSelection>) : void
     + ShowBattleHud(session : BattleSession, levelTitle : string) : void
     + ShowHighScoresByLevel(scoresByLevel : IReadOnlyDictionary<string, IReadOnlyList<HighScoreEntry>>, initialLevelIndex : int) : void
     + SelectHighScoreTab(levelIndex : int) : void
     + {static} FormatVictorySummary(breakdown : ScoreBreakdown) : string
     + {static} FormatSquadPrepSummary(level : LevelDefinition, unlockedLevelIndex : int) : string
+  }
+
+  package "HudView SRP Presenters" #FBF4FF {
+    class MainMenuPresenter {
+      + ShowMainMenu(hasSavedBattle : bool) : void
+      + SetMainMenuContinueLevel(unlockedLevelIndex : int) : void
+      + RefreshAudioButtonStates(isBgmMuted : bool, isSfxMuted : bool) : void
+      + ShowStartupError(message : string) : void
+    }
+
+    class SettingsAndProfilePresenter {
+      + ShowSettingsModal(...) : void
+      + ShowDifficultyModal(...) : void
+      + ShowPlayerNameModal(name : string) : void
+      + ShowUnlockCodeResult(...) : void
+    }
+
+    class SquadPrepPresenter {
+      + ShowSquadPrep(...) : void
+      + TriggerAddSquadUnit(unitClassName : string) : void
+      + TriggerRemoveSquadSlotAt(slotIndex : int) : void
+      + RefreshSelectedLevelHighlight(levelIndex : int) : void
+    }
+
+    class HighScoreTabPresenter {
+      + ShowHighScores(entries : IReadOnlyList<HighScoreEntry>) : void
+      + ShowHighScoresByLevel(...) : void
+      + SelectHighScoreTab(levelIndex : int) : void
+    }
+
+    class BattleHudPresenter {
+      + ShowBattleHud(session : BattleSession, title : string) : void
+      + ShowSelectedUnit(unit : Unit, terrain : TerrainType) : void
+      + ShowCombatPreview(...) : void
+      + ShowBattleResult(...) : void
+      + OnTurnChanged(round : int, phase : TurnPhase) : void
+    }
+
+    class SkillTooltipPresenter {
+      + ToggleSelectedUnitSkill2Tooltip() : void
+      + ToggleTacticalSkillTooltip(slot : int) : void
+      + HideSkillDetailTooltip() : void
+      + {static} BuildSkillDetailTooltipModel(...) : SkillDetailTooltipModel
+    }
+
+    class SaveLoadModalPresenter {
+      + ShowLoadSlotsModal(slots : IReadOnlyList<SaveSlotInfo>) : void
+      + ShowSaveNewModal(...) : void
+      + ShowSaveFullDeleteModal(...) : void
+      + HideSaveLoadModal() : void
+    }
   }
 
   class Level1TutorialView {
@@ -929,6 +1055,19 @@ BattleSession "1" *-- "1" BattleMetrics : creates & owns
 BattleSession "1" *-- "0..1" DefenseStructure : owns keep lifecycle
 Unit "1" *-- "0..*" StatusBuff : owns lifecycle
 AudioController "1" *-- "1" AudioMixState : owns lifecycle
+GameBootstrap "1" *-- "1" CampaignProgressionService : composes
+GameBootstrap "1" *-- "1" AppSettingsAndAudioCoordinator : composes
+GameBootstrap "1" *-- "1" SaveSlotCoordinator : composes
+GameBootstrap "1" *-- "1" TutorialFlowCoordinator : composes
+BattleController "1" *-- "1" BattleCommandDispatcher : composes
+BattleController "1" *-- "1" BattleInputRouter : composes
+HudView "1" *-- "1" MainMenuPresenter : composes
+HudView "1" *-- "1" SettingsAndProfilePresenter : composes
+HudView "1" *-- "1" SquadPrepPresenter : composes
+HudView "1" *-- "1" HighScoreTabPresenter : composes
+HudView "1" *-- "1" BattleHudPresenter : composes
+HudView "1" *-- "1" SkillTooltipPresenter : composes
+HudView "1" *-- "1" SaveLoadModalPresenter : composes
 
 ' ============================================================================
 ' 4. AGGREGATION (Truyền từ ngoài vào, vòng đời độc lập: o--)
@@ -963,6 +1102,13 @@ HighScoreService --> ISaveStorage : _storage
 BattleController --> IInputProvider : _inputProvider
 BattleController --> TurnManager : _turnManager
 BattleController --> ISaveStorage : _saveStorage
+BattleCommandDispatcher --> TurnManager : _turnManager
+BattleInputRouter --> TurnManager : _turnManager
+BattleInputRouter --> RuleEngine : _ruleEngine
+BattleInputRouter --> IPathfinder : _pathfinder
+BattleInputRouter --> MoveValidator : _moveValidator
+CampaignProgressionService --> ICampaignProfileStorage : _profileStorage
+SaveSlotCoordinator --> ISaveSlotStorage : _saveStorage
 UnityInputAdapter --> HexCoordinateMapper : _mapper
 
 ' ============================================================================
@@ -979,6 +1125,9 @@ MoveValidator ..> MovePreview : <<creates>>
 MoveValidator ..> InvalidMoveException : <<throws>>
 JsonLevelLoader ..> InvalidLevelDataException : <<throws>>
 JsonSaveStorage ..> SaveCorruptedException : <<throws>>
+GameBootstrap ..> JsonBalanceLoader : <<injects string path>>
+GameBootstrap ..> JsonLevelLoader : <<injects string path>>
+GameBootstrap ..> JsonSaveStorage : <<injects string path>>
 GameBootstrap ..> TurnManager : <<wires DI>>
 GameBootstrap ..> BattleController : <<wires DI>>
 

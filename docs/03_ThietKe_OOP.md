@@ -4,10 +4,10 @@
 > **Học phần:** Bài tập lớn Lập trình hướng đối tượng (MI4090 – ĐHBK Hà Nội), nhóm 01 sinh viên
 > **Tài liệu nguồn đối chiếu:** `GEMINI.md`, `docs/01_KhaoSat_GDD.md`, `docs/02_PhanTich.md`
 > **Hồ sơ thiết kế đi kèm (đã đồng bộ 100% với mã nguồn):**
-> - Sơ đồ Use Case: `docs/uml/usecase.puml`
-> - Sơ đồ Lớp UML: `docs/uml/class_diagram.puml`
-> - Sơ đồ Tuần tự hành động theo lượt: `docs/uml/sequence_turn_action.puml`
-> - Sơ đồ Máy trạng thái trận đấu & đơn vị: `docs/uml/state_machine.puml`
+> - Sơ đồ Use Case: [usecase.puml](uml/usecase.puml) — [usecase.png](uml/usecase.png) | [usecase.svg](uml/usecase.svg)
+> - Sơ đồ Lớp UML: [class_diagram.puml](uml/class_diagram.puml) — [class_diagram.png](uml/class_diagram.png) | [class_diagram.svg](uml/class_diagram.svg)
+> - Sơ đồ Tuần tự hành động theo lượt: [sequence_turn_action.puml](uml/sequence_turn_action.puml) — [sequence_turn_action.png](uml/sequence_turn_action.png) | [sequence_turn_action.svg](uml/sequence_turn_action.svg)
+> - Sơ đồ Máy trạng thái trận đấu & đơn vị: [state_machine.puml](uml/state_machine.puml) — [state_machine.png](uml/state_machine.png) | [state_machine.svg](uml/state_machine.svg)
 > - Cấu hình cân bằng & 7 màn chơi thực tế: `Assets/StreamingAssets/config/balance.json`, `Assets/StreamingAssets/levels/level_01.json` .. `level_07.json`
 
 ---
@@ -22,34 +22,40 @@ Dự án áp dụng **Clean / Layered Architecture 3 tầng** được cưỡng 
    - Thiết lập `"noEngineReferences": true`, `"references": []`.
    - **Thuần C# 100%:** Tuyệt đối **0** `using UnityEngine`, **0** `using UnityEditor`, **0** `System.IO`, **0** thư viện giải mã JSON và **0** API Audio.
    - Chứa toàn bộ thực thể miền (`Entities/`), luật chơi & dịch vụ chiến thuật (`Rules/`), chiến thuật AI (`AI/`), các mẫu thiết kế GoF (`Patterns/`), hợp đồng giao tiếp theo DIP (`Interfaces/`), và cây ngoại lệ nghiệp vụ (`Exceptions/`).
-   - Cho phép chạy toàn bộ **121 ca kiểm thử NUnit EditMode** hoàn toàn *headless* mà không cần dựng Unity Scene.
+   - Cho phép chạy toàn bộ **121 ca kiểm thử NUnit EditMode** (**84 Unit + 37 Integration & Regression**) hoàn toàn *headless* mà không cần dựng Unity Scene.
 
 2. **Tầng Dữ liệu & Lưu trữ — `HexStrategy.Data` (`Assets/Scripts/Data/HexStrategy.Data.asmdef`):**
-   - Chỉ tham chiếu một chiều tới `HexStrategy.Core`.
+   - Thiết lập `"noEngineReferences": true`, `"references": ["HexStrategy.Core"]` — hoàn toàn **độc lập với `UnityEngine`** (0 tham chiếu `UnityEngine`, 0 lời gọi `Application.streamingAssetsPath` hay `Application.persistentDataPath` trong tầng `Data`).
    - Triển khai các interface đọc/ghi do `Core` định nghĩa (`IBalanceRepository`, `ILevelRepository`, `ISaveStorage`, `ICampaignProfileStorage`) và mở rộng `ISaveSlotStorage : ISaveStorage` cho hệ thống **5 ô lưu độc lập đặt tên tự do** (`SaveSlotInfo`, `SaveSlotStatus`).
-   - Đọc cấu hình cân bằng (gồm 3 mức độ khó kèm `scoreMultiplier` & thông số Thành trì mặc định) và 7 màn chơi từ `Application.streamingAssetsPath`, lưu/nạp hồ sơ chiến dịch (`campaign_profile.json` — tên chỉ huy, tiến trình mở khóa màn, mức độ khó & cờ hoàn thành hướng dẫn lần đầu), tiến độ trận (`save_slot_1.json` .. `save_slot_5.json` gồm `difficulty` & `defenseStructure`) và BXH Top 10 riêng cho từng màn (`highscores.json` `schemaVersion: "2.0"` lưu kèm `difficulty`, tự mặc định `Normal` với bản ghi cũ và tự di trú `"1.0"`) tại `Application.persistentDataPath`, kiểm chứng toàn vẹn dữ liệu và ném `InvalidLevelDataException` hoặc `SaveCorruptedException` khi dữ liệu lỗi.
+   - Nhận các chuỗi đường dẫn thư mục (`string streamingAssetsRoot` và `string persistentDataRoot`) **được tiêm qua Dependency Injection** từ `GameBootstrap` ở tầng `App` (`JsonBalanceLoader(streamingAssetsRoot)`, `JsonLevelLoader(streamingAssetsRoot)`, `JsonSaveStorage(persistentDataRoot)`).
+   - Đọc cấu hình cân bằng (gồm 3 mức độ khó kèm `scoreMultiplier` & thông số Thành trì mặc định) và 7 màn chơi, lưu/nạp hồ sơ chiến dịch (`campaign_profile.json` — tên chỉ huy, tiến trình mở khóa màn, mức độ khó & cờ hoàn thành hướng dẫn lần đầu), tiến độ trận (`save_slot_1.json` .. `save_slot_5.json` gồm `difficulty` & `defenseStructure`) và BXH Top 10 riêng cho từng màn (`highscores.json` `schemaVersion: "2.0"` lưu kèm `difficulty`, tự mặc định `Normal` với bản ghi cũ và tự di trú `"1.0"`), kiểm chứng toàn vẹn dữ liệu và ném `InvalidLevelDataException` hoặc `SaveCorruptedException` khi dữ liệu lỗi.
 
 3. **Tầng Trình diễn & Lắp ráp — `HexStrategy.App` (`Assets/Scripts/App/HexStrategy.App.asmdef`):**
    - Tham chiếu `HexStrategy.Core` và `HexStrategy.Data`.
-   - Chứa **Composition Root** (`Bootstrap/GameBootstrap.cs`) lắp ráp toàn bộ đồ thị phụ thuộc bằng **Constructor Injection**, cùng các `MonoBehaviour` đóng vai trò **Thin Adapter**: nhận thao tác chuột/phím (`Input/UnityInputAdapter`, `Input/HexCoordinateMapper`), hiển thị bàn cờ/HUD/hướng dẫn Màn 1 (`View/BattleView*`, `View/HudView*`, `View/Level1TutorialView*`, `View/ProceduralHexSpriteFactory*`, `View/ProceduralUiSpriteFactory`), và phát âm thanh (`Audio/AudioController`, `Audio/AudioMixState` [chứa `AudioCueResolver`], `Audio/ProceduralAudioClipFactory`).
+   - Đọc `Application.streamingAssetsPath` và `Application.persistentDataPath` tại **Composition Root** (`Bootstrap/GameBootstrap.cs`), tiêm chuỗi đường dẫn (`string` path) xuống các adapter tầng `Data`, và lắp ráp toàn bộ đồ thị phụ thuộc bằng **Constructor Injection**.
+   - Tách trách nhiệm theo **Single Responsibility Principle (SRP)** thành các nhóm gọn nhẹ gắn kết cao:
+     + **Bootstrap SRP Coordinators (`Assets/Scripts/App/Bootstrap/`):** `GameBootstrap` ủy quyền sang `CampaignProgressionService`, `AppSettingsAndAudioCoordinator`, `SaveSlotCoordinator`, `TutorialFlowCoordinator`; `BattleController` ủy quyền sang `BattleCommandDispatcher` và `BattleInputRouter` (giữ nguyên toàn bộ `[SerializeField]`, public API và event cho `SampleScene.unity`).
+     + **HudView SRP Presenters (`Assets/Scripts/App/View/Presenters/`):** `HudView` giữ tham chiếu UI & delegate sự kiện, ủy quyền hiển thị cho `MainMenuPresenter`, `SettingsAndProfilePresenter`, `SquadPrepPresenter`, `HighScoreTabPresenter`, `BattleHudPresenter`, `SkillTooltipPresenter`, và `SaveLoadModalPresenter` (cùng partial hỗ trợ `HudView.Theme.cs` & `HudView.HelpOverlay.cs`).
+     + **Input, View & Audio Adapters:** `UnityInputAdapter`, `HexCoordinateMapper`, `BattleView*`, `Level1TutorialView*`, `ProceduralHexSpriteFactory*`, `ProceduralUiSpriteFactory`, `AudioController`, `AudioMixState`, `ProceduralAudioClipFactory`.
    - **Tuyệt đối 0 luật chơi trong `Update()`:** `Update()` chỉ gom input thành `BattleCommand` và cập nhật trình diễn; mọi kiểm tra di chuyển (`MoveValidator.EvaluateMove`), công thức sát thương, điều kiện thắng/thua và AI đều thực thi trong `HexStrategy.Core`.
 
 ### 1.2. Đồ thị Phụ thuộc Đảo ngược (DIP) & Constructor Injection
 
 ```mermaid
 flowchart TB
-    subgraph APP ["Tầng 3: HexStrategy.App (Unity MonoBehaviour — Thin Adapters)"]
-        BOOT["GameBootstrap<br/>(Composition Root — Constructor DI)"]
-        CTRL["BattleController"]
+    subgraph APP ["Tầng 3: HexStrategy.App (Unity MonoBehaviour, SRP Coordinators & Presenters)"]
+        BOOT["GameBootstrap<br/>(Composition Root — Constructor DI + string Paths)"]
+        COORDS["SRP Coordinators<br/>(CampaignProgression, AppSettingsAndAudio,<br/>SaveSlot, TutorialFlow)"]
+        CTRL["BattleController<br/>(+ BattleCommandDispatcher, BattleInputRouter)"]
         INP["UnityInputAdapter"]
-        VIEW["BattleView / HudView"]
+        VIEW["BattleView / HudView (+ 7 SRP Presenters)"]
         AUD["AudioController + AudioMixState"]
     end
 
-    subgraph DATA ["Tầng 2: HexStrategy.Data (JSON I/O & Persistence)"]
-        BAL["JsonBalanceLoader"]
-        LVL["JsonLevelLoader"]
-        SAV["JsonSaveStorage"]
+    subgraph DATA ["Tầng 2: HexStrategy.Data (Pure C# — noEngineReferences: true, DI Paths)"]
+        BAL["JsonBalanceLoader(string root)"]
+        LVL["JsonLevelLoader(string root)"]
+        SAV["JsonSaveStorage(string root)"]
     end
 
     subgraph CORE ["Tầng 1: HexStrategy.Core (Pure C# — noEngineReferences: true)"]
@@ -89,11 +95,12 @@ flowchart TB
     TURN --> SESS
     HS --> I_SAV
 
+    BOOT -.->|injects paths| SAV
+    BOOT -.->|injects paths| LVL
+    BOOT -.->|injects paths| BAL
+    BOOT -.->|composes| COORDS
     BOOT -.->|injects| CTRL
     BOOT -.->|injects| TURN
-    BOOT -.->|creates| SAV
-    BOOT -.->|creates| LVL
-    BOOT -.->|creates| BAL
     CTRL --> I_INP
     CTRL --> TURN
     CTRL --> I_SAV
@@ -127,19 +134,25 @@ flowchart TB
 
 ## Phần 2 — Sơ đồ Lớp UML ($\ge 15$ Lớp Thực chất) & 6 Quan hệ UML
 
-> **Sơ đồ đầy đủ:** Xem tệp PlantUML `docs/uml/class_diagram.puml`. Sơ đồ và bảng từ điển dưới đây khớp 100% với mã nguồn thực tế trong `Assets/Scripts/`.
+> **Sơ đồ đầy đủ:** Xem tệp PlantUML [class_diagram.puml](uml/class_diagram.puml) — bản xuất ảnh: [class_diagram.png](uml/class_diagram.png) | [class_diagram.svg](uml/class_diagram.svg). Sơ đồ và bảng từ điển dưới đây khớp 100% với mã nguồn thực tế trong `Assets/Scripts/`.
+
+![Sơ đồ Lớp UML — IronHex: Tactical Siege](uml/class_diagram.png)
 
 ### 2.1. Thống kê Lớp Thực chất (Theo Khóa 1 Checklist MI4090)
 
-Loại bỏ toàn bộ DTO JSON rỗng (`*Dto`) và Enum $\le 2$ giá trị (`Faction`), dự án có **50+ lớp/VO thực chất trong `Core`** và **63+ lớp thực chất trên toàn hệ thống 3 tầng** (vượt xa yêu cầu $\ge 15$):
+Loại bỏ toàn bộ DTO JSON rỗng (`*Dto`) và Enum $\le 2$ giá trị (`Faction`), dự án có **50+ lớp/VO thực chất trong `Core`** và **80+ lớp thực chất trên toàn hệ thống 3 tầng** (vượt xa yêu cầu $\ge 15$):
 
 - **Entities & Value Objects (`Core/Entities/` — 31+ lớp/struct):** `HexCoord`, `CombatPreview`, `MovePreview`, `SkillPreview`, `AIAction`, `ScoreBreakdown`, `HighScoreEntry`, `BattleCommand`, `SquadSlotSelection`, `DifficultyConfig`, `DefenseObjectiveDefinition`, `CampaignProfile`, `DefenseStructure`, `Unit`, `SwordUnit`, `AxeUnit`, `LanceUnit`, `ArcherUnit`, `ShieldUnit`, `BossUnit`, `StatusBuff`, `SkillBase`, `TacticalAoESkillBase`, `HealSkill`, `AttackBuffSkill` (ID `"BladeFocusSkill"`), `WhirlwindSkill`, `PiercingThrustSkill`, `RetreatShotSkill`, `GuardSkill`, `SiegeQuakeSkill`, `StoneBarrageSkill`, `FireArrowVolleySkill`, `HexTile`, `HexGrid`, `BattleMetrics`, `BattleSession`, `BattleSnapshot` (`UnitSnapshot`, `DefenseStructureSnapshot`, `SkillStateSnapshot`, `BuffStateSnapshot`, `BattleMetricsSnapshot`).
 - **Patterns (`Core/Patterns/` — 10 lớp + 2 struct):** `BaseDamageCalculator`, `DamageCalculatorDecorator`, `AttackBuffDecorator`, `TriangleModifierDecorator`, `RemainingMpAttackDecorator`, `TerrainModifierDecorator`, `FlankingModifierDecorator`, `GuardShieldDecorator`, `CounterAttackDecorator`, `UnitFactory` (+ `DamageRequest`, `DamageCalculation`).
 - **AI Strategies (`Core/AI/` — 4 lớp):** `AIStrategyBase`, `AggressiveAI`, `TriangleHunterAI`, `BossAI`.
 - **Domain Services (`Core/Rules/` — 8 lớp):** `RuleEngine`, `Pathfinder`, `MoveValidator`, `SquadSetupValidator`, `VictoryEvaluator`, `ScoreCalculator`, `HighScoreService`, `TurnManager`.
 - **Exceptions (`Core/Exceptions/` — 4 lớp):** `GameException`, `InvalidMoveException`, `InvalidLevelDataException`, `SaveCorruptedException`.
-- **Data Adapters (`HexStrategy.Data/` — 5 kiểu):** `JsonBalanceLoader`, `JsonLevelLoader`, `JsonSaveStorage`, `SaveSlotInfo` (+ `SaveSlotStatus`, `ISaveSlotStorage`), `JsonValidationHelper`.
-- **App Adapters (`HexStrategy.App/` — 13 lớp):** `GameBootstrap`, `BattleController`, `UserFacingErrorFormatter`, `UnityInputAdapter`, `BattleView` *(partial)*, `HudView` *(partial)*, `Level1TutorialView` *(partial)*, `HexCoordinateMapper`, `ProceduralHexSpriteFactory` *(partial)*, `ProceduralUiSpriteFactory`, `AudioController`, `AudioMixState` *(chứa `AudioCueResolver`)*, `ProceduralAudioClipFactory`.
+- **Data Adapters (`HexStrategy.Data/` — 5 kiểu, `noEngineReferences: true`):** `JsonBalanceLoader`, `JsonLevelLoader`, `JsonSaveStorage`, `SaveSlotInfo` (+ `SaveSlotStatus`, `ISaveSlotStorage`), `JsonValidationHelper`.
+- **App Adapters & SRP Coordinators/Presenters (`HexStrategy.App/` — 27 lớp runtime):**
+  - `Bootstrap/` (9 lớp): `GameBootstrap` *(Composition Root)*, `CampaignProgressionService`, `AppSettingsAndAudioCoordinator`, `SaveSlotCoordinator`, `TutorialFlowCoordinator`, `BattleController`, `BattleCommandDispatcher`, `BattleInputRouter`, `UserFacingErrorFormatter`.
+  - `Input/` (2 lớp): `UnityInputAdapter`, `HexCoordinateMapper`.
+  - `View/` (6 lớp + 7 Presenters): `BattleView` *(partial)*, `HudView` *(partial)*, `Level1TutorialView` *(partial)*, `SkillButtonRightClickHandler`, `ProceduralHexSpriteFactory` *(partial)*, `ProceduralUiSpriteFactory`, và 7 Presenter trong `View/Presenters/` (`MainMenuPresenter`, `SettingsAndProfilePresenter`, `SquadPrepPresenter`, `HighScoreTabPresenter`, `BattleHudPresenter`, `SkillTooltipPresenter`, `SaveLoadModalPresenter`).
+  - `Audio/` (3 lớp): `AudioController`, `AudioMixState` *(chứa `AudioCueResolver`)*, `ProceduralAudioClipFactory`.
 - **Enum giàu nghĩa ($\ge 3$ giá trị — 14 Enum trong `Core`):** `UnitClass`, `WeaponType`, `TerrainType`, `ObjectiveType`, `TurnPhase`, `AIType`, **`DifficultyLevel`**, `SkillType`, `BuffType`, `TriangleRelation`, `AIActionType`, `BattleOutcome`, `BattleCommandType`, `MoveBlockReason`.
 
 ### 2.2. Giải thích Ngữ nghĩa Vòng đời của Đủ 6 Quan hệ UML
@@ -148,10 +161,10 @@ Loại bỏ toàn bộ DTO JSON rỗng (`*Dto`) và Enum $\le 2$ giá trị (`Fa
 | :---: | :--- | :---: | :--- | :--- |
 | 1 | **Inheritance** (Kế thừa lớp) | `<\|--` | Quan hệ `is-a` tái sử dụng trạng thái, bất biến & khung thực thi từ lớp cha trừu tượng; lớp con thỏa LSP. | `Unit <\|-- {SwordUnit, AxeUnit, LanceUnit, ArcherUnit, ShieldUnit, BossUnit}`; `SkillBase <\|-- {HealSkill, AttackBuffSkill, WhirlwindSkill, PiercingThrustSkill, RetreatShotSkill, GuardSkill, SiegeQuakeSkill, TacticalAoESkillBase}`; `TacticalAoESkillBase <\|-- {StoneBarrageSkill, FireArrowVolleySkill}`; `AIStrategyBase <\|-- {AggressiveAI, TriangleHunterAI, BossAI}`; `DamageCalculatorDecorator <\|-- 7 Concrete Decorators`; `GameException <\|-- 3 Concrete Exceptions`; `ISaveStorage <\|-- ISaveSlotStorage`. |
 | 2 | **Realization** (Hiện thực hóa Interface) | `<\|..` | Lớp cam kết thực thi trọn vẹn hợp đồng hành vi mà không chia sẻ trạng thái cài đặt; cốt lõi của DIP. | `ISkill <\|.. SkillBase`; `IAIStrategy <\|.. AIStrategyBase`; `IPathfinder <\|.. Pathfinder`; `IDamageCalculator <\|.. BaseDamageCalculator, DamageCalculatorDecorator`; `IUnitFactory <\|.. UnitFactory`; `ISaveSlotStorage <\|.. JsonSaveStorage`; `ICampaignProfileStorage <\|.. JsonSaveStorage`; `ILevelRepository <\|.. JsonLevelLoader`; `IBalanceRepository <\|.. JsonBalanceLoader`; `IInputProvider <\|.. UnityInputAdapter`; `IGameObserver <\|.. {BattleView, HudView, AudioController, GameBootstrap}`. |
-| 3 | **Composition** (Hợp thành — Sở hữu chặt) | `*--` | Lớp toàn thể **tự khởi tạo nội bộ (`new`)** và quản lý vòng đời thành phần; hủy cha là hủy con. | `HexGrid *-- "88..165" HexTile`; `BattleSession *-- "1" HexGrid`; `BattleSession *-- "1" BattleMetrics`; **`BattleSession *-- "0..1" DefenseStructure`**; `Unit *-- "0..*" StatusBuff`; `AudioController *-- "1" AudioMixState`. |
+| 3 | **Composition** (Hợp thành — Sở hữu chặt) | `*--` | Lớp toàn thể **tự khởi tạo nội bộ (`new`)** và quản lý vòng đời thành phần; hủy cha là hủy con. | `HexGrid *-- "88..165" HexTile`; `BattleSession *-- "1" HexGrid`; `BattleSession *-- "1" BattleMetrics`; `BattleSession *-- "0..1" DefenseStructure`; `Unit *-- "0..*" StatusBuff`; `AudioController *-- "1" AudioMixState`; `GameBootstrap *-- {CampaignProgressionService, AppSettingsAndAudioCoordinator, SaveSlotCoordinator, TutorialFlowCoordinator}`; `BattleController *-- {BattleCommandDispatcher, BattleInputRouter}`; `HudView *-- {MainMenuPresenter, SettingsAndProfilePresenter, SquadPrepPresenter, HighScoreTabPresenter, BattleHudPresenter, SkillTooltipPresenter, SaveLoadModalPresenter}`. |
 | 4 | **Aggregation** (Tập hợp — Sở hữu lỏng) | `o--` | Thành phần được **tạo từ bên ngoài và truyền vào** qua Constructor/Method Injection; tồn tại độc lập vòng đời. | `TurnManager o-- "0..*" IGameObserver`; `TurnManager o-- "3" IAIStrategy`; `BattleSession o-- "1..*" Unit`; `BattleSession o-- "0..2" ISkill` (tactical skills); `Unit o-- "2" ISkill`; `DamageCalculatorDecorator o-- "1" IDamageCalculator`. |
-| 5 | **Association** (Liên kết trường) | `-->` | Lớp giữ tham chiếu `private` field để cộng tác lâu dài, **không sở hữu vòng đời**. | `HexTile --> "0..1" Unit : _occupant`; **`HexTile --> "0..1" DefenseStructure : _defenseStructure`**; `TurnManager --> BattleSession / RuleEngine / MoveValidator / IPathfinder / VictoryEvaluator / ScoreCalculator`; `HighScoreService --> ISaveStorage`; `BattleController --> IInputProvider / TurnManager / MoveValidator / ISaveStorage`. |
-| 6 | **Dependency** (Phụ thuộc tạm thời) | `..>` | Lớp chỉ dùng tạm đối tượng trong thân phương thức (tham số, biến cục bộ, giá trị trả về, ngoại lệ). | `RuleEngine ..> CombatPreview`; `MoveValidator ..> MovePreview / InvalidMoveException`; `ISkill ..> SkillPreview`; `IAIStrategy ..> AIAction`; `ScoreCalculator ..> ScoreBreakdown`; `UnitFactory ..> Unit / ISkill`; `JsonLevelLoader ..> InvalidLevelDataException`; `JsonSaveStorage ..> SaveCorruptedException`; `GameBootstrap ..> TurnManager / BattleController`. |
+| 5 | **Association** (Liên kết trường) | `-->` | Lớp giữ tham chiếu `private` field để cộng tác lâu dài, **không sở hữu vòng đời**. | `HexTile --> "0..1" Unit : _occupant`; `HexTile --> "0..1" DefenseStructure : _defenseStructure`; `TurnManager --> BattleSession / RuleEngine / MoveValidator / IPathfinder / VictoryEvaluator / ScoreCalculator`; `HighScoreService --> ISaveStorage`; `BattleController / BattleCommandDispatcher / BattleInputRouter --> {IInputProvider, TurnManager, RuleEngine, IPathfinder, MoveValidator, ISaveStorage}`; `CampaignProgressionService --> ICampaignProfileStorage`; `SaveSlotCoordinator --> ISaveSlotStorage`. |
+| 6 | **Dependency** (Phụ thuộc tạm thời) | `..>` | Lớp chỉ dùng tạm đối tượng trong thân phương thức (tham số, biến cục bộ, giá trị trả về, ngoại lệ). | `RuleEngine ..> CombatPreview`; `MoveValidator ..> MovePreview / InvalidMoveException`; `ISkill ..> SkillPreview`; `IAIStrategy ..> AIAction`; `ScoreCalculator ..> ScoreBreakdown`; `UnitFactory ..> Unit / ISkill`; `JsonLevelLoader ..> InvalidLevelDataException`; `JsonSaveStorage ..> SaveCorruptedException`; `GameBootstrap ..> JsonBalanceLoader / JsonLevelLoader / JsonSaveStorage : <<injects string path>>`; `GameBootstrap ..> TurnManager / BattleController : <<wires DI>>`. |
 
 ### 2.3. Phân tích Đánh đổi chọn `abstract class` vs `interface` (W)
 
@@ -169,13 +182,19 @@ Loại bỏ toàn bộ DTO JSON rỗng (`*Dto`) và Enum $\le 2$ giá trị (`Fa
 
 ## Phần 3 — Sơ đồ Hành vi Động ($\ge 2$ Sơ đồ PlantUML)
 
-### 3.1. Sơ đồ Tuần tự — `docs/uml/sequence_turn_action.puml`
+### 3.1. Sơ đồ Tuần tự — [docs/uml/sequence_turn_action.puml](uml/sequence_turn_action.puml) ([PNG](uml/sequence_turn_action.png) | [SVG](uml/sequence_turn_action.svg))
+
+![Sơ đồ Tuần tự hành động theo lượt — IronHex: Tactical Siege](uml/sequence_turn_action.png)
+
 Mô tả trọn vẹn chu trình `Input → Validate → Apply → Resolve → Notify` qua cả 3 tầng (`App` → `Core` → `App`):
 1. **Di chuyển (`Move`):** `MoveValidator.ValidateMove` (qua `EvaluateMove -> MovePreview`) xác thực `PlayerPhase`, `!HasActed`, `RemainingMovePoints > 0`, và `IPathfinder.GetReachableTiles()`; nhánh sai ném `InvalidMoveException` (phân biệt rõ thiếu MP, hết MP, vật cản, lối bị chặn, Thành trì còn sống) không làm biến đổi trạng thái; nhánh đúng cập nhật `HexGrid`/`Unit` (`_remainingMovePoints -= moveCost`) và phát `OnUnitMoved` (cho phép tiếp tục đi bước kế tiếp nếu vẫn còn MP).
 2. **Tấn công (`Attack`), Công thành (`ResolveAttackOnDefenseStructure`) hoặc Kỹ năng (`UseSkill` / `UseTacticalSkill`):** `RuleEngine` lắp chuỗi **7 Decorators** đúng thứ tự (`Base → RemainingMpAttack → AttackBuff → Triangle → Terrain → [Flanking] → GuardShield → [CounterAttack]` nếu phản công), kiểm tra khiên `GuardSkill` (`RemainingBlocks > 0` chặn `0 dmg`), tiêu hao `AttackBoost` sau đòn đánh, kích hoạt khóa 1 chiều Pha 2 cho `BossUnit` nếu `CurrentHp * 2 <= MaxHp`, và chỉ kích hoạt phản công khi `Dist == 1 && target.IsAlive && target.CanMeleeCounter`. Ở màn `Defense`, địch có thể đánh `DefenseStructure` qua `RuleEngine.ResolveAttackOnDefenseStructure()`.
 3. **Đánh giá Thắng/Thua (`R10`), Chuyển pha & Cooldown Ready:** `VictoryEvaluator.Evaluate(...)` ưu tiên `AlivePlayers == 0 → Defeat` và `DefenseStructure.IsDestroyed → Defeat` trước `Victory`; khi kết thúc `EnemyPhase`, đầu `PlayerPhase` tiếp theo gọi `TickTurnStartAndCollectReadySkills()` / `TickPlayerTacticalSkillCooldownsAndCollectReady()` ghi vào `RecentlyReadySkillKeys` để `BattleView`, `HudView` & `AudioController` phát sáng vàng + chime thông báo.
 
-### 3.2. Sơ đồ Máy Trạng thái — `docs/uml/state_machine.puml`
+### 3.2. Sơ đồ Máy Trạng thái — [docs/uml/state_machine.puml](uml/state_machine.puml) ([PNG](uml/state_machine.png) | [SVG](uml/state_machine.svg))
+
+![Sơ đồ Máy Trạng thái — IronHex: Tactical Siege](uml/state_machine.png)
+
 Gồm 2 máy trạng thái kết hợp chuẩn nhãn `Event [Guard] / Action`:
 1. **Vòng đời Trận đấu:** `MainMenu` (kèm Logo & `"Tiếp tục (Màn X)"`) → `SquadPrepMenu` (bắt đầu trống `0/N` slot) → `ActiveBattle` (`DeploymentPhase` chỉ chấp nhận `RepositionDeployment` trong 2 cột đầu `col < 2` và `ConfirmDeployment`; `PlayerPhase` ↔ `EnemyPhase` ↔ `RoundResolution`, cùng trạng thái `Paused` khóa thao tác bàn cờ & bật *Pause Ducking*) → `Victory` / `Defeat` (`<<Terminal>>` khóa vĩnh viễn mọi lệnh chiến đấu).
 2. **Vòng đời Đơn vị & Chuyển pha Boss:** `Ready` → `Moved` (vẫn có thể tiếp tục di chuyển chừng nào `RemainingMovePoints > 0 && !HasActed`) → `Acted` (riêng `AttackBuffSkill` giữ chưa `HasActed` để đánh tiếp trong lượt) → `Defeated` (`<<Terminal>>`). `BossUnit` chuyển 1 chiều từ `Phase1_Breaker` sang `Phase2_EnragedFortress` tại `CurrentHp > 0 && CurrentHp * 2 <= MaxHp` (`<= 140/280` gốc; Màn 7: `<= 147/294`).
@@ -225,7 +244,9 @@ Dự án cài đặt và **thực sự gọi trong luồng chạy chính** **5 m
 
 ## Phần 5 — Đặc tả Schema JSON & Ma trận Kiểm chứng Toàn vẹn (`R12`)
 
-- **Đường dẫn tương đối chuẩn Windows `.exe`:** Config & 7 màn chơi nằm tại `Application.streamingAssetsPath` (`config/balance.json` [kèm `difficulties` với `scoreMultiplier` & `defenseObjective`], `levels/level_01..07.json`); hồ sơ chiến dịch (`campaign_profile.json` gồm `playerName`, `unlockedLevelIndex`, `difficulty`, `hasCompletedSquadPrepTutorial`, `hasCompletedBattleTutorial`), **5 ô lưu đặt tên** (`saves/save_slot_1..5.json` gồm `difficulty` & `defenseStructure`) & HighScores Top 10 riêng cho từng màn (`highscores.json` `schemaVersion: "2.0"` lưu kèm `difficulty`, tự di trú `v1.0`) nằm tại `Application.persistentDataPath`.
+- **Đường dẫn tương đối chuẩn Windows `.exe` (DI từ `App` → `Data`):** Tầng `Data` (`noEngineReferences: true`) hoàn toàn không gọi API `UnityEngine.Application`; tại Composition Root (`GameBootstrap` ở tầng `App`), `Application.streamingAssetsPath` và `Application.persistentDataPath` được đọc và tiêm xuống dạng chuỗi đường dẫn (`string`) cho `JsonBalanceLoader`, `JsonLevelLoader` và `JsonSaveStorage`:
+  - Config & 7 màn chơi (`streamingAssetsRoot`): `config/balance.json` (kèm `difficulties` với `scoreMultiplier` & `defenseObjective`), `levels/level_01..07.json`.
+  - Dữ liệu bền vững (`persistentDataRoot`): `campaign_profile.json` (`playerName`, `unlockedLevelIndex`, `difficulty`, `hasCompletedSquadPrepTutorial`, `hasCompletedBattleTutorial`), **5 ô lưu đặt tên** (`saves/save_slot_1..5.json` gồm `difficulty` & `defenseStructure`) & HighScores Top 10 riêng cho từng màn (`highscores.json` `schemaVersion: "2.0"` lưu kèm `difficulty`, tự di trú `v1.0`).
 - **Tóm tắt 7 màn chơi hiện hành (không giới hạn lượt tối đa):** `level_01` (`11×8`, 4 slot, `Elimination`, 4 địch) → `level_02` (`12×8`, 4 slot, `Elimination`, 5 địch) → `level_03` (`12×9`, 5 slot, `Elimination`, 6 địch) → `level_04` (`13×9`, 5 slot, `Elimination`, 7 địch) → `level_05` (`13×10`, 5 slot, `Defense` bảo vệ `Cổng Thành Phía Bắc` `(0,4)` `260 HP / 10 DEF` & diệt hết địch, 7 địch) → `level_06` (`14×10`, 6 slot, `Defense` bảo vệ `Pháo Đài Trung Tâm` `(1,5)` `320 HP / 12 DEF` & diệt hết địch, 9 địch) → `level_07` (`15×11`, 6 slot, `BossKill B01`, 7 địch).
 - **Ma trận Ngoại lệ (0 `catch {}` rỗng):**
   - Lỗi `balance.json` hoặc `level_01..07.json` (sai cú pháp, thiếu trường, `MaxHp <= 0`, `Def < 0`, tọa độ ngoài lưới, quân/Thành trì trên `Obstacle`, thiếu `defensePoint`/`Boss`) → ném **`InvalidLevelDataException`**.
@@ -238,9 +259,9 @@ Dự án cài đặt và **thực sự gọi trong luồng chạy chính** **5 m
 
 | Mã Checklist | Yêu cầu Tiêu chí MI4090 | Mức đáp ứng thực tế | Vị trí minh chứng | Trạng thái |
 | :---: | :--- | :--- | :--- | :---: |
-| **`4.1`** | Kiến trúc phân tầng (`Core` / `Data` / `App`) & `Core` thuần C# 100% (`noEngineReferences: true`), 0 luật trong `Update()` | 3 `.asmdef` tách biệt, 0 `UnityEngine` trong `Core`, 0 circular dependency, có phân tích đánh đổi W. | `Assets/Scripts/*/*.asmdef`; Phần **1** | **Đạt (100%)** |
-| **`4.2`** | DIP, ISP & Constructor DI (0 Singleton toàn cục cho Core) | 11 interface gọn theo ISP trong `Core` + `ISaveSlotStorage` ở `Data` (12 tổng); lắp ráp Constructor DI tại `GameBootstrap`; đầy đủ `Fakes/` cho test. | `Assets/Scripts/Core/Interfaces/`; `SaveSlotModels.cs`; `GameBootstrap.cs`; Phần **1.2–1.3** | **Đạt (100%)** |
-| **`4.3`** | Sơ đồ Lớp UML ($\ge 15$ lớp thực chất) & đủ 6 quan hệ UML + phân tích `abstract` vs `interface` | 50+ lớp/VO thực chất trong `Core` (63+ toàn hệ thống) + **14 Enum giàu nghĩa**, đủ 6 quan hệ UML chính xác vòng đời, khớp 100% code. | `docs/uml/class_diagram.puml`; Phần **2** | **Đạt (100%)** |
+| **`4.1`** | Kiến trúc phân tầng (`Core` / `Data` / `App`), `Core` & `Data` thuần C# (`noEngineReferences: true`), 0 luật trong `Update()`, `App` đạt SRP | 3 `.asmdef` tách biệt, 0 `UnityEngine` trong `Core` và `Data` (`noEngineReferences: true`), `GameBootstrap`/`BattleController`/`HudView` tách SRP rõ ràng, 0 circular dependency, có phân tích đánh đổi W. | `Assets/Scripts/*/*.asmdef`; `Bootstrap/`, `View/Presenters/`; Phần **1** | **Đạt (100%)** |
+| **`4.2`** | DIP, ISP & Constructor DI (0 Singleton toàn cục cho Core) | 11 interface gọn theo ISP trong `Core` + `ISaveSlotStorage` ở `Data` (12 tổng); `GameBootstrap` tiêm `string` path xuống `Data` & lắp Constructor DI toàn đồ thị; đầy đủ `Fakes/` cho test. | `Assets/Scripts/Core/Interfaces/`; `SaveSlotModels.cs`; `GameBootstrap.cs`; Phần **1.1–1.3** | **Đạt (100%)** |
+| **`4.3`** | Sơ đồ Lớp UML ($\ge 15$ lớp thực chất) & đủ 6 quan hệ UML + phân tích `abstract` vs `interface` | 50+ lớp/VO thực chất trong `Core` (80+ toàn hệ thống gồm `Data` & 27 lớp runtime `App` SRP) + **14 Enum giàu nghĩa**, đủ 6 quan hệ UML chính xác vòng đời, xuất đủ `.png`/`.svg`. | [class_diagram.puml](uml/class_diagram.puml) ([PNG](uml/class_diagram.png) \| [SVG](uml/class_diagram.svg)); Phần **2** | **Đạt (100%)** |
 | **`4.4`** | Đóng gói, Bất biến miền, Đa hình & LSP (0 `is/as` downcast, 0 `override` rỗng) | 100% field `private`, bảo vệ bất biến trên mọi Entity (gồm `DefenseStructure` & `CampaignProfile`), chỉ trả `IReadOnlyList`/`IReadOnlyDictionary`, 0 downcast, 0 `override` rỗng. | `Assets/Scripts/Core/Entities/`; Phần **2.4** | **Đạt (100%)** |
-| **`4.5`** | Sơ đồ Hành vi Động ($\ge 2$ sơ đồ PlantUML: Sequence + State Machine) | 2 sơ đồ PlantUML chi tiết có `Event [Guard] / Action`, trạng thái bị vô hiệu/cấm, Cooldown Ready, Công thành Thành trì và chuyển pha Boss 1 chiều. | `docs/uml/sequence_turn_action.puml`; `docs/uml/state_machine.puml`; Phần **3** | **Đạt (100%)** |
+| **`4.5`** | Sơ đồ Hành vi Động ($\ge 2$ sơ đồ PlantUML: Sequence + State Machine) | 2 sơ đồ PlantUML chi tiết + bản xuất `.png`/`.svg` có `Event [Guard] / Action`, trạng thái bị vô hiệu/cấm, Cooldown Ready, Công thành Thành trì và chuyển pha Boss 1 chiều. | [sequence_turn_action.puml](uml/sequence_turn_action.puml), [state_machine.puml](uml/state_machine.puml) (+ `.png`/`.svg`); Phần **3** | **Đạt (100%)** |
 | **`4.6`** | Design Pattern GoF ($\ge 3$ mẫu thuộc $\ge 2$ nhóm) kèm Role, Runtime, Live OCP & $\ge 2$ đánh đổi (W) | **5 mẫu GoF thuộc đủ 3 nhóm** (Strategy, Template Method, Decorator [7], Observer, Factory) đều chạy thật trong luồng chính. | `Assets/Scripts/Core/Patterns/`, `AI/`, `Rules/`; Phần **4** | **Đạt (100%)** |

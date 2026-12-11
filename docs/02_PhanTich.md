@@ -43,7 +43,9 @@ flowchart TD
 
 ### 1.2. Đặc tả chi tiết 7 Use Cases (`UC01`–`UC07`)
 
-> Sơ đồ Use Case PlantUML tương ứng đặt tại `docs/uml/usecase.puml` (3 Actor: `Player`, `AI System`, `Local Storage`; 7 Use Case chính `UC01`–`UC07` cùng các luồng `<<include>>` và `<<extend>>`).
+> Sơ đồ Use Case PlantUML tương ứng đặt tại [docs/uml/usecase.puml](uml/usecase.puml) — bản xuất ảnh: [usecase.png](uml/usecase.png) | [usecase.svg](uml/usecase.svg) (3 Actor: `Player`, `AI System`, `Local Storage`; 7 Use Case chính `UC01`–`UC07` cùng các luồng `<<include>>` và `<<extend>>`).
+
+![Sơ đồ Use Case — IronHex: Tactical Siege](uml/usecase.png)
 
 #### `UC01` — Điều hướng Menu chính & Cài đặt Hệ thống
 - **Tác nhân:** `Player`
