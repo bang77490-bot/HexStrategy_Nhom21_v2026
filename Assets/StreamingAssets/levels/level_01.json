@@ -7,9 +7,8 @@
   "gridHeight": 8,
   "maxSquadSlots": 4,
   "objectiveType": "Elimination",
-  "targetTurns": 0,
+  "objectiveDescription": "Tiêu diệt toàn bộ quân địch",
   "parTurns": 12,
-  "maxTurnLimit": 24,
   "baseClearScore": 500,
   "defensePoint": null,
   "playerSpawnTiles": [

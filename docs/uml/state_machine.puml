@@ -32,7 +32,7 @@ state "Vòng đời Trận đấu (Battle Lifecycle)" as BattleSM {
     }
 
     state EnemyPhase : Thực thi tuần tự IAIStrategy theo instanceId\nCHẶN lệnh PlayerCommand & CHẶN SaveGame
-    state RoundResolution : Kiểm tra mục tiêu Defense / MaxTurnLimit\nTăng CurrentRound += 1 & Tick TacticalSkill Cooldown
+    state RoundResolution : Kiểm tra điều kiện Thắng/Thua R10 (không còn MaxTurnLimit)\nTăng CurrentRound += 1 & Tick TacticalSkill Cooldown
 
     state Paused : Bật Pause Overlay\nKHÓA toàn bộ lệnh bàn cờ & giảm nhẹ BGM\n(Resume / Save[PlayerPhase] / Restart / SquadPrep / Quit)
 
@@ -65,8 +65,8 @@ state "Vòng đời Trận đấu (Battle Lifecycle)" as BattleSM {
   SquadPrepMenu --> MainMenu : ClickBack
 
   ActiveBattle --> Defeat : ResolveStep [AlivePlayers == 0]\n/ SetPhase(Defeat); Notify(OnBattleEnded)
-  ActiveBattle --> Victory : ResolveStep [AlivePlayers > 0 && ObjectiveMet]\n/ SetPhase(Victory); CalcScore(); Notify(OnBattleEnded)
-  ActiveBattle --> Defeat : ResolveStep [DefenseKeep.IsDestroyed || (EndOfEnemyPhase && Round >= MaxTurnLimit)]\n/ SetPhase(Defeat); Notify(OnBattleEnded)
+  ActiveBattle --> Victory : ResolveStep [AlivePlayers > 0 && (Elimination/BossKill met || (Defense && EnemyCount == 0 && KeepHP > 0))]\n/ SetPhase(Victory); CalcScore(); Notify(OnBattleEnded)
+  ActiveBattle --> Defeat : ResolveStep [Objective == Defense && DefenseKeep.CurrentHp <= 0]\n/ SetPhase(Defeat); Notify(OnBattleEnded)
 
   Paused --> ActiveBattle : ClickRestart\n/ TeardownActiveBattle(); BuildBattleController()
   Paused --> SquadPrepMenu : ClickReturnToSquadPrep\n/ TeardownActiveBattle(); OpenSquadPrep()
@@ -102,7 +102,7 @@ state "Vòng đời Đơn vị & Pha Boss (Unit & Boss Phase)" as UnitSM {
     Ready --> Acted : Attack / UseSkill[EndsCasterTurn] / Wait [ValidTarget]\n/ ApplyAction(); MarkActed()
     Moved --> Acted : Attack / UseSkill[EndsCasterTurn] / Wait [ValidTarget]\n/ ApplyAction(); MarkActed()
     Acted --> Acted : Move / Attack / Skill [FORBIDDEN: HasActed == true]\n/ Throw InvalidMoveException
-    Acted --> Ready : OwnerPhaseStarted [IsAlive]\n/ TickTurnStart() (Reset MP tối đa, -1 Cooldown, -1 Buff)
+    Acted --> Ready : OwnerPhaseStarted [IsAlive]\n/ TickTurnStart() (RemainingMP = max(0, MovePoints - PendingMpPenalty); Reset PendingMpPenalty = 0; -1 Cooldown; -1 Buff)
 
     Ready --> Defeated : TakeDamage [CurrentHp == 0]\n/ RemoveFromGrid(); Notify(OnUnitDefeated)
     Moved --> Defeated : TakeDamage [CurrentHp == 0]\n/ RemoveFromGrid(); Notify(OnUnitDefeated)

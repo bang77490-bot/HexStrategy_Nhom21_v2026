@@ -89,9 +89,9 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             Assert.AreEqual(5, balance.GetSkillConfig("StoneBarrageSkill").CooldownTurns);
             Assert.AreEqual(4, balance.GetSkillConfig("FireArrowVolleySkill").CooldownTurns);
 
-            // Assert — Verify 7 harder levels with extended maxTurnLimit, tougher Defense stages, first-2-row spawns & 100% connectivity
+            // Assert — Verify 7 harder levels (no turn-limit defeat), Defense keeps, ParTurns, first-2-row spawns & 100% connectivity
             int[] expectedSlots = { 4, 4, 5, 5, 5, 6, 6 };
-            int[] expectedMaxTurns = { 24, 26, 30, 32, 14, 16, 38 };
+            int[] expectedParTurns = { 12, 14, 16, 18, 10, 12, 22 };
             int[] expectedMinEnemies = { 4, 5, 6, 7, 7, 9, 7 };
 
             Assert.AreEqual(7, levels.Count);
@@ -100,22 +100,22 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             Assert.AreEqual(15, levels[6].GridWidth);
             Assert.AreEqual(11, levels[6].GridHeight);
 
-            // Defense levels (level_05 & level_06) require extended hold turns (10 & 12) and stationary Keep objectives
+            // Defense levels (level_05 & level_06) use Keep destruction vs full enemy elimination
             Assert.AreEqual(ObjectiveType.Defense, levels[4].ObjectiveType);
-            Assert.AreEqual(10, levels[4].TargetTurns);
             Assert.AreEqual(new HexCoord(0, 4), levels[4].DefensePoint);
             Assert.IsNotNull(levels[4].DefenseObjective);
             Assert.AreEqual("Cổng Thành Phía Bắc", levels[4].DefenseObjective.Name);
             Assert.AreEqual(260, levels[4].DefenseObjective.MaxHp);
             Assert.AreEqual(10, levels[4].DefenseObjective.Def);
+            Assert.That(levels[4].ObjectiveDescription, Does.Contain("diệt hết địch"));
 
             Assert.AreEqual(ObjectiveType.Defense, levels[5].ObjectiveType);
-            Assert.AreEqual(12, levels[5].TargetTurns);
             Assert.AreEqual(new HexCoord(1, 5), levels[5].DefensePoint);
             Assert.IsNotNull(levels[5].DefenseObjective);
             Assert.AreEqual("Pháo Đài Trung Tâm", levels[5].DefenseObjective.Name);
             Assert.AreEqual(320, levels[5].DefenseObjective.MaxHp);
             Assert.AreEqual(12, levels[5].DefenseObjective.Def);
+            Assert.That(levels[5].ObjectiveDescription, Does.Contain("diệt hết địch"));
 
             int eliminationCount = 0;
             int defenseCount = 0;
@@ -127,7 +127,8 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
                 LevelDefinition lvl = levels[i];
                 Assert.AreEqual(i + 1, lvl.LevelIndex);
                 Assert.AreEqual(expectedSlots[i], lvl.MaxSquadSlots, $"Unexpected maxSquadSlots on {lvl.LevelId}.");
-                Assert.AreEqual(expectedMaxTurns[i], lvl.MaxTurnLimit, $"Unexpected maxTurnLimit on {lvl.LevelId}.");
+                Assert.AreEqual(expectedParTurns[i], lvl.ParTurns, $"Unexpected parTurns on {lvl.LevelId}.");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(lvl.ObjectiveDescription), $"Missing objectiveDescription on {lvl.LevelId}.");
                 Assert.GreaterOrEqual(lvl.Enemies.Count, expectedMinEnemies[i], $"Too few enemies on {lvl.LevelId}.");
 
                 int area = lvl.GridWidth * lvl.GridHeight;
@@ -914,10 +915,12 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
         }
 
         [Test]
-        public void SaveLoadRoundTrip_PreservesLanceMovePenaltyDebuffAcrossTurnsAndPlayerName()
+        public void SaveLoadRoundTrip_PreservesLancePendingMpPenaltyAcrossTurnsAndReplayResetsCleanly()
         {
-            // Arrange — Player Lance casts PiercingThrustSkill on Enemy Sword (3 MP) -> pending -1 MP for next turn.
-            // Save while pending, reload, verify pending survives; tick enemy turn -> active -1 MP (2 MP); save & reload again -> still 2 MP!
+            // Arrange — Player Lance casts PiercingThrustSkill on Enemy Sword (3 MP) -> PendingMpPenalty == 1.
+            // Save while pending across slots, reload preserves PendingMpPenalty;
+            // tick Enemy's next turn -> RemainingMovePoints = 2, MaxMP = 3 (immutable), PendingMpPenalty = 0 immediately;
+            // save & reload again -> still 2/3 MP; tick next turn -> full 3/3 MP restored; Clean Replay starts at 3/3 & 0 penalty.
             var balanceLoader = new JsonBalanceLoader(_streamingAssetsRoot);
             var levelLoader = new JsonLevelLoader(_streamingAssetsRoot);
             BalanceConfig balance = balanceLoader.LoadBalanceConfig();
@@ -935,37 +938,56 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
 
             lance.GetSkillById("PiercingThrustSkill").Execute(session, lance, enemySword.Position);
 
-            // Act 1 — Save & reload while -1 MP debuff is PENDING next turn
+            // Act 1 — Save & reload while PendingMpPenalty == 1 (slot 1 and slot 5 to verify 5-slot support)
             BattleSnapshot snapPending = session.CreateSnapshot(1, 0, playerName: "Lý Thường Kiệt");
             storage.SaveBattleToSlot(1, snapPending, "Lance Pending Debuff");
+            storage.SaveBattleToSlot(5, snapPending, "Lance Pending Slot5");
             SaveSlotInfo slotInfo = new JsonSaveStorage(_tempPersistentDir).GetSaveSlotInfo(1);
-            BattleSnapshot loadedPending = new JsonSaveStorage(_tempPersistentDir).LoadBattleFromSlot(1);
+            BattleSnapshot loadedPending = new JsonSaveStorage(_tempPersistentDir).LoadBattleFromSlot(5);
             BattleSession restoredPending = BattleSession.FromSnapshot(level1, balance, loadedPending, factory);
             Unit restoredEnemyPending = restoredPending.GetUnitById("E01");
+            int pendingAfterReload = restoredEnemyPending.PendingMpPenalty;
+            int maxMpWhilePending = restoredEnemyPending.MovePoints;
 
-            // Act 2 — Enemy turn starts -> pending flips to active (-1 MP -> 2/2 effective MP); save & reload while ACTIVE
+            // Act 2 — Enemy's next turn starts -> RemainingMovePoints drops 3 -> 2, PendingMpPenalty immediately resets to 0, MovePoints stays 3
             restoredEnemyPending.TickTurnStart();
-            int effectiveMpWhileActive = restoredEnemyPending.GetEffectiveMovePoints();
-            int remainingMpWhileActive = restoredEnemyPending.RemainingMovePoints;
+            int remainingMpOnPenalizedTurn = restoredEnemyPending.RemainingMovePoints;
+            int maxMpOnPenalizedTurn = restoredEnemyPending.MovePoints;
+            int pendingAfterFirstTick = restoredEnemyPending.PendingMpPenalty;
 
             BattleSnapshot snapActive = restoredPending.CreateSnapshot(1, 0, playerName: "Lý Thường Kiệt");
-            storage.SaveBattleToSlot(2, snapActive, "Lance Active Debuff");
-            BattleSnapshot loadedActive = new JsonSaveStorage(_tempPersistentDir).LoadBattleFromSlot(2);
-            BattleSession restoredActive = BattleSession.FromSnapshot(level1, balance, loadedActive, factory);
-            Unit restoredEnemyActive = restoredActive.GetUnitById("E01");
+            storage.SaveBattleToSlot(2, snapActive, "Lance Penalized Turn");
+            BattleSnapshot loadedPenalized = new JsonSaveStorage(_tempPersistentDir).LoadBattleFromSlot(2);
+            BattleSession restoredPenalized = BattleSession.FromSnapshot(level1, balance, loadedPenalized, factory);
+            Unit restoredEnemyAfterSecondReload = restoredPenalized.GetUnitById("E01");
+            int remainingMpAfterSecondReload = restoredEnemyAfterSecondReload.RemainingMovePoints;
+            int maxMpAfterSecondReload = restoredEnemyAfterSecondReload.MovePoints;
+            int pendingAfterSecondReload = restoredEnemyAfterSecondReload.PendingMpPenalty;
 
-            // Act 3 — Next turn after that -> debuff expires -> full 3 MP restored
-            restoredEnemyActive.TickTurnStart();
+            // Act 3 — Turn after penalized turn -> restores full 3/3 MovePoints; Replay creates clean enemy at 3/3 & 0 penalty
+            restoredEnemyAfterSecondReload.TickTurnStart();
+            Unit replayFreshEnemy = factory.CreateUnit("E01", Faction.Enemy, UnitClass.Sword, new HexCoord(2, 2), AIType.Aggressive);
 
             // Assert
             Assert.AreEqual("Lý Thường Kiệt", loadedPending.PlayerName);
             Assert.AreEqual("Lý Thường Kiệt", slotInfo.PlayerName);
-            Assert.AreEqual(1, restoredEnemyPending.GetActiveMovePointsPenalty()); // already ticked above
-            Assert.AreEqual(2, effectiveMpWhileActive);
-            Assert.AreEqual(2, remainingMpWhileActive);
-            Assert.AreEqual(3, restoredEnemyActive.GetEffectiveMovePoints());
-            Assert.AreEqual(3, restoredEnemyActive.RemainingMovePoints);
-            Assert.AreEqual(0, restoredEnemyActive.GetActiveMovePointsPenalty());
+            Assert.AreEqual(1, pendingAfterReload);
+            Assert.AreEqual(3, maxMpWhilePending);
+
+            Assert.AreEqual(2, remainingMpOnPenalizedTurn);
+            Assert.AreEqual(3, maxMpOnPenalizedTurn);
+            Assert.AreEqual(0, pendingAfterFirstTick);
+            Assert.AreEqual(2, remainingMpAfterSecondReload);
+            Assert.AreEqual(3, maxMpAfterSecondReload);
+            Assert.AreEqual(0, pendingAfterSecondReload);
+
+            Assert.AreEqual(3, restoredEnemyAfterSecondReload.MovePoints);
+            Assert.AreEqual(3, restoredEnemyAfterSecondReload.RemainingMovePoints);
+            Assert.AreEqual(0, restoredEnemyAfterSecondReload.PendingMpPenalty);
+
+            Assert.AreEqual(3, replayFreshEnemy.MovePoints);
+            Assert.AreEqual(3, replayFreshEnemy.RemainingMovePoints);
+            Assert.AreEqual(0, replayFreshEnemy.PendingMpPenalty);
         }
 
         [Test]
@@ -1478,6 +1500,115 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
         }
 
         [Test]
+        public void DifficultyModalUnlockCode_Code202418848UnlocksAll7LevelsPersistently_KeepsPopupOpenOnError_AndPreservesDifficultySelection()
+        {
+            // Arrange
+            GameObject canvas1 = CreateMinimalMainMenuCanvas("DiffUnlockCanvas1", out GameObject mainMenu1);
+            GameObject canvas2 = CreateMinimalMainMenuCanvas("DiffUnlockCanvas2", out GameObject mainMenu2);
+            var go1 = new GameObject("DiffUnlockBootstrap1");
+            var go2 = new GameObject("DiffUnlockBootstrap2");
+            try
+            {
+                BattleController bc1 = go1.AddComponent<BattleController>();
+                HudView hud1 = go1.AddComponent<HudView>();
+                GameBootstrap bootstrap1 = go1.AddComponent<GameBootstrap>();
+                var input1 = go1.AddComponent<HexStrategy.App.Input.UnityInputAdapter>();
+                SetPrivateField(hud1, "_mainMenuPanel", mainMenu1);
+                SetPrivateField(bootstrap1, "_battleController", bc1);
+                SetPrivateField(bootstrap1, "_inputAdapter", input1);
+                SetPrivateField(bootstrap1, "_hudView", hud1);
+                bootstrap1.BootstrapDependencies(_streamingAssetsRoot, _tempPersistentDir);
+                InvokeBindHudEvents(bootstrap1);
+                bootstrap1.OpenMainMenu();
+
+                // Act 1: Open DifficultyModalPanel -> default status empty when not all unlocked yet
+                hud1.MainMenuDifficultyButton.onClick.Invoke();
+                bool openedInitially = hud1.IsDifficultyModalOpen;
+                string initialFeedback = hud1.CurrentDifficultyModalUnlockCodeFeedback;
+
+                var unlockInput = (UnityEngine.UI.InputField)GetPrivateField(hud1, "_difficultyModalUnlockCodeInputField");
+                var unlockBtn = (UnityEngine.UI.Button)GetPrivateField(hud1, "_difficultyModalUnlockCodeButton");
+
+                // Act 2: Empty submit & invalid code submit via Enter keep modal open and show "Mã không hợp lệ!"
+                hud1.CurrentDifficultyModalUnlockCodeInput = "   ";
+                unlockBtn.onClick.Invoke();
+                bool stillOpenAfterEmpty = hud1.IsDifficultyModalOpen;
+                string feedbackAfterEmpty = hud1.CurrentDifficultyModalUnlockCodeFeedback;
+                int unlockedAfterEmpty = bootstrap1.UnlockedLevelIndex;
+
+                hud1.CurrentDifficultyModalUnlockCodeInput = "  12345  ";
+                unlockInput.onSubmit.Invoke(hud1.CurrentDifficultyModalUnlockCodeInput);
+                bool stillOpenAfterWrong = hud1.IsDifficultyModalOpen;
+                string feedbackAfterWrong = hud1.CurrentDifficultyModalUnlockCodeFeedback;
+                int unlockedAfterWrong = bootstrap1.UnlockedLevelIndex;
+
+                // Act 3: Valid code "  202418848  " unlocks all 7 levels persistently, updates feedback & MainMenu "Tiếp tục (Màn 7)"
+                hud1.CurrentDifficultyModalUnlockCodeInput = "  202418848  ";
+                unlockBtn.onClick.Invoke();
+                bool stillOpenAfterValid = hud1.IsDifficultyModalOpen;
+                string feedbackAfterValid = hud1.CurrentDifficultyModalUnlockCodeFeedback;
+                string inputAfterValid = hud1.CurrentDifficultyModalUnlockCodeInput;
+                int unlockedAfterValid = bootstrap1.UnlockedLevelIndex;
+
+                var continueCampaignBtn1 = (UnityEngine.UI.Button)GetPrivateField(hud1, "_continueCampaignButton");
+                string continueLabelAfterValid = GetButtonLabelText(continueCampaignBtn1);
+
+                // Act 4: Selecting DifficultyLevel.Hard from same modal still applies difficulty and closes popup cleanly
+                hud1.DifficultyModalButtons[2].onClick.Invoke();
+                bool closedAfterDifficultyPick = !hud1.IsDifficultyModalOpen;
+                DifficultyLevel difficultyAfterPick = bootstrap1.CurrentDifficulty;
+
+                // Act 5: Relaunch fresh GameBootstrap reading persisted campaign_profile.json -> modal reports already unlocked 7/7
+                BattleController bc2 = go2.AddComponent<BattleController>();
+                HudView hud2 = go2.AddComponent<HudView>();
+                GameBootstrap bootstrap2 = go2.AddComponent<GameBootstrap>();
+                var input2 = go2.AddComponent<HexStrategy.App.Input.UnityInputAdapter>();
+                SetPrivateField(hud2, "_mainMenuPanel", mainMenu2);
+                SetPrivateField(bootstrap2, "_battleController", bc2);
+                SetPrivateField(bootstrap2, "_inputAdapter", input2);
+                SetPrivateField(bootstrap2, "_hudView", hud2);
+                bootstrap2.BootstrapDependencies(_streamingAssetsRoot, _tempPersistentDir);
+                InvokeBindHudEvents(bootstrap2);
+                bootstrap2.OpenMainMenu();
+                hud2.MainMenuDifficultyButton.onClick.Invoke();
+                string reopenedFeedbackOnFreshLaunch = hud2.CurrentDifficultyModalUnlockCodeFeedback;
+
+                // Assert
+                Assert.IsTrue(openedInitially);
+                Assert.AreEqual(string.Empty, initialFeedback);
+                Assert.IsNotNull(unlockInput);
+                Assert.IsNotNull(unlockBtn);
+
+                Assert.IsTrue(stillOpenAfterEmpty);
+                Assert.AreEqual("Mã không hợp lệ!", feedbackAfterEmpty);
+                Assert.AreEqual(1, unlockedAfterEmpty);
+
+                Assert.IsTrue(stillOpenAfterWrong);
+                Assert.AreEqual("Mã không hợp lệ!", feedbackAfterWrong);
+                Assert.AreEqual(1, unlockedAfterWrong);
+
+                Assert.IsTrue(stillOpenAfterValid);
+                Assert.AreEqual("Đã mở khóa toàn bộ 7 màn chơi!", feedbackAfterValid);
+                Assert.AreEqual(string.Empty, inputAfterValid);
+                Assert.AreEqual(7, unlockedAfterValid);
+                Assert.AreEqual("Tiếp tục (Màn 7)", continueLabelAfterValid);
+
+                Assert.IsTrue(closedAfterDifficultyPick);
+                Assert.AreEqual(DifficultyLevel.Hard, difficultyAfterPick);
+
+                Assert.AreEqual(7, bootstrap2.UnlockedLevelIndex);
+                Assert.AreEqual("Đã mở khóa đủ 7/7 màn", reopenedFeedbackOnFreshLaunch);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go1);
+                UnityEngine.Object.DestroyImmediate(go2);
+                UnityEngine.Object.DestroyImmediate(canvas1);
+                UnityEngine.Object.DestroyImmediate(canvas2);
+            }
+        }
+
+        [Test]
         public void HighScoresPanel_TabOrderStaysFixedLeftToRightAndActiveTabHasHighContrastText()
         {
             // Arrange
@@ -1611,6 +1742,96 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             {
                 UnityEngine.Object.DestroyImmediate(hostGo);
                 UnityEngine.Object.DestroyImmediate(canvasGo);
+            }
+        }
+
+        [Test]
+        public void SaveLoad_RejectsNegativePendingMpPenalty_AndMigratesLegacyPendingMovePenaltyBuff()
+        {
+            // Arrange
+            var storage = new JsonSaveStorage(_tempPersistentDir);
+            const string negativePenaltySave = @"{
+              ""schemaVersion"": ""1.0"",
+              ""savedAt"": ""2026-12-10T10:00:00Z"",
+              ""levelId"": ""level_01"",
+              ""unlockedLevelIndex"": 1,
+              ""campaignTotalScore"": 0,
+              ""currentRound"": 2,
+              ""currentPhase"": ""PlayerPhase"",
+              ""battleMetrics"": { ""enemyKills"": 0, ""flankCount"": 0 },
+              ""units"": [{
+                ""instanceId"": ""P01"", ""faction"": ""Player"", ""unitClass"": ""Sword"", ""aiType"": null,
+                ""position"": { ""q"": 1, ""r"": 2 },
+                ""maxHp"": 105, ""currentHp"": 90, ""atk"": 23, ""def"": 8,
+                ""movePoints"": 3, ""remainingMovePoints"": 3, ""pendingMpPenalty"": -1,
+                ""hasMoved"": false, ""hasActed"": false, ""isEnragedPhase"": false,
+                ""skillStates"": [], ""activeBuffs"": []
+              }]
+            }";
+
+            const string legacyPendingSave = @"{
+              ""schemaVersion"": ""1.0"",
+              ""savedAt"": ""2026-12-10T10:00:00Z"",
+              ""levelId"": ""level_01"",
+              ""unlockedLevelIndex"": 1,
+              ""campaignTotalScore"": 0,
+              ""currentRound"": 2,
+              ""currentPhase"": ""PlayerPhase"",
+              ""battleMetrics"": { ""enemyKills"": 0, ""flankCount"": 0 },
+              ""units"": [{
+                ""instanceId"": ""P01"", ""faction"": ""Player"", ""unitClass"": ""Sword"", ""aiType"": null,
+                ""position"": { ""q"": 1, ""r"": 2 },
+                ""maxHp"": 105, ""currentHp"": 90, ""atk"": 23, ""def"": 8,
+                ""movePoints"": 3, ""remainingMovePoints"": 3,
+                ""hasMoved"": false, ""hasActed"": false, ""isEnragedPhase"": false,
+                ""skillStates"": [],
+                ""activeBuffs"": [{ ""buffType"": ""MovePenalty"", ""damageReduction"": 0.0, ""remainingRounds"": 1, ""movePointsPenalty"": 1, ""pendingNextTurn"": true }]
+              }]
+            }";
+
+            // Act
+            BattleSnapshot migratedSnapshot = storage.ParseAndValidateBattleSnapshot(legacyPendingSave);
+
+            // Assert
+            Assert.Throws<SaveCorruptedException>(() => storage.ParseAndValidateBattleSnapshot(negativePenaltySave));
+            Assert.AreEqual(1, migratedSnapshot.Units.Count);
+            Assert.AreEqual(1, migratedSnapshot.Units[0].PendingMpPenalty);
+            Assert.AreEqual(0, migratedSnapshot.Units[0].ActiveBuffs.Count);
+        }
+
+        [Test]
+        public void SquadPrepSummary_All7Levels_FormatsExactThreeConciseLinesWithoutTurnLimitsOrOverflowText()
+        {
+            // Arrange
+            var levelLoader = new JsonLevelLoader(_streamingAssetsRoot);
+            IReadOnlyList<LevelDefinition> levels = levelLoader.LoadAllLevels();
+
+            // Act & Assert
+            Assert.AreEqual(7, levels.Count);
+            for (int i = 0; i < levels.Count; i++)
+            {
+                LevelDefinition level = levels[i];
+                string summary = HudView.FormatSquadPrepSummary(level, unlockedLevelIndex: 7);
+                string[] lines = summary.Split('\n');
+
+                Assert.AreEqual(3, lines.Length, $"Expected exactly 3 lines for {level.LevelId}, got:\n{summary}");
+                Assert.That(lines[0], Does.StartWith($"Màn {level.LevelIndex}/7: {level.Title}"));
+                Assert.That(lines[1], Does.StartWith("Mục tiêu: "));
+                Assert.AreEqual($"Bản đồ: {level.GridWidth}x{level.GridHeight} | Lượt chuẩn: {level.ParTurns}", lines[2]);
+
+                Assert.IsFalse(summary.Contains("Tối đa", StringComparison.Ordinal));
+                Assert.IsFalse(summary.Contains("Đã mở khóa", StringComparison.Ordinal));
+                Assert.IsFalse(summary.Contains("Đội hình đã chọn", StringComparison.Ordinal));
+                Assert.IsFalse(summary.Contains("Chỉ huy", StringComparison.Ordinal));
+                Assert.IsFalse(summary.Contains("lượt)", StringComparison.Ordinal));
+
+                if (level.ObjectiveType == ObjectiveType.Defense)
+                {
+                    Assert.That(lines[1], Does.Contain(level.DefenseObjective.Name));
+                    Assert.That(lines[1], Does.Contain($"{level.DefenseObjective.MaxHp} HP"));
+                    Assert.That(lines[1], Does.Contain($"{level.DefenseObjective.Def} DEF"));
+                    Assert.That(lines[1], Does.Contain("& diệt hết địch"));
+                }
             }
         }
 

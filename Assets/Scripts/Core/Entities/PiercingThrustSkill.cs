@@ -162,12 +162,7 @@ namespace HexStrategy.Core.Entities
                 }
                 else if (!defeated && _movePointsPenalty > 0)
                 {
-                    target.ApplyBuff(new StatusBuff(
-                        BuffType.MovePenalty,
-                        damageReduction: 0f,
-                        remainingRounds: _penaltyDurationRounds,
-                        movePointsPenalty: _movePointsPenalty,
-                        pendingNextTurn: true));
+                    target.ApplyPendingMpPenalty(_movePointsPenalty);
                 }
 
                 totalDamage += dmg;

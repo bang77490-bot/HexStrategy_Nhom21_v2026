@@ -7,9 +7,8 @@
   "gridHeight": 11,
   "maxSquadSlots": 6,
   "objectiveType": "BossKill",
-  "targetTurns": 0,
+  "objectiveDescription": "Hạ gục Thủ lĩnh Công thành (Boss)",
   "parTurns": 22,
-  "maxTurnLimit": 38,
   "baseClearScore": 1500,
   "defensePoint": null,
   "playerSpawnTiles": [

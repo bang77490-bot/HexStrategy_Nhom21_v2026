@@ -284,7 +284,6 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       Guarding
       AttackBoost
       DamageImmunity
-      MovePenalty
     }
 
     class StatusBuff {
@@ -292,15 +291,12 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       - _damageReduction : float
       - _defenseBonus : int
       - _attackBonusMultiplier : float
-      - _movePointsPenalty : int
       - _remainingRounds : int
       - _consumeOnAttack : bool
-      - _pendingNextTurn : bool
       - _remainingBlocks : int
       + HasDamageBlock : bool
       + IsExpired : bool
       + GrantsDamageImmunity : bool
-      + MovePointsPenalty : int
       + TickRound() : void
       + TryConsumeHitBlock() : bool
     }
@@ -427,6 +423,7 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       - _def : int
       - _movePoints : int
       - _remainingMovePoints : int
+      - _pendingMpPenalty : int
       - _minRange : int
       - _maxRange : int
       - _hasMoved : bool
@@ -435,6 +432,9 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       - _skills : List<ISkill>
       - _activeBuffs : List<StatusBuff>
       + IsAlive : bool
+      + MovePoints : int
+      + RemainingMovePoints : int
+      + PendingMpPenalty : int
       + CanMoveMore : bool
       + CanMeleeCounter : bool
       + IsEnragedPhase : bool
@@ -446,6 +446,7 @@ package "HexStrategy.Core (Pure C# — 0 UnityEngine)" #F4F9FD {
       + ForceDisplaceTo(destination : HexCoord) : void
       + GetEffectiveMaxRange(terrain : TerrainType) : int
       + ApplyBuff(buff : StatusBuff) : void
+      + ApplyPendingMpPenalty(penaltyAmount : int) : void
       + TryConsumeDamageBlock() : bool
       + GetTotalDamageReduction() : float
       + GetTotalDefenseBonus() : int
@@ -825,6 +826,7 @@ package "HexStrategy.App (Unity Thin Adapters)" #F5EEF8 {
     + ShowHighScoresByLevel(scoresByLevel : IReadOnlyDictionary<string, IReadOnlyList<HighScoreEntry>>, initialLevelIndex : int) : void
     + SelectHighScoreTab(levelIndex : int) : void
     + {static} FormatVictorySummary(breakdown : ScoreBreakdown) : string
+    + {static} FormatSquadPrepSummary(level : LevelDefinition, unlockedLevelIndex : int) : string
   }
 
   class Level1TutorialView {

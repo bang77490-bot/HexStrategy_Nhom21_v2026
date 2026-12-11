@@ -7,9 +7,8 @@
   "gridHeight": 10,
   "maxSquadSlots": 6,
   "objectiveType": "Defense",
-  "targetTurns": 12,
+  "objectiveDescription": "Bảo vệ Pháo Đài Trung Tâm (320 HP, 12 DEF) & diệt hết địch",
   "parTurns": 12,
-  "maxTurnLimit": 16,
   "baseClearScore": 1000,
   "defensePoint": { "q": 1, "r": 5 },
   "defenseObjective": {

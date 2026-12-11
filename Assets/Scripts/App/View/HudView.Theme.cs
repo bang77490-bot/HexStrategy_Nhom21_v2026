@@ -172,6 +172,7 @@ namespace HexStrategy.App.View
                 buttonName == "BtnPauseSquadPrep" ||
                 buttonName == "BtnReplay" ||
                 buttonName == "BtnConfirmUnlockCode" ||
+                buttonName == "BtnDifficultyModalUnlockCode" ||
                 buttonName == "BtnHighScoresBack" ||
                 buttonName.StartsWith("BtnAdd_", StringComparison.Ordinal))
             {
@@ -633,14 +634,14 @@ namespace HexStrategy.App.View
             }
         }
 
-        private static string FormatObjective(ObjectiveType objectiveType, int targetTurns)
+        public static string FormatObjective(ObjectiveType objectiveType)
         {
             switch (objectiveType)
             {
                 case ObjectiveType.Elimination:
-                    return "Tiêu diệt toàn bộ địch";
+                    return "Tiêu diệt toàn bộ quân địch";
                 case ObjectiveType.Defense:
-                    return $"Bảo vệ Thành trì ({targetTurns} lượt)";
+                    return "Bảo vệ Thành trì & diệt hết địch";
                 case ObjectiveType.BossKill:
                     return "Hạ gục Thủ lĩnh Công thành (Boss)";
                 default:

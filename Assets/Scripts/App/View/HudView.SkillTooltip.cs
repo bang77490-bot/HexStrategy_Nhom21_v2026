@@ -167,7 +167,7 @@ namespace HexStrategy.App.View
                     int mpPenalty = cfg != null ? cfg.MovePointsPenalty : 0;
                     title = $"ĐÂM XUYÊN — {ownerLabel} [2]";
                     body =
-                        $"<b>Tác dụng:</b> Đâm xuyên thẳng <b>{lineLen} ô liên tiếp</b> ({dmgPct}% ATK{noCounterNote}, dừng khi gặp Đá) và <b>trừ -{mpPenalty} MP</b> của địch trúng chiêu ở lượt sau.\n" +
+                        $"<b>Tác dụng:</b> Đâm xuyên thẳng <b>{lineLen} ô liên tiếp</b> ({dmgPct}% ATK{noCounterNote}, dừng khi gặp Đá) và <b>trừ -{mpPenalty} MP</b> của địch trúng chiêu trong đúng 1 lượt sau (không giảm Max MP).\n" +
                         $"<b>Phạm vi:</b> Đường thẳng {lineLen} ô  |  <b>Hồi chiêu:</b> {cooldownTurns} lượt";
                     break;
                 }

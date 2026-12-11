@@ -485,7 +485,7 @@ namespace HexStrategy.App.View
 
             for (int i = 0; i < allies.Count; i++)
             {
-                int maxDist = Mathf.Max(1, allies[i].GetEffectiveMovePoints());
+                int maxDist = Mathf.Max(1, allies[i].MovePoints);
                 if (allies[i].Position.DistanceTo(coord) <= maxDist)
                 {
                     return true;

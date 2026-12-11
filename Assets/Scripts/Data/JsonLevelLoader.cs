@@ -141,10 +141,9 @@ namespace HexStrategy.Data
                 "objectiveType",
                 sourceName,
                 exFactory);
-            int targetTurns = JsonValidationHelper.RequireInt(root, "targetTurns", sourceName, exFactory);
             int parTurns = JsonValidationHelper.RequireInt(root, "parTurns", sourceName, exFactory);
-            int maxTurnLimit = JsonValidationHelper.RequireInt(root, "maxTurnLimit", sourceName, exFactory);
             int baseClearScore = JsonValidationHelper.RequireInt(root, "baseClearScore", sourceName, exFactory);
+            string objectiveDescription = JsonValidationHelper.OptionalString(root, "objectiveDescription", null, sourceName, exFactory);
 
             if (gridWidth < 5 || gridHeight < 5)
             {
@@ -245,15 +244,14 @@ namespace HexStrategy.Data
                 gridHeight,
                 maxSquadSlots,
                 objectiveType,
-                targetTurns,
                 parTurns,
-                maxTurnLimit,
                 baseClearScore,
                 defensePoint,
                 playerSpawnTiles,
                 specialTiles,
                 enemies,
-                defenseObjective);
+                defenseObjective,
+                objectiveDescription);
         }
     }
 }

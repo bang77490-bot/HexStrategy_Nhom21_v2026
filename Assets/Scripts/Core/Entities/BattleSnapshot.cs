@@ -68,8 +68,6 @@ namespace HexStrategy.Core.Entities
         private readonly int _remainingRounds;
         private readonly bool _consumeOnAttack;
         private readonly int _remainingBlocks;
-        private readonly int _movePointsPenalty;
-        private readonly bool _pendingNextTurn;
 
         public BuffStateSnapshot(
             BuffType buffType,
@@ -78,9 +76,7 @@ namespace HexStrategy.Core.Entities
             int defenseBonus = 0,
             float attackBonusMultiplier = 0f,
             bool consumeOnAttack = false,
-            int remainingBlocks = 0,
-            int movePointsPenalty = 0,
-            bool pendingNextTurn = false)
+            int remainingBlocks = 0)
         {
             if (damageReduction < 0f || damageReduction > 1f)
             {
@@ -112,12 +108,6 @@ namespace HexStrategy.Core.Entities
                     $"BuffStateSnapshot remainingBlocks cannot be negative: {remainingBlocks}.");
             }
 
-            if (movePointsPenalty < 0)
-            {
-                throw new SaveCorruptedException(
-                    $"BuffStateSnapshot movePointsPenalty cannot be negative: {movePointsPenalty}.");
-            }
-
             _buffType = buffType;
             _damageReduction = damageReduction;
             _defenseBonus = defenseBonus;
@@ -125,8 +115,6 @@ namespace HexStrategy.Core.Entities
             _remainingRounds = remainingRounds;
             _consumeOnAttack = consumeOnAttack;
             _remainingBlocks = remainingBlocks;
-            _movePointsPenalty = movePointsPenalty;
-            _pendingNextTurn = pendingNextTurn;
         }
 
         public BuffType BuffType => _buffType;
@@ -136,8 +124,6 @@ namespace HexStrategy.Core.Entities
         public int RemainingRounds => _remainingRounds;
         public bool ConsumeOnAttack => _consumeOnAttack;
         public int RemainingBlocks => _remainingBlocks;
-        public int MovePointsPenalty => _movePointsPenalty;
-        public bool PendingNextTurn => _pendingNextTurn;
     }
 
     public sealed class UnitSnapshot
@@ -153,6 +139,7 @@ namespace HexStrategy.Core.Entities
         private readonly int _def;
         private readonly int _movePoints;
         private readonly int _remainingMovePoints;
+        private readonly int _pendingMpPenalty;
         private readonly bool _hasMoved;
         private readonly bool _hasActed;
         private readonly bool _isEnragedPhase;
@@ -175,7 +162,8 @@ namespace HexStrategy.Core.Entities
             bool hasActed,
             bool isEnragedPhase,
             IReadOnlyList<SkillStateSnapshot> skillStates,
-            IReadOnlyList<BuffStateSnapshot> activeBuffs)
+            IReadOnlyList<BuffStateSnapshot> activeBuffs,
+            int pendingMpPenalty = 0)
         {
             if (string.IsNullOrWhiteSpace(instanceId))
             {
@@ -214,6 +202,12 @@ namespace HexStrategy.Core.Entities
                     $"Unit '{instanceId}' movePoints cannot be negative, got {movePoints}.");
             }
 
+            if (pendingMpPenalty < 0)
+            {
+                throw new SaveCorruptedException(
+                    $"Unit '{instanceId}' pendingMpPenalty cannot be negative, got {pendingMpPenalty}.");
+            }
+
             if (skillStates == null)
             {
                 throw new SaveCorruptedException($"Unit '{instanceId}' skillStates cannot be null.");
@@ -241,6 +235,7 @@ namespace HexStrategy.Core.Entities
             _def = def;
             _movePoints = movePoints;
             _remainingMovePoints = remainingMovePoints;
+            _pendingMpPenalty = pendingMpPenalty;
             _hasMoved = hasMoved;
             _hasActed = hasActed;
             _isEnragedPhase = isEnragedPhase;
@@ -259,6 +254,7 @@ namespace HexStrategy.Core.Entities
         public int Def => _def;
         public int MovePoints => _movePoints;
         public int RemainingMovePoints => _remainingMovePoints;
+        public int PendingMpPenalty => _pendingMpPenalty;
         public bool HasMoved => _hasMoved;
         public bool HasActed => _hasActed;
         public bool IsEnragedPhase => _isEnragedPhase;

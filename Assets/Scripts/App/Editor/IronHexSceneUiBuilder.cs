@@ -141,6 +141,9 @@ namespace HexStrategy.App.Editor
             public Button MainMenuDifficultyButton;
             public GameObject DifficultyModalPanel;
             public Button[] DifficultyModalButtons;
+            public InputField DifficultyModalUnlockCodeInputField;
+            public Button DifficultyModalUnlockCodeButton;
+            public Text DifficultyModalUnlockCodeFeedbackText;
             public Button StartBattleButton;
 
             // Settings & Player Name Modal refs
@@ -643,17 +646,24 @@ namespace HexStrategy.App.Editor
 
             GameObject summaryBox = CreatePanelBox("SummaryBox", infoAndEnemyRow.transform, ColSubPanel, preferredHeight: 138f);
             summaryBox.GetComponent<LayoutElement>().flexibleWidth = 1.15f;
+            summaryBox.AddComponent<RectMask2D>();
             Text summaryText = CreateStretchedText(
                 "SquadPrepSummaryText",
                 summaryBox.transform,
                 font,
                 "Đang tải thông tin màn chơi...",
-                19,
+                15,
                 FontStyle.Normal,
                 ColTextPrimary,
                 TextAnchor.MiddleLeft,
-                paddingX: 20f,
+                paddingX: 12f,
                 paddingY: 10f);
+            summaryText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            summaryText.verticalOverflow = VerticalWrapMode.Truncate;
+            summaryText.resizeTextForBestFit = true;
+            summaryText.resizeTextMinSize = 12;
+            summaryText.resizeTextMaxSize = 15;
+            summaryText.lineSpacing = 1.15f;
             refs.SquadPrepSummaryText = summaryText;
 
             GameObject enemyBox = CreatePanelBox("EnemyPreviewBox", infoAndEnemyRow.transform, ColSubPanelEnemy, preferredHeight: 138f);
@@ -716,7 +726,7 @@ namespace HexStrategy.App.Editor
             {
                 ("Sword", "KIẾM SĨ\n(Sword)", "105 HP • 23 ATK • 8 DEF • 3 MP\nKhắc Rìu (+25%) • S1: +25 HP (1 lần)\nS2: +35% ATK đánh ngay (CD 3)"),
                 ("Axe", "RÌU CHIẾN\n(Axe)", "115 HP • 28 ATK • 6 DEF • 2 MP\nKhắc Thương (+25%) • S1: +25 HP (1 lần)\nS2: Chém 6 ô +2 HP/địch (CD 4)"),
-                ("Lance", "THƯƠNG BINH\n(Lance)", "110 HP • 24 ATK • 9 DEF • 3 MP\nKhắc Kiếm (+25%) • S1: +25 HP (1 lần)\nS2: Đâm 2 ô -1 MP địch (CD 4)"),
+                ("Lance", "THƯƠNG BINH\n(Lance)", "110 HP • 24 ATK • 9 DEF • 3 MP\nKhắc Kiếm (+25%) • S1: +25 HP (1 lần)\nS2: Đâm 2 ô, -1 MP 1 lượt sau (CD 4)"),
                 ("Archer", "CUNG THỦ\n(Archer)", "80 HP • 22 ATK • 4 DEF • 3 MP\nTầm 2 (Đồi: 3), miễn phản • S1: +25 HP\nS2: Bắn & lùi tối đa 2 ô (CD 4)"),
                 ("Shield", "HIỆP SĨ KHIÊN\n(Shield)", "135 HP • 17 ATK • 14 DEF • 2 MP\nGiữ tuyến DEF cao • S1: +25 HP (1 lần)\nS2: Khiên đỡ 1 đòn quanh 1 ô (CD 5)")
             };
@@ -828,7 +838,7 @@ namespace HexStrategy.App.Editor
             infoFlex.flexibleWidth = 1f;
             AddVerticalLayout(infoCol, spacing: 2f, padding: new RectOffset(0, 0, 0, 0));
 
-            refs.TurnHeaderText = CreateText("TurnHeaderText", infoCol.transform, font, "Vòng 1 — Lượt Người chơi", 26, FontStyle.Bold, ColGold, TextAnchor.MiddleLeft, preferredHeight: 36f);
+            refs.TurnHeaderText = CreateText("TurnHeaderText", infoCol.transform, font, "Lượt 1 — Lượt Người chơi", 26, FontStyle.Bold, ColGold, TextAnchor.MiddleLeft, preferredHeight: 36f);
             refs.ObjectiveText = CreateText("ObjectiveText", infoCol.transform, font, "Mục tiêu: Tiêu diệt toàn bộ địch", 19, FontStyle.Normal, ColTextPrimary, TextAnchor.MiddleLeft, preferredHeight: 28f);
 
             Button btnSave = CreateFixedWidthButton("BtnSave", topBar.transform, font, "Lưu [F5]", UiSpriteKind.ButtonIron, 18, width: 120f);
@@ -2058,8 +2068,8 @@ namespace HexStrategy.App.Editor
             GameObject panel = CreateFullScreenPanel("DifficultyModalPanel", canvasRoot, ColBackdropDim, raycastTarget: true, isOverlay: true);
             refs.DifficultyModalPanel = panel;
 
-            GameObject card = CreateCenteredCard("DifficultyModalCard", panel.transform, new Vector2(620f, 444f), ColCard);
-            AddVerticalLayout(card, spacing: 12f, padding: new RectOffset(36, 36, 24, 24));
+            GameObject card = CreateCenteredCard("DifficultyModalCard", panel.transform, new Vector2(640f, 586f), ColCard);
+            AddVerticalLayout(card, spacing: 10f, padding: new RectOffset(36, 36, 22, 22));
 
             var backingGo = new GameObject("CardOpaqueBacking", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
             backingGo.transform.SetParent(card.transform, worldPositionStays: false);
@@ -2073,14 +2083,14 @@ namespace HexStrategy.App.Editor
             backImg.color = new Color(0.11f, 0.08f, 0.06f, 1.0f);
             backImg.raycastTarget = false;
 
-            CreateText("DifficultyModalTitle", card.transform, font, "CHỌN ĐỘ KHÓ CHIẾN DỊCH", 28, FontStyle.Bold, ColGold, TextAnchor.MiddleCenter, preferredHeight: 38f);
-            CreateDividerLine("DifficultyModalDivider", card.transform, ColDividerGold, preferredHeight: 10f);
+            CreateText("DifficultyModalTitle", card.transform, font, "CHỌN ĐỘ KHÓ CHIẾN DỊCH", 28, FontStyle.Bold, ColGold, TextAnchor.MiddleCenter, preferredHeight: 36f);
+            CreateDividerLine("DifficultyModalDivider", card.transform, ColDividerGold, preferredHeight: 8f);
 
             (string objName, string label, int diffValue)[] modalSpecs =
             {
-                ("BtnDifficultyModalEasy", "Dễ  —  Nhẹ nhàng, phù hợp làm quen", (int)DifficultyLevel.Easy),
-                ("BtnDifficultyModalNormal", "Trung bình  —  Cân bằng chuẩn mực", (int)DifficultyLevel.Normal),
-                ("BtnDifficultyModalHard", "Khó  —  Địch mạnh, AI công thành sắc bén", (int)DifficultyLevel.Hard)
+                ("BtnDifficultyModalEasy", "Dễ  —  Nhẹ nhàng (x0.8 điểm)", (int)DifficultyLevel.Easy),
+                ("BtnDifficultyModalNormal", "Trung bình  —  Cân bằng chuẩn mực (x1.0 điểm)", (int)DifficultyLevel.Normal),
+                ("BtnDifficultyModalHard", "Khó  —  Địch mạnh, AI sắc bén (x1.5 điểm)", (int)DifficultyLevel.Hard)
             };
 
             refs.DifficultyModalButtons = new Button[modalSpecs.Length];
@@ -2088,13 +2098,78 @@ namespace HexStrategy.App.Editor
             {
                 bool isDefaultSelected = modalSpecs[i].diffValue == (int)DifficultyLevel.Normal;
                 UiSpriteKind kind = isDefaultSelected ? UiSpriteKind.ButtonBronze : UiSpriteKind.ButtonStandard;
-                Button btn = CreateButton(modalSpecs[i].objName, card.transform, font, modalSpecs[i].label, kind, 18, preferredHeight: 62f);
+                Button btn = CreateButton(modalSpecs[i].objName, card.transform, font, modalSpecs[i].label, kind, 18, preferredHeight: 58f);
                 BindInt(btn, hud.TriggerSelectDifficultyFromModal, modalSpecs[i].diffValue);
                 AttachDifficultySelectionFrame(btn, isDefaultSelected);
                 refs.DifficultyModalButtons[i] = btn;
             }
 
-            GameObject footer = CreateContainer("DifficultyModalFooterRow", card.transform, preferredHeight: 52f);
+            CreateDividerLine("DifficultyModalUnlockDivider", card.transform, ColDividerGold, preferredHeight: 8f);
+
+            GameObject unlockSection = CreatePanelBox("DifficultyModalUnlockSection", card.transform, new Color(0.18f, 0.14f, 0.11f, 0.62f), preferredHeight: 132f);
+            unlockSection.GetComponent<LayoutElement>().minHeight = 128f;
+            AddVerticalLayout(unlockSection, spacing: 8f, padding: new RectOffset(14, 14, 10, 10));
+            unlockSection.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.UpperLeft;
+
+            CreateText(
+                "DifficultyUnlockCodeHeader",
+                unlockSection.transform,
+                font,
+                "MÃ MỞ KHÓA TOÀN BỘ MÀN CHƠI",
+                15,
+                FontStyle.Bold,
+                ColGold,
+                TextAnchor.MiddleLeft,
+                preferredHeight: 22f);
+
+            GameObject unlockRow = CreateContainer("DifficultyUnlockCodeRow", unlockSection.transform, preferredHeight: 46f);
+            HorizontalLayoutGroup unlockHlg = unlockRow.AddComponent<HorizontalLayoutGroup>();
+            unlockHlg.spacing = 10f;
+            unlockHlg.childAlignment = TextAnchor.MiddleCenter;
+            unlockHlg.childControlWidth = true;
+            unlockHlg.childControlHeight = true;
+            unlockHlg.childForceExpandWidth = false;
+            unlockHlg.childForceExpandHeight = true;
+
+            InputField unlockInput = CreateMedievalInputField(
+                "DifficultyUnlockCodeInputField",
+                unlockRow.transform,
+                font,
+                "Nhập mã mở khóa...",
+                characterLimit: 24,
+                preferredHeight: 46f);
+            unlockInput.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            Image unlockInputBg = unlockInput.GetComponent<Image>();
+            if (unlockInputBg != null)
+            {
+                unlockInputBg.color = new Color(0.14f, 0.11f, 0.08f, 0.98f);
+            }
+
+            Outline unlockInputBorder = GetOrAddComponent<Outline>(unlockInput.gameObject);
+            unlockInputBorder.effectColor = new Color(0.76f, 0.57f, 0.27f, 0.90f);
+            unlockInputBorder.effectDistance = new Vector2(1.5f, -1.5f);
+            refs.DifficultyModalUnlockCodeInputField = unlockInput;
+
+            Button btnUnlock = CreateFixedWidthButton("BtnDifficultyModalUnlockCode", unlockRow.transform, font, "Mở khóa", UiSpriteKind.ButtonBronze, 18, width: 136f);
+            BindVoid(btnUnlock, hud.TriggerSubmitDifficultyModalUnlockCode);
+            refs.DifficultyModalUnlockCodeButton = btnUnlock;
+
+            Text unlockFeedback = CreateText(
+                "DifficultyUnlockCodeFeedbackText",
+                unlockSection.transform,
+                font,
+                string.Empty,
+                15,
+                FontStyle.Bold,
+                new Color(0.58f, 0.94f, 0.66f, 1.0f),
+                TextAnchor.MiddleLeft,
+                preferredHeight: 22f);
+            unlockFeedback.resizeTextForBestFit = true;
+            unlockFeedback.resizeTextMinSize = 12;
+            unlockFeedback.resizeTextMaxSize = 15;
+            refs.DifficultyModalUnlockCodeFeedbackText = unlockFeedback;
+
+            GameObject footer = CreateContainer("DifficultyModalFooterRow", card.transform, preferredHeight: 50f);
             HorizontalLayoutGroup footerHlg = footer.AddComponent<HorizontalLayoutGroup>();
             footerHlg.childAlignment = TextAnchor.MiddleCenter;
             footerHlg.childControlWidth = true;
@@ -2466,6 +2541,9 @@ namespace HexStrategy.App.Editor
             SetObjectProperty(so, "_mainMenuDifficultyButton", refs.MainMenuDifficultyButton);
             SetObjectProperty(so, "_difficultyModalPanel", refs.DifficultyModalPanel);
             SetObjectArrayProperty(so, "_difficultyModalButtons", refs.DifficultyModalButtons);
+            SetObjectProperty(so, "_difficultyModalUnlockCodeInputField", refs.DifficultyModalUnlockCodeInputField);
+            SetObjectProperty(so, "_difficultyModalUnlockCodeButton", refs.DifficultyModalUnlockCodeButton);
+            SetObjectProperty(so, "_difficultyModalUnlockCodeFeedbackText", refs.DifficultyModalUnlockCodeFeedbackText);
             SetObjectProperty(so, "_startBattleButton", refs.StartBattleButton);
 
             SetObjectProperty(so, "_settingsModalPanel", refs.SettingsModalPanel);

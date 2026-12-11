@@ -110,6 +110,9 @@ namespace HexStrategy.App.View
         [SerializeField] private Button _mainMenuDifficultyButton;
         [SerializeField] private GameObject _difficultyModalPanel;
         [SerializeField] private Button[] _difficultyModalButtons;
+        [SerializeField] private InputField _difficultyModalUnlockCodeInputField;
+        [SerializeField] private Button _difficultyModalUnlockCodeButton;
+        [SerializeField] private Text _difficultyModalUnlockCodeFeedbackText;
         [SerializeField] private Button _startBattleButton;
 
         [Header("Settings & Player Name Modals (Optional Inspector Bindings)")]
@@ -190,7 +193,6 @@ namespace HexStrategy.App.View
         private int _mainMenuUnlockedLevelIndex = 1;
         private bool _lastBgmMuted;
         private bool _lastSfxMuted;
-        private int _activeMaxTurnLimit;
         private string _activeLevelTitle = string.Empty;
         private BattleSession _activeSession;
         private BalanceConfig _balanceConfig;
@@ -419,6 +421,7 @@ namespace HexStrategy.App.View
         public void SetMainMenuContinueLevel(int unlockedLevelIndex)
         {
             _mainMenuUnlockedLevelIndex = Mathf.Clamp(unlockedLevelIndex, CampaignProfile.MinLevelIndex, CampaignProfile.MaxLevelIndex);
+            _settingsUnlockedLevelIndex = _mainMenuUnlockedLevelIndex;
             EnsureMainMenuLogoAndContinueButtonBound();
             RefreshMainMenuContinueLabels();
         }
@@ -575,8 +578,7 @@ namespace HexStrategy.App.View
                 return;
             }
 
-            _activeMaxTurnLimit = session.MaxTurnLimit;
-            UpdateTurnHeader(session.CurrentRound, session.CurrentPhase, _activeMaxTurnLimit);
+            UpdateTurnHeader(session.CurrentRound, session.CurrentPhase);
             UpdateEndTurnButtonLabel(session.CurrentPhase);
             RefreshTacticalSkillButtons(session, null);
             UpdateObjectiveHeader();
@@ -595,14 +597,16 @@ namespace HexStrategy.App.View
             if (_activeSession.DefenseStructure != null)
             {
                 DefenseStructure keep = _activeSession.DefenseStructure;
-                string keepHp = keep.IsAlive
-                    ? $"{keep.DisplayName}: HP {keep.CurrentHp}/{keep.MaxHp} (DEF {keep.Def})"
-                    : $"{keep.DisplayName}: ĐÃ THẤT THỦ (0 HP)";
-                _objectiveText.text = $"{_activeLevelTitle} — Bảo vệ {keepHp} | Giữ {_activeSession.TargetTurns} lượt";
+                _objectiveText.text = keep.IsAlive
+                    ? $"{_activeLevelTitle} — Bảo vệ {keep.DisplayName} ({keep.CurrentHp}/{keep.MaxHp} HP, {keep.Def} DEF) & diệt hết địch"
+                    : $"{_activeLevelTitle} — {keep.DisplayName}: ĐÃ THẤT THỦ (0 HP)";
             }
             else
             {
-                _objectiveText.text = $"{_activeLevelTitle} — {FormatObjective(_activeSession.ObjectiveType, _activeSession.TargetTurns)}";
+                string objText = !string.IsNullOrWhiteSpace(_activeSession.ObjectiveDescription)
+                    ? _activeSession.ObjectiveDescription
+                    : FormatObjective(_activeSession.ObjectiveType);
+                _objectiveText.text = $"{_activeLevelTitle} — {objText}";
             }
         }
 
@@ -626,7 +630,6 @@ namespace HexStrategy.App.View
         {
             _activeSession = null;
             _activeLevelTitle = string.Empty;
-            _activeMaxTurnLimit = 0;
             _inspectedUnit = null;
             _skillReadyFlashTimer = 0f;
             _isSkill2RecentlyReady = false;
@@ -805,7 +808,7 @@ namespace HexStrategy.App.View
                 return;
             }
 
-            int maxMp = unit.GetEffectiveMovePoints();
+            int maxMp = unit.MovePoints;
             int remainingMp = unit.RemainingMovePoints;
             int mpAtkBonusPct = ComputeMpAttackBonusPercent(remainingMp);
             UpdateSelectedUnitMpGauge(remainingMp, maxMp);
@@ -850,15 +853,15 @@ namespace HexStrategy.App.View
                 sb.Append($" | ATK +{bonusPct}%");
             }
 
-            int activeMpPenalty = unit.GetActiveMovePointsPenalty();
-            int pendingMpPenalty = unit.GetPendingMovePointsPenalty();
-            if (activeMpPenalty > 0)
+            if (!unit.HasMoved && !unit.HasActed && unit.RemainingMovePoints < unit.MovePoints)
             {
-                sb.Append($" | <color=#E87A70>-{activeMpPenalty} MP LƯỢT NÀY</color>");
+                int turnLoss = unit.MovePoints - unit.RemainingMovePoints;
+                sb.Append($" | <color=#E87A70>GIẢM -{turnLoss} MP LƯỢT NÀY</color>");
             }
-            else if (pendingMpPenalty > 0)
+
+            if (unit.PendingMpPenalty > 0)
             {
-                sb.Append($" | <color=#F2A66B>LƯỢT SAU -{pendingMpPenalty} MP</color>");
+                sb.Append($" | <color=#F2A66B>LƯỢT SAU -{unit.PendingMpPenalty} MP</color>");
             }
 
             if (unit.IsEnragedPhase)
@@ -884,9 +887,6 @@ namespace HexStrategy.App.View
 
             _selectedUnitText.supportRichText = true;
             string terrainInfo = tile != null ? FormatTerrainCompact(tile.TerrainType) : "Chốt phòng thủ";
-            int remTurns = _activeSession != null
-                ? Math.Max(0, _activeSession.TargetTurns - _activeSession.CurrentRound + 1)
-                : 0;
             string hpHex = structure.CurrentHp <= structure.MaxHp / 4
                 ? "#FF6B60"
                 : (structure.CurrentHp <= structure.MaxHp / 2 ? "#F6C756" : "#6CE6A0");
@@ -895,9 +895,7 @@ namespace HexStrategy.App.View
             sb.Append($"<b>{structure.DisplayName}</b> [Thành trì Thủ thành — Đứng yên]  ");
             sb.Append($"<color={hpHex}><b>HP: {structure.CurrentHp}/{structure.MaxHp}</b></color> | DEF: <b>{structure.Def}</b>\n");
             sb.Append($"Vị trí: {terrainInfo} | Không thể di chuyển hay phản công\n");
-            sb.Append(remTurns > 0
-                ? $"Mục tiêu: Bảo vệ thành trì không để HP về 0 trong <b>{remTurns} lượt</b> nữa (hoặc hạ hết địch)!"
-                : "Mục tiêu: Bảo vệ thành trì không để HP giảm về 0!");
+            sb.Append("Mục tiêu: Bảo vệ thành trì không để HP về 0 và tiêu diệt toàn bộ quân địch!");
 
             _selectedUnitText.text = sb.ToString();
         }
@@ -1011,7 +1009,7 @@ namespace HexStrategy.App.View
             if (occupant != null && occupant.IsAlive)
             {
                 string factionLabel = occupant.Faction == Faction.Player ? "Phe ta" : "Địch";
-                sb.Append($"\n{occupant.Id} [{FormatShortVietnameseClass(occupant.UnitClass)} - {factionLabel}] | HP {occupant.CurrentHp}/{occupant.MaxHp} | MP {occupant.RemainingMovePoints}/{occupant.GetEffectiveMovePoints()}");
+                sb.Append($"\n{occupant.Id} [{FormatShortVietnameseClass(occupant.UnitClass)} - {factionLabel}] | HP {occupant.CurrentHp}/{occupant.MaxHp} | MP {occupant.RemainingMovePoints}/{occupant.MovePoints}");
             }
 
             _combatPreviewText.text = sb.ToString();
@@ -1241,7 +1239,7 @@ namespace HexStrategy.App.View
                     ? "Khắc chế (+25%)"
                     : (preview.TriangleRelation == TriangleRelation.Disadvantage ? "Bị khắc (-20%)" : "Trung tính");
                 string mpColor = preview.MpAttackBonusPercent > 0 ? "#6CE6D2" : "#D8CCB8";
-                string mpLabel = $"<color={mpColor}><b>MP còn {preview.AttackerRemainingMp}/{attacker.GetEffectiveMovePoints()} (+{preview.MpAttackBonusPercent}% ATK)</b></color>";
+                string mpLabel = $"<color={mpColor}><b>MP còn {preview.AttackerRemainingMp}/{attacker.MovePoints} (+{preview.MpAttackBonusPercent}% ATK)</b></color>";
                 string flankLabel = preview.IsFlanking ? " | FLANKING (+20%)" : string.Empty;
                 string hillLabel = preview.HasHillAttackBonus ? " | HILL (+10%)" : string.Empty;
                 string counterLabel = preview.WillTriggerCounter
@@ -1525,7 +1523,7 @@ namespace HexStrategy.App.View
         public void OnTurnChanged(int round, TurnPhase phase)
         {
             HideSkillDetailTooltip();
-            UpdateTurnHeader(round, phase, _activeMaxTurnLimit);
+            UpdateTurnHeader(round, phase);
             UpdateEndTurnButtonLabel(phase);
             UpdateObjectiveHeader();
             RefreshTacticalSkillButtons(_activeSession);
@@ -1556,7 +1554,7 @@ namespace HexStrategy.App.View
             HideCombatPreview();
         }
 
-        private void UpdateTurnHeader(int round, TurnPhase phase, int maxTurns)
+        private void UpdateTurnHeader(int round, TurnPhase phase)
         {
             if (_turnHeaderText == null)
             {
@@ -1576,8 +1574,7 @@ namespace HexStrategy.App.View
             string phaseLabel = phase == TurnPhase.PlayerPhase
                 ? "Lượt Người chơi"
                 : (phase == TurnPhase.EnemyPhase ? "Lượt Địch (AI)" : phase.ToString());
-            string roundPart = maxTurns > 0 ? $"Vòng {round}/{maxTurns}" : $"Vòng {round}";
-            _turnHeaderText.text = $"{roundPart} — {phaseLabel}{commanderSuffix}";
+            _turnHeaderText.text = $"Lượt {round} — {phaseLabel}{commanderSuffix}";
         }
 
         private void UpdateEndTurnButtonLabel(TurnPhase phase)
@@ -1625,6 +1622,37 @@ namespace HexStrategy.App.View
             }
         }
 
+        public static string FormatSquadPrepSummary(LevelDefinition level, int unlockedLevelIndex)
+        {
+            if (level == null)
+            {
+                return string.Empty;
+            }
+
+            bool isLocked = level.LevelIndex > unlockedLevelIndex;
+            string lockNote = isLocked ? " [ĐÃ KHÓA]" : string.Empty;
+
+            string objectiveText;
+            if (!string.IsNullOrWhiteSpace(level.ObjectiveDescription))
+            {
+                objectiveText = level.ObjectiveDescription;
+            }
+            else if (level.ObjectiveType == ObjectiveType.Defense && level.DefenseObjective != null)
+            {
+                DefenseObjectiveDefinition defObj = level.DefenseObjective;
+                objectiveText = $"Bảo vệ {defObj.Name} ({defObj.MaxHp} HP, {defObj.Def} DEF) & diệt hết địch";
+            }
+            else
+            {
+                objectiveText = FormatObjective(level.ObjectiveType);
+            }
+
+            return
+                $"Màn {level.LevelIndex}/7: {level.Title}{lockNote}\n" +
+                $"Mục tiêu: {objectiveText}\n" +
+                $"Bản đồ: {level.GridWidth}x{level.GridHeight} | Lượt chuẩn: {level.ParTurns}";
+        }
+
         private void RefreshSquadPrepSummary()
         {
             if (_squadPrepSummaryText == null || _prepLevel == null)
@@ -1632,26 +1660,7 @@ namespace HexStrategy.App.View
                 return;
             }
 
-            bool isLocked = _prepLevel.LevelIndex > _prepUnlockedLevelIndex;
-            string lockNote = isLocked ? " [ĐÃ KHÓA]" : string.Empty;
-            var sb = new StringBuilder();
-            sb.AppendLine($"Chỉ huy: {_currentPlayerName}  |  Màn {_prepLevel.LevelIndex}/7: {_prepLevel.Title}{lockNote}");
-            if (_prepLevel.ObjectiveType == ObjectiveType.Defense && _prepLevel.DefenseObjective != null)
-            {
-                DefenseObjectiveDefinition defObj = _prepLevel.DefenseObjective;
-                sb.AppendLine(
-                    $"Bản đồ: {_prepLevel.GridWidth}x{_prepLevel.GridHeight} | Bảo vệ {defObj.Name} ({defObj.MaxHp} HP, {defObj.Def} DEF) trong {_prepLevel.TargetTurns} lượt");
-            }
-            else
-            {
-                sb.AppendLine($"Bản đồ: {_prepLevel.GridWidth}x{_prepLevel.GridHeight} | Mục tiêu: {FormatObjective(_prepLevel.ObjectiveType, _prepLevel.TargetTurns)}");
-            }
-
-            sb.AppendLine($"Lượt chuẩn: {_prepLevel.ParTurns} (Tối đa {_prepLevel.MaxTurnLimit}) | Đã mở khóa: Màn 1..{_prepUnlockedLevelIndex}/7");
-            string hintSuffix = _prepDraftClasses.Count == 0 ? " — Bấm '+ Thêm ...' để chọn quân" : string.Empty;
-            sb.Append($"Đội hình đã chọn: {_prepDraftClasses.Count}/{_prepLevel.MaxSquadSlots} slot{hintSuffix}");
-
-            _squadPrepSummaryText.text = sb.ToString();
+            _squadPrepSummaryText.text = FormatSquadPrepSummary(_prepLevel, _prepUnlockedLevelIndex);
         }
 
         private void UpdateSkillButtons(Unit unit)

@@ -14,12 +14,11 @@ namespace HexStrategy.Core.Entities
         private readonly List<ISkill> _playerTacticalSkills;
         private readonly List<SquadSlotSelection> _initialSquadDeployment;
         private readonly ObjectiveType _objectiveType;
-        private readonly int _targetTurns;
         private readonly int _parTurns;
-        private readonly int _maxTurnLimit;
         private readonly int _baseClearScore;
         private readonly DifficultyLevel _difficulty;
         private readonly DefenseStructure _defenseStructure;
+        private readonly string _objectiveDescription;
         private readonly HashSet<string> _recentlyReadySkillKeys;
         private int _currentRound;
         private TurnPhase _currentPhase;
@@ -70,10 +69,9 @@ namespace HexStrategy.Core.Entities
 
             _initialSquadDeployment = new List<SquadSlotSelection>();
             _objectiveType = level.ObjectiveType;
-            _targetTurns = level.TargetTurns;
             _parTurns = level.ParTurns;
-            _maxTurnLimit = level.MaxTurnLimit;
             _baseClearScore = level.BaseClearScore;
+            _objectiveDescription = level.ObjectiveDescription;
             _difficulty = difficulty;
             _recentlyReadySkillKeys = new HashSet<string>(StringComparer.Ordinal);
             _currentRound = 1;
@@ -109,10 +107,9 @@ namespace HexStrategy.Core.Entities
         public IReadOnlyList<ISkill> PlayerTacticalSkills => _playerTacticalSkills;
         public IReadOnlyList<SquadSlotSelection> InitialSquadDeployment => _initialSquadDeployment;
         public ObjectiveType ObjectiveType => _objectiveType;
-        public int TargetTurns => _targetTurns;
         public int ParTurns => _parTurns;
-        public int MaxTurnLimit => _maxTurnLimit;
         public int BaseClearScore => _baseClearScore;
+        public string ObjectiveDescription => _objectiveDescription;
         public DifficultyLevel Difficulty => _difficulty;
         public DefenseStructure DefenseStructure => _defenseStructure;
         public IReadOnlyCollection<string> RecentlyReadySkillKeys => _recentlyReadySkillKeys;
@@ -389,9 +386,7 @@ namespace HexStrategy.Core.Entities
                             buff.DefenseBonus,
                             buff.AttackBonusMultiplier,
                             buff.ConsumeOnAttack,
-                            buff.RemainingBlocks,
-                            buff.MovePointsPenalty,
-                            buff.IsPendingNextTurn));
+                            buff.RemainingBlocks));
                     }
                 }
 
@@ -411,7 +406,8 @@ namespace HexStrategy.Core.Entities
                     unit.HasActed,
                     unit.IsEnragedPhase,
                     skillStates,
-                    buffStates));
+                    buffStates,
+                    unit.PendingMpPenalty));
             }
 
             var tacticalSkillStates = new List<SkillStateSnapshot>(_playerTacticalSkills.Count);

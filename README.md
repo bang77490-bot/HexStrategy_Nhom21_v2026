@@ -21,13 +21,13 @@
 - **5 Binh chủng Người chơi + 1 Thủ lĩnh Boss:**
   - **Kiếm (`Sword` — `105 HP`, `23 ATK`, `8 DEF`, `3 MP`):** Tiên phong cơ động; Kỹ năng 2 *Tụ Lực Kiếm (`AttackBuffSkill` / `BladeFocusSkill`, CD 3)* tăng +35% ATK và đánh ngay trong cùng lượt (`EndsCasterTurn = false`).
   - **Rìu (`Axe` — `115 HP`, `28 ATK`, `6 DEF`, `2 MP`):** Sát thương cận chiến cao nhất quân thường; Kỹ năng 2 *Chém Quay (`WhirlwindSkill`, CD 4)* gây sát thương AoE 6 ô kề (`0.85×`) không bị phản công và **hồi +2 HP cho mỗi mục tiêu địch trúng chiêu** (kẹp `<= MaxHP`).
-  - **Thương (`Lance` — `110 HP`, `24 ATK`, `9 DEF`, `3 MP`):** Công thủ toàn diện; Kỹ năng 2 *Đâm Xuyên (`PiercingThrustSkill`, CD 4)* đâm thẳng tia 2 ô (`0.90×`, dừng trước `Obstacle`, không phản công) và làm **đơn vị địch trúng chiêu bị giảm 1 MP ở lượt kế tiếp** (lưu bền vững qua lượt và Save/Load).
+  - **Thương (`Lance` — `110 HP`, `24 ATK`, `9 DEF`, `3 MP`):** Công thủ toàn diện; Kỹ năng 2 *Đâm Xuyên (`PiercingThrustSkill`, CD 4)* đâm thẳng tia 2 ô (`0.90×`, dừng trước `Obstacle`, không phản công) và làm **đơn vị địch trúng chiêu bị giảm 1 MP trong đúng 1 lượt kế tiếp (`PendingMpPenalty`, không làm giảm `MaxMP` gốc)** và tự hồi đầy MP ở lượt sau đó (lưu bền vững qua Save/Load 5 ô & reset sạch khi Replay).
   - **Cung (`Archer` — `80 HP`, `22 ATK`, `4 DEF`, `3 MP`):** Tầm xa `2..2` ô (`2..3` ô trên `Hill`), **không bị đơn vị cận chiến phản công**; Kỹ năng 2 *Bắn Nhảy Lùi (`RetreatShotSkill`, CD 4)* bắn (`0.96×`) rồi nhảy lùi tối đa 2 ô.
   - **Khiên (`Shield` — `135 HP`, `17 ATK`, `14 DEF`, `2 MP`):** Giữ tuyến trước; Kỹ năng 2 *Khiên Chắn Đồng Đội (`GuardSkill`, CD 5)* tạo khiên đỡ 1 lần sát thương (`0 ST`) cho bản thân và đồng minh 1 ô xung quanh (6 ô kề).
   - **Thủ lĩnh (`Boss` — Màn 7, `280 HP` gốc / `294 HP` với `statMultiplier 1.05`, `33 ATK` gốc / `35 ATK`, `12 DEF` gốc / `13 DEF`, `2 MP`):** Tự động chuyển sang **Pha 2 (Cuồng nộ / Cố thủ)** khóa một chiều khi `CurrentHp * 2 <= MaxHp` (`<= 140 HP` gốc / `<= 147 HP` ở Màn 7), sở hữu *Địa Chấn Thiết Giáp (`SiegeQuakeSkill`, CD 3)*.
   - Mọi binh chủng đều có Kỹ năng 1 *Hồi Máu (`HealSkill`)* (`+25 HP`, tầm `0..1`, **tối đa 1 lần/trận**). Người chơi còn có **2 Kỹ năng Chiến thuật Chỉ huy**: *Pháo Bắn Đá (`StoneBarrageSkill`, tầm `1..6`, CD `5`, base `26`)* và *Mưa Tên Lửa (`FireArrowVolleySkill`, tầm `1..7`, CD `4`, base `21`)*.
 - **Đội hình trước trận theo slot cố định & Định danh Chỉ huy:** Khi chọn **"Chiến dịch mới"** ở Menu chính, hộp thoại `"Tên của ngài là:"` yêu cầu nhập tên chỉ huy (`1–20` ký tự sau khi cắt khoảng trắng hai đầu), lưu bền vững trong hồ sơ chiến dịch và hiển thị trên HUD, bảng kết quả, ô lưu và Bảng Xếp hạng Top 10 riêng cho từng màn. Từ Menu chính có thể bấm **"Tiếp tục (Màn X)"** để vào thẳng màn cao nhất đã mở khóa (phân biệt rõ với **"Tải trận đã lưu"** cho **5 ô lưu độc lập**). Khi vào `SquadPrepPanel` mới, hàng chờ đội hình bắt đầu ở trạng thái **trống (`0/N` slot)** để người chơi chủ động chọn `1..maxSquadSlots` (`4–6` slot) từ 5 binh chủng rồi tự do xếp/hoán đổi vị trí trong **2 hàng đầu** ở pha `SquadPrep` → `ConfirmDeployment`.
-- **Chiến dịch 7 màn chơi Mở khóa Tuần tự, Thủ thành Thành trì, Độ khó & Hướng dẫn Lần đầu:** Ban đầu mở khóa **Màn 1**; chiến thắng Màn N sẽ mở khóa Màn N+1 (lưu bền vững trong `campaign_profile.json`), kết hợp **Tiêu diệt (`Elimination` — Màn 1–4)**, **Thủ thành có Thành trì/Cổng thành cố định (`Defense` — Màn 5–6 với HP/DEF riêng; `HP == 0` → Thua, bảo vệ trụ vững hết lượt hoặc diệt hết địch → Thắng)**, và **Công thành / Boss (`BossKill` — Màn 7)**. Menu chính hiển thị **Logo `IronHex: Tactical Siege`** phong cách chiến tranh trung cổ cùng mục **Cài đặt (`SettingsPanel`)** cho phép chọn **3 mức độ khó (`Dễ`, `Trung bình`, `Khó`)** ảnh hưởng trực tiếp tới chỉ số địch (`0.85×` / `1.00×` / `1.15×`), độ sắc bén/ưu tiên kỹ năng của AI và **hệ số nhân điểm BXH (`0.80×` / `1.00×` / `1.50×`, đọc từ `balance.json`)**, thanh trượt `BGM`/`SFX`, và ô nhập mã mở khóa **`202418848`**. Màn 1 tích hợp hướng dẫn tương tác nền đặc trên cùng (`Level1TutorialView` — **4 bước** tại Chọn quân + **8 bước** trong trận gồm bước di chuyển đầu tiên và thẻ nhấn mạnh chỉ số **MP bị trừ & +8% ATK/MP**) chỉ tự chạy ở **lần chơi đầu tiên** kèm nút nhỏ `? Hướng dẫn` / `? HD` để xem lại bất kỳ lúc nào; khi kỹ năng có hồi chiêu vừa hồi xong ở đầu lượt, HUD và quân cờ sẽ phát sáng viền vàng, hiện huy hiệu sẵn sàng và phát âm thanh thông báo.
+- **Chiến dịch 7 màn chơi Mở khóa Tuần tự, Thủ thành Thành trì, Độ khó & Hướng dẫn Lần đầu (Không giới hạn lượt đi):** Ban đầu mở khóa **Màn 1**; chiến thắng Màn N sẽ mở khóa Màn N+1 (lưu bền vững trong `campaign_profile.json`), kết hợp **Tiêu diệt (`Elimination` — Màn 1–4)**, **Thủ thành có Thành trì/Cổng thành cố định (`Defense` — Màn 5–6 với HP/DEF riêng; `HP <= 0` → Thua, `VICTORY` chỉ đạt khi diệt hết địch và Thành trì còn `HP > 0`)**, và **Công thành / Boss (`BossKill` — Màn 7)** — không có điều kiện thua do hết lượt (`MaxTurns`), chỉ giữ `ParTurns` để tính thưởng điểm BXH. Menu chính hiển thị **Logo `IronHex: Tactical Siege`** phong cách chiến tranh trung cổ cùng mục **Cài đặt (`SettingsPanel`)** cho phép chọn **3 mức độ khó (`Dễ`, `Trung bình`, `Khó`)** ảnh hưởng trực tiếp tới chỉ số địch (`0.85×` / `1.00×` / `1.15×`), độ sắc bén/ưu tiên kỹ năng của AI và **hệ số nhân điểm BXH (`0.80×` / `1.00×` / `1.50×`, đọc từ `balance.json`)**, thanh trượt `BGM`/`SFX`, và ô nhập mã mở khóa **`202418848`**. Khung mô tả màn ở `SquadPrepPanel` hiển thị gọn tối đa 3 dòng (`Màn X/7`, `Mục tiêu`, `Bản đồ | Lượt chuẩn`). Màn 1 tích hợp hướng dẫn tương tác nền đặc trên cùng (`Level1TutorialView` — **4 bước** tại Chọn quân + **8 bước** trong trận gồm bước di chuyển đầu tiên và thẻ nhấn mạnh chỉ số **MP bị trừ & +8% ATK/MP**) chỉ tự chạy ở **lần chơi đầu tiên** kèm nút nhỏ `? Hướng dẫn` / `? HD` để xem lại bất kỳ lúc nào; khi kỹ năng có hồi chiêu vừa hồi xong ở đầu lượt, HUD và quân cờ sẽ phát sáng viền vàng, hiện huy hiệu sẵn sàng và phát âm thanh thông báo.
 
 ---
 
@@ -109,15 +109,15 @@ Assets/Scripts/
 
 ---
 
-## 5. Hướng dẫn Chạy Bộ Kiểm thử Tự động (113 NUnit EditMode Test Cases)
+## 5. Hướng dẫn Chạy Bộ Kiểm thử Tự động (120 NUnit EditMode Test Cases)
 
-Toàn bộ **113 test cases** (**79 Unit Test cases** + **34 Integration & Regression Test cases**) đặt tại `Assets/Tests/EditMode/` (viết theo chuẩn AAA, dùng 5 Fakes/Builders xác định trong `Assets/Tests/EditMode/Fakes/`).
+Toàn bộ **120 test cases** (**84 Unit Test cases** + **36 Integration & Regression Test cases**) đặt tại `Assets/Tests/EditMode/` (viết theo chuẩn AAA, dùng 5 Fakes/Builders xác định trong `Assets/Tests/EditMode/Fakes/`).
 
 ### Chạy trong Unity Editor (Khuyến nghị)
 1. Mở dự án trong Unity Editor `6000.6.10f1`.
 2. Vào menu **`Window → General → Test Runner`**.
 3. Chọn tab **`EditMode`**, nhấn **`Run All`** (chạy *headless*, không cần bấm Play Scene).
-4. Kỳ vọng: **113 / 113 PASS (100% xanh)** trong vài giây.
+4. Kỳ vọng: **120 / 120 PASS (100% xanh)** trong vài giây.
 
 ### Chạy bằng dòng lệnh (Unity CLI Batchmode — Windows PowerShell)
 *(Đóng Unity Editor trước khi chạy lệnh CLI)*:
@@ -143,5 +143,5 @@ dotnet build HexStrategy.App.Editor.csproj -nologo -v minimal
 - [docs/01_KhaoSat_GDD.md](docs/01_KhaoSat_GDD.md) — Đặc tả trò chơi (GDD), Luật `R01–R12`, 7 màn chơi và Bảng Cân bằng khớp 100% JSON.
 - [docs/02_PhanTich.md](docs/02_PhanTich.md) — Phân tích Use Case, Từ điển Thực thể và Giả mã Thuật toán (Dijkstra, A*, Utility AI).
 - [docs/03_ThietKe_OOP.md](docs/03_ThietKe_OOP.md) — Kiến trúc 3 tầng, DIP/DI, 6 quan hệ UML, 5 mẫu GoF & phân tích Đánh đổi (W).
-- [docs/04_KiemThu_Playtest_BugLog.md](docs/04_KiemThu_Playtest_BugLog.md) — Ma trận Truy vết **113 test cases** (**79 Unit + 34 Integration & Regression**), Bảng Playtest (10 kịch bản), Bug Log (5 lỗi + Regression Tests) & Kịch bản Kiểm định sống (`G_Epistemic`).
+- [docs/04_KiemThu_Playtest_BugLog.md](docs/04_KiemThu_Playtest_BugLog.md) — Ma trận Truy vết **120 test cases** (**84 Unit + 36 Integration & Regression**), Bảng Playtest (10 kịch bản), Bug Log (8 lỗi + Regression Tests) & Kịch bản Kiểm định sống (`G_Epistemic`).
 - `docs/uml/` — 4 sơ đồ PlantUML đồng bộ 1-1 với mã nguồn: `usecase.puml`, `class_diagram.puml`, `sequence_turn_action.puml`, `state_machine.puml`.

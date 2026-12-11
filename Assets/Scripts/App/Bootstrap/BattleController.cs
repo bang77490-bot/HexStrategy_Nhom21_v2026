@@ -467,7 +467,7 @@ namespace HexStrategy.App.Bootstrap
                         if (!_hasNotifiedFirstPlayerMove && mover != null && mover.Faction == Faction.Player)
                         {
                             _hasNotifiedFirstPlayerMove = true;
-                            OnPlayerFirstMoveCompleted?.Invoke(mover.Id, mpSpent, mpAfter, mover.GetEffectiveMovePoints());
+                            OnPlayerFirstMoveCompleted?.Invoke(mover.Id, mpSpent, mpAfter, mover.MovePoints);
                         }
 
                         break;

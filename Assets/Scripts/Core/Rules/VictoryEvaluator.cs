@@ -6,10 +6,13 @@ namespace HexStrategy.Core.Rules
     public sealed class VictoryEvaluator
     {
         /// <summary>
-        /// Evaluates R10 deterministic precedence:
+        /// Evaluates R10 deterministic precedence (no turn-limit defeat):
         /// (1) AlivePlayers == 0 -> Defeat (even if last enemy/Boss also died simultaneously)
-        /// (2) Objective Victory condition met -> Victory
-        /// (3) Objective Defeat condition met (DefensePoint captured or MaxTurnLimit reached after EnemyPhase) -> Defeat
+        /// (2) Objective == Defense and DefenseStructure HP <= 0 -> Defeat
+        /// (3) Objective Victory condition met:
+        ///     - Elimination: AliveEnemies == 0 -> Victory
+        ///     - Defense: AliveEnemies == 0 and DefenseStructure HP > 0 -> Victory
+        ///     - BossKill: Boss defeated -> Victory
         /// (4) Otherwise -> Ongoing
         /// </summary>
         public BattleOutcome Evaluate(BattleSession session, bool isEndOfEnemyPhase)
@@ -49,11 +52,6 @@ namespace HexStrategy.Core.Rules
                         return BattleOutcome.Victory;
                     }
 
-                    if (isEndOfEnemyPhase && session.CurrentRound >= session.TargetTurns)
-                    {
-                        return BattleOutcome.Victory;
-                    }
-
                     break;
 
                 case ObjectiveType.BossKill:
@@ -66,11 +64,6 @@ namespace HexStrategy.Core.Rules
                     break;
             }
 
-            if (isEndOfEnemyPhase && session.CurrentRound >= session.MaxTurnLimit)
-            {
-                return BattleOutcome.Defeat;
-            }
-
             return BattleOutcome.Ongoing;
         }
 
@@ -81,7 +74,7 @@ namespace HexStrategy.Core.Rules
                 return false;
             }
 
-            return session.DefenseStructure != null && session.DefenseStructure.IsDestroyed;
+            return session.DefenseStructure == null || session.DefenseStructure.CurrentHp <= 0;
         }
     }
 }

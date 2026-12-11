@@ -44,15 +44,13 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
         }
 
         [Test]
-        public void BUG01_MaxTurnLimitDefeat_TriggersExactlyAtEndOfEnemyPhaseOnFinalRound()
+        public void NoMaxTurnLimit_ExceedingOldTurnLimitsNeverCausesDefeat()
         {
-            // Arrange — Elimination level with maxTurnLimit = 2.
-            // Round 1 end -> Ongoing; Round 2 end (after EnemyPhase) -> Defeat with 0 score.
+            // Arrange — Elimination level with parTurns = 1; advance well beyond any historical maxTurnLimit (25 rounds).
             BattleSession session = TestDataBuilder.CreateEmptySession(
                 _balance,
                 objectiveType: ObjectiveType.Elimination,
                 parTurns: 1,
-                maxTurnLimit: 2,
                 baseClearScore: 500);
             Unit player = _factory.CreateUnit("P01", Faction.Player, UnitClass.Sword, new HexCoord(0, 2));
             Unit enemy = _factory.CreateUnit("E01", Faction.Enemy, UnitClass.Axe, new HexCoord(8, 2), AIType.Aggressive);
@@ -69,22 +67,22 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             TurnManager turnManager = TestDataBuilder.CreateTurnManager(session, _balance, _ruleEngine, aiOverride: aiMap);
             var observer = new FakeGameObserver();
             turnManager.Subscribe(observer);
+            var evaluator = new VictoryEvaluator();
 
-            // Act — End Round 1 (still Ongoing, advances to Round 2), then end Round 2 (reaches maxTurnLimit -> Defeat)
+            // Act — Complete 25 full Player+Enemy rounds while both sides stay alive
             turnManager.StartBattle();
-            turnManager.EndPlayerTurn();
-            TurnPhase phaseAfterRound1 = session.CurrentPhase;
-            int roundAfterRound1 = session.CurrentRound;
+            for (int r = 0; r < 25; r++)
+            {
+                turnManager.EndPlayerTurn();
+            }
 
-            turnManager.EndPlayerTurn();
+            BattleOutcome outcomeAtRound26 = evaluator.Evaluate(session, isEndOfEnemyPhase: true);
 
             // Assert
-            Assert.AreEqual(TurnPhase.PlayerPhase, phaseAfterRound1);
-            Assert.AreEqual(2, roundAfterRound1);
-            Assert.AreEqual(TurnPhase.Defeat, session.CurrentPhase);
-            Assert.AreEqual(1, observer.BattleEndedEvents.Count);
-            Assert.AreEqual(BattleOutcome.Defeat, observer.BattleEndedEvents[0].Outcome);
-            Assert.AreEqual(0, observer.BattleEndedEvents[0].Breakdown.TotalScore);
+            Assert.AreEqual(26, session.CurrentRound);
+            Assert.AreEqual(TurnPhase.PlayerPhase, session.CurrentPhase);
+            Assert.AreEqual(0, observer.BattleEndedEvents.Count);
+            Assert.AreEqual(BattleOutcome.Ongoing, outcomeAtRound26);
         }
 
         [Test]

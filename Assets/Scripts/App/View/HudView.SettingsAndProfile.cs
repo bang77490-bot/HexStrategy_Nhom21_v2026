@@ -32,6 +32,21 @@ namespace HexStrategy.App.View
             }
         }
 
+        public string CurrentDifficultyModalUnlockCodeInput
+        {
+            get => _difficultyModalUnlockCodeInputField != null ? _difficultyModalUnlockCodeInputField.text : string.Empty;
+            set
+            {
+                if (_difficultyModalUnlockCodeInputField != null)
+                {
+                    _difficultyModalUnlockCodeInputField.text = value ?? string.Empty;
+                }
+            }
+        }
+
+        public string CurrentDifficultyModalUnlockCodeFeedback =>
+            _difficultyModalUnlockCodeFeedbackText != null ? _difficultyModalUnlockCodeFeedbackText.text : string.Empty;
+
         public string CurrentPlayerNameInput
         {
             get => _playerNameInputField != null ? _playerNameInputField.text : string.Empty;
@@ -100,8 +115,22 @@ namespace HexStrategy.App.View
 
         public void ShowUnlockCodeResult(bool success, string message, int unlockedLevelIndex)
         {
-            _settingsUnlockedLevelIndex = Mathf.Clamp(unlockedLevelIndex, CampaignProfile.MinLevelIndex, CampaignProfile.MaxLevelIndex);
-            UpdateSettingsUnlockStatusText(_settingsUnlockedLevelIndex);
+            int clamped = Mathf.Clamp(unlockedLevelIndex, CampaignProfile.MinLevelIndex, CampaignProfile.MaxLevelIndex);
+            _settingsUnlockedLevelIndex = clamped;
+            _mainMenuUnlockedLevelIndex = clamped;
+            _prepUnlockedLevelIndex = clamped;
+            UpdateSettingsUnlockStatusText(clamped);
+            RefreshMainMenuContinueLabels();
+
+            if (_levelButtons != null && _levelButtons.Length > 0)
+            {
+                RefreshSelectedLevelHighlight(_prepLevel != null ? _prepLevel.LevelIndex : CampaignProfile.MinLevelIndex);
+            }
+
+            if (_prepLevel != null)
+            {
+                RefreshSquadPrepSummary();
+            }
 
             if (_unlockCodeFeedbackText != null)
             {
@@ -114,6 +143,21 @@ namespace HexStrategy.App.View
             if (success && _unlockCodeInputField != null)
             {
                 _unlockCodeInputField.text = string.Empty;
+            }
+
+            if (_difficultyModalUnlockCodeFeedbackText != null)
+            {
+                _difficultyModalUnlockCodeFeedbackText.text = success
+                    ? "Đã mở khóa toàn bộ 7 màn chơi!"
+                    : "Mã không hợp lệ!";
+                _difficultyModalUnlockCodeFeedbackText.color = success
+                    ? new Color(0.58f, 0.94f, 0.66f, 1.0f)
+                    : new Color(1.0f, 0.50f, 0.46f, 1.0f);
+            }
+
+            if (success && _difficultyModalUnlockCodeInputField != null)
+            {
+                _difficultyModalUnlockCodeInputField.text = string.Empty;
             }
         }
 
@@ -194,7 +238,33 @@ namespace HexStrategy.App.View
             _selectedDifficulty = Enum.IsDefined(typeof(DifficultyLevel), difficulty) ? difficulty : DifficultyLevel.Normal;
             _isDifficultyModalOpen = true;
             RefreshDifficultySelectionVisuals();
+
+            if (_difficultyModalUnlockCodeInputField != null)
+            {
+                _difficultyModalUnlockCodeInputField.text = string.Empty;
+            }
+
+            RefreshDifficultyModalDefaultUnlockFeedback();
             SetActiveSafe(_difficultyModalPanel, true);
+        }
+
+        private void RefreshDifficultyModalDefaultUnlockFeedback()
+        {
+            if (_difficultyModalUnlockCodeFeedbackText == null)
+            {
+                return;
+            }
+
+            int unlocked = Math.Max(_mainMenuUnlockedLevelIndex, _settingsUnlockedLevelIndex);
+            if (unlocked >= CampaignProfile.MaxLevelIndex)
+            {
+                _difficultyModalUnlockCodeFeedbackText.text = "Đã mở khóa đủ 7/7 màn";
+                _difficultyModalUnlockCodeFeedbackText.color = new Color(0.58f, 0.94f, 0.66f, 1.0f);
+            }
+            else
+            {
+                _difficultyModalUnlockCodeFeedbackText.text = string.Empty;
+            }
         }
 
         public void HideDifficultyModal()
@@ -231,8 +301,21 @@ namespace HexStrategy.App.View
 
         public void TriggerSubmitUnlockCode()
         {
-            string code = _unlockCodeInputField != null ? _unlockCodeInputField.text : string.Empty;
+            string code = _unlockCodeInputField != null ? _unlockCodeInputField.text.Trim() : string.Empty;
             OnUnlockCodeSubmitted?.Invoke(code);
+        }
+
+        public void TriggerSubmitDifficultyModalUnlockCode()
+        {
+            string code = _difficultyModalUnlockCodeInputField != null
+                ? _difficultyModalUnlockCodeInputField.text.Trim()
+                : string.Empty;
+            OnUnlockCodeSubmitted?.Invoke(code);
+        }
+
+        private void HandleDifficultyModalUnlockCodeSubmit(string _)
+        {
+            TriggerSubmitDifficultyModalUnlockCode();
         }
 
         public void TriggerConfirmPlayerName()
@@ -640,6 +723,195 @@ namespace HexStrategy.App.View
             {
                 EnsureDifficultySelectedFrame(_difficultyModalButtons[i]);
             }
+
+            Transform unlockSection = card.Find("DifficultyModalUnlockSection");
+            if (unlockSection == null)
+            {
+                RectTransform cardRt = card.GetComponent<RectTransform>();
+                if (cardRt != null)
+                {
+                    cardRt.sizeDelta = new Vector2(
+                        Mathf.Max(cardRt.sizeDelta.x, 640f),
+                        Mathf.Max(cardRt.sizeDelta.y, 586f));
+                }
+
+                VerticalLayoutGroup vlg = card.GetComponent<VerticalLayoutGroup>();
+                if (vlg != null)
+                {
+                    vlg.spacing = 10f;
+                    vlg.padding = new RectOffset(36, 36, 22, 22);
+                }
+
+                for (int i = 0; i < _difficultyModalButtons.Length; i++)
+                {
+                    Button btn = _difficultyModalButtons[i];
+                    if (btn != null && btn.TryGetComponent(out LayoutElement btnLe))
+                    {
+                        btnLe.preferredHeight = 58f;
+                        btnLe.minHeight = 58f;
+                    }
+                }
+
+                Transform footer = card.Find("DifficultyModalFooterRow");
+                int insertIndex = footer != null ? footer.GetSiblingIndex() : card.childCount;
+                BuildRuntimeDifficultyModalUnlockSection(card, insertIndex);
+            }
+            else
+            {
+                if (_difficultyModalUnlockCodeInputField == null)
+                {
+                    _difficultyModalUnlockCodeInputField = unlockSection
+                        .Find("DifficultyUnlockCodeRow/DifficultyUnlockCodeInputField")
+                        ?.GetComponent<InputField>();
+                }
+
+                if (_difficultyModalUnlockCodeButton == null)
+                {
+                    _difficultyModalUnlockCodeButton = unlockSection
+                        .Find("DifficultyUnlockCodeRow/BtnDifficultyModalUnlockCode")
+                        ?.GetComponent<Button>();
+                }
+
+                if (_difficultyModalUnlockCodeFeedbackText == null)
+                {
+                    _difficultyModalUnlockCodeFeedbackText = unlockSection
+                        .Find("DifficultyUnlockCodeFeedbackText")
+                        ?.GetComponent<Text>();
+                }
+            }
+
+            BindDifficultyModalUnlockListeners();
+        }
+
+        private void BindDifficultyModalUnlockListeners()
+        {
+            if (_difficultyModalUnlockCodeInputField != null)
+            {
+                _difficultyModalUnlockCodeInputField.onSubmit.RemoveListener(HandleDifficultyModalUnlockCodeSubmit);
+                _difficultyModalUnlockCodeInputField.onSubmit.AddListener(HandleDifficultyModalUnlockCodeSubmit);
+            }
+
+            if (_difficultyModalUnlockCodeButton != null &&
+                _difficultyModalUnlockCodeButton.onClick.GetPersistentEventCount() == 0)
+            {
+                _difficultyModalUnlockCodeButton.onClick.RemoveListener(TriggerSubmitDifficultyModalUnlockCode);
+                _difficultyModalUnlockCodeButton.onClick.AddListener(TriggerSubmitDifficultyModalUnlockCode);
+            }
+        }
+
+        private void BuildRuntimeDifficultyModalUnlockSection(Transform card, int insertSiblingIndex)
+        {
+            var unlockDivGo = new GameObject("DifficultyModalUnlockDivider", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            unlockDivGo.transform.SetParent(card, worldPositionStays: false);
+            unlockDivGo.transform.SetSiblingIndex(Mathf.Clamp(insertSiblingIndex, 0, card.childCount - 1));
+            Image unlockDivImg = unlockDivGo.GetComponent<Image>();
+            ApplySlicedUiSprite(unlockDivImg, ResolveUiSprite(UiSpriteKind.DividerLine));
+            unlockDivImg.color = new Color(0.88f, 0.70f, 0.36f, 0.80f);
+            unlockDivImg.raycastTarget = false;
+            LayoutElement unlockDivLe = unlockDivGo.GetComponent<LayoutElement>();
+            unlockDivLe.preferredHeight = 8f;
+            unlockDivLe.minHeight = 8f;
+
+            var sectionGo = new GameObject(
+                "DifficultyModalUnlockSection",
+                typeof(RectTransform),
+                typeof(Image),
+                typeof(VerticalLayoutGroup),
+                typeof(LayoutElement));
+            sectionGo.transform.SetParent(card, worldPositionStays: false);
+            sectionGo.transform.SetSiblingIndex(Mathf.Clamp(insertSiblingIndex + 1, 0, card.childCount - 1));
+
+            Image sectionBg = sectionGo.GetComponent<Image>();
+            ApplySlicedUiSprite(sectionBg, ResolveUiSprite(UiSpriteKind.SubPanel));
+            sectionBg.color = new Color(0.18f, 0.14f, 0.11f, 0.62f);
+
+            LayoutElement sectionLe = sectionGo.GetComponent<LayoutElement>();
+            sectionLe.preferredHeight = 132f;
+            sectionLe.minHeight = 128f;
+
+            VerticalLayoutGroup sectionVlg = sectionGo.GetComponent<VerticalLayoutGroup>();
+            sectionVlg.spacing = 8f;
+            sectionVlg.padding = new RectOffset(14, 14, 10, 10);
+            sectionVlg.childAlignment = TextAnchor.UpperLeft;
+            sectionVlg.childControlWidth = true;
+            sectionVlg.childControlHeight = true;
+            sectionVlg.childForceExpandWidth = true;
+            sectionVlg.childForceExpandHeight = false;
+
+            CreateRuntimeText(
+                "DifficultyUnlockCodeHeader",
+                sectionGo.transform,
+                "MÃ MỞ KHÓA TOÀN BỘ MÀN CHƠI",
+                15,
+                FontStyle.Bold,
+                new Color(0.95f, 0.80f, 0.44f, 1.0f),
+                TextAnchor.MiddleLeft,
+                22f);
+
+            var rowGo = new GameObject("DifficultyUnlockCodeRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+            rowGo.transform.SetParent(sectionGo.transform, worldPositionStays: false);
+            LayoutElement rowLe = rowGo.GetComponent<LayoutElement>();
+            rowLe.preferredHeight = 46f;
+            rowLe.minHeight = 46f;
+
+            HorizontalLayoutGroup rowHlg = rowGo.GetComponent<HorizontalLayoutGroup>();
+            rowHlg.spacing = 10f;
+            rowHlg.childAlignment = TextAnchor.MiddleCenter;
+            rowHlg.childControlWidth = true;
+            rowHlg.childControlHeight = true;
+            rowHlg.childForceExpandWidth = false;
+            rowHlg.childForceExpandHeight = true;
+
+            _difficultyModalUnlockCodeInputField = BuildRuntimeInputField(
+                "DifficultyUnlockCodeInputField",
+                rowGo.transform,
+                "Nhập mã mở khóa...",
+                24);
+            LayoutElement inputLe = _difficultyModalUnlockCodeInputField.GetComponent<LayoutElement>();
+            inputLe.preferredHeight = 46f;
+            inputLe.minHeight = 46f;
+            inputLe.flexibleWidth = 1f;
+            Image inputBg = _difficultyModalUnlockCodeInputField.GetComponent<Image>();
+            if (inputBg != null)
+            {
+                inputBg.color = new Color(0.14f, 0.11f, 0.08f, 0.98f);
+            }
+
+            Outline bronzeBorder = _difficultyModalUnlockCodeInputField.gameObject.GetComponent<Outline>();
+            if (bronzeBorder == null)
+            {
+                bronzeBorder = _difficultyModalUnlockCodeInputField.gameObject.AddComponent<Outline>();
+            }
+
+            bronzeBorder.effectColor = new Color(0.76f, 0.57f, 0.27f, 0.90f);
+            bronzeBorder.effectDistance = new Vector2(1.5f, -1.5f);
+
+            _difficultyModalUnlockCodeButton = CreateRuntimeActionButton(
+                rowGo.transform,
+                "BtnDifficultyModalUnlockCode",
+                "Mở khóa",
+                UiSpriteKind.ButtonBronze,
+                fontSize: 18,
+                preferredWidth: 136f,
+                preferredHeight: 46f,
+                siblingIndex: 1);
+            if (_difficultyModalUnlockCodeButton.TryGetComponent(out LayoutElement unlockBtnLe))
+            {
+                unlockBtnLe.minWidth = 128f;
+            }
+
+            _difficultyModalUnlockCodeFeedbackText = CreateRuntimeText(
+                "DifficultyUnlockCodeFeedbackText",
+                sectionGo.transform,
+                string.Empty,
+                15,
+                FontStyle.Bold,
+                new Color(0.58f, 0.94f, 0.66f, 1.0f),
+                TextAnchor.MiddleLeft,
+                22f);
+            _difficultyModalUnlockCodeFeedbackText.resizeTextForBestFit = true;
+            _difficultyModalUnlockCodeFeedbackText.resizeTextMinSize = 12;
+            _difficultyModalUnlockCodeFeedbackText.resizeTextMaxSize = 15;
         }
 
         private void BuildRuntimeDifficultyModal(Transform canvasParent)
@@ -667,7 +939,7 @@ namespace HexStrategy.App.View
             cardRt.anchorMin = new Vector2(0.5f, 0.5f);
             cardRt.anchorMax = new Vector2(0.5f, 0.5f);
             cardRt.pivot = new Vector2(0.5f, 0.5f);
-            cardRt.sizeDelta = new Vector2(620f, 444f);
+            cardRt.sizeDelta = new Vector2(640f, 586f);
             Image cardBg = card.GetComponent<Image>();
             ApplySlicedUiSprite(cardBg, ResolveUiSprite(UiSpriteKind.PanelCard));
             cardBg.color = new Color(1.0f, 1.0f, 1.0f, 0.99f);
@@ -685,15 +957,15 @@ namespace HexStrategy.App.View
             backImg.raycastTarget = false;
 
             VerticalLayoutGroup vlg = card.GetComponent<VerticalLayoutGroup>();
-            vlg.spacing = 12f;
-            vlg.padding = new RectOffset(36, 36, 24, 24);
+            vlg.spacing = 10f;
+            vlg.padding = new RectOffset(36, 36, 22, 22);
             vlg.childAlignment = TextAnchor.UpperCenter;
             vlg.childControlWidth = true;
             vlg.childControlHeight = true;
             vlg.childForceExpandWidth = true;
             vlg.childForceExpandHeight = false;
 
-            CreateRuntimeText("DifficultyModalTitle", card.transform, "CHỌN ĐỘ KHÓ CHIẾN DỊCH", 28, FontStyle.Bold, new Color(0.95f, 0.80f, 0.44f, 1.0f), TextAnchor.MiddleCenter, 38f);
+            CreateRuntimeText("DifficultyModalTitle", card.transform, "CHỌN ĐỘ KHÓ CHIẾN DỊCH", 28, FontStyle.Bold, new Color(0.95f, 0.80f, 0.44f, 1.0f), TextAnchor.MiddleCenter, 36f);
 
             var divGo = new GameObject("DifficultyModalDivider", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
             divGo.transform.SetParent(card.transform, worldPositionStays: false);
@@ -702,8 +974,8 @@ namespace HexStrategy.App.View
             divImg.color = new Color(0.88f, 0.70f, 0.36f, 0.80f);
             divImg.raycastTarget = false;
             LayoutElement divLe = divGo.GetComponent<LayoutElement>();
-            divLe.preferredHeight = 10f;
-            divLe.minHeight = 10f;
+            divLe.preferredHeight = 8f;
+            divLe.minHeight = 8f;
 
             DifficultyConfig easyCfg = _balanceConfig != null ? _balanceConfig.GetDifficultyConfig(DifficultyLevel.Easy) : null;
             DifficultyConfig normalCfg = _balanceConfig != null ? _balanceConfig.GetDifficultyConfig(DifficultyLevel.Normal) : null;
@@ -727,16 +999,19 @@ namespace HexStrategy.App.View
                     UiSpriteKind.ButtonStandard,
                     fontSize: 18,
                     preferredWidth: 0f,
-                    preferredHeight: 62f,
+                    preferredHeight: 58f,
                     siblingIndex: card.transform.childCount);
                 btn.onClick.AddListener(() => TriggerSelectDifficultyFromModal(captured));
                 EnsureDifficultySelectedFrame(btn);
                 _difficultyModalButtons[i] = btn;
             }
 
+            BuildRuntimeDifficultyModalUnlockSection(card.transform, card.transform.childCount);
+            BindDifficultyModalUnlockListeners();
+
             var footerGo = new GameObject("DifficultyModalFooterRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
             footerGo.transform.SetParent(card.transform, worldPositionStays: false);
-            footerGo.GetComponent<LayoutElement>().preferredHeight = 52f;
+            footerGo.GetComponent<LayoutElement>().preferredHeight = 50f;
             HorizontalLayoutGroup footerHlg = footerGo.GetComponent<HorizontalLayoutGroup>();
             footerHlg.childAlignment = TextAnchor.MiddleCenter;
             footerHlg.childControlWidth = true;
@@ -911,7 +1186,18 @@ namespace HexStrategy.App.View
                 _settingsSfxSlider.onValueChanged.AddListener(TriggerSettingsSfxSliderChanged);
             }
 
+            if (_unlockCodeInputField != null)
+            {
+                _unlockCodeInputField.onSubmit.RemoveListener(HandleSettingsUnlockCodeSubmit);
+                _unlockCodeInputField.onSubmit.AddListener(HandleSettingsUnlockCodeSubmit);
+            }
+
             _settingsListenersBound = true;
+        }
+
+        private void HandleSettingsUnlockCodeSubmit(string _)
+        {
+            TriggerSubmitUnlockCode();
         }
 
         private void EnsurePlayerNameModalReady()

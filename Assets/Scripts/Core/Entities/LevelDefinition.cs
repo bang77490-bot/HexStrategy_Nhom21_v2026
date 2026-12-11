@@ -102,12 +102,11 @@ namespace HexStrategy.Core.Entities
         private readonly int _gridHeight;
         private readonly int _maxSquadSlots;
         private readonly ObjectiveType _objectiveType;
-        private readonly int _targetTurns;
         private readonly int _parTurns;
-        private readonly int _maxTurnLimit;
         private readonly int _baseClearScore;
         private readonly HexCoord? _defensePoint;
         private readonly DefenseObjectiveDefinition _defenseObjective;
+        private readonly string _objectiveDescription;
         private readonly List<HexCoord> _playerSpawnTiles;
         private readonly List<SpecialTileDefinition> _specialTiles;
         private readonly List<EnemySpawnDefinition> _enemies;
@@ -121,15 +120,14 @@ namespace HexStrategy.Core.Entities
             int gridHeight,
             int maxSquadSlots,
             ObjectiveType objectiveType,
-            int targetTurns,
             int parTurns,
-            int maxTurnLimit,
             int baseClearScore,
             HexCoord? defensePoint,
             IReadOnlyList<HexCoord> playerSpawnTiles,
             IReadOnlyList<SpecialTileDefinition> specialTiles,
             IReadOnlyList<EnemySpawnDefinition> enemies,
-            DefenseObjectiveDefinition defenseObjective = null)
+            DefenseObjectiveDefinition defenseObjective = null,
+            string objectiveDescription = null)
         {
             if (string.IsNullOrWhiteSpace(schemaVersion))
             {
@@ -163,21 +161,9 @@ namespace HexStrategy.Core.Entities
                     $"Level '{levelId}' maxSquadSlots must be >= 1, got {maxSquadSlots}.");
             }
 
-            if (targetTurns < 0)
-            {
-                throw new InvalidLevelDataException(
-                    $"Level '{levelId}' targetTurns cannot be negative, got {targetTurns}.");
-            }
-
             if (parTurns < 1)
             {
                 throw new InvalidLevelDataException($"Level '{levelId}' parTurns must be >= 1, got {parTurns}.");
-            }
-
-            if (maxTurnLimit < 1)
-            {
-                throw new InvalidLevelDataException(
-                    $"Level '{levelId}' maxTurnLimit must be >= 1, got {maxTurnLimit}.");
             }
 
             if (baseClearScore < 0)
@@ -234,12 +220,6 @@ namespace HexStrategy.Core.Entities
                 {
                     throw new InvalidLevelDataException(
                         $"Defense level '{levelId}' must specify a non-null defensePoint.");
-                }
-
-                if (targetTurns < 1 || targetTurns > maxTurnLimit)
-                {
-                    throw new InvalidLevelDataException(
-                        $"Defense level '{levelId}' targetTurns ({targetTurns}) must be in [1, {maxTurnLimit}].");
                 }
             }
 
@@ -362,12 +342,13 @@ namespace HexStrategy.Core.Entities
             _gridHeight = gridHeight;
             _maxSquadSlots = maxSquadSlots;
             _objectiveType = objectiveType;
-            _targetTurns = targetTurns;
             _parTurns = parTurns;
-            _maxTurnLimit = maxTurnLimit;
             _baseClearScore = baseClearScore;
             _defensePoint = defensePoint;
             _defenseObjective = defenseObjective;
+            _objectiveDescription = string.IsNullOrWhiteSpace(objectiveDescription)
+                ? string.Empty
+                : objectiveDescription.Trim();
         }
 
         public string SchemaVersion => _schemaVersion;
@@ -378,12 +359,11 @@ namespace HexStrategy.Core.Entities
         public int GridHeight => _gridHeight;
         public int MaxSquadSlots => _maxSquadSlots;
         public ObjectiveType ObjectiveType => _objectiveType;
-        public int TargetTurns => _targetTurns;
         public int ParTurns => _parTurns;
-        public int MaxTurnLimit => _maxTurnLimit;
         public int BaseClearScore => _baseClearScore;
         public HexCoord? DefensePoint => _defensePoint;
         public DefenseObjectiveDefinition DefenseObjective => _defenseObjective;
+        public string ObjectiveDescription => _objectiveDescription;
         public IReadOnlyList<HexCoord> PlayerSpawnTiles => _playerSpawnTiles;
         public IReadOnlyList<SpecialTileDefinition> SpecialTiles => _specialTiles;
         public IReadOnlyList<EnemySpawnDefinition> Enemies => _enemies;

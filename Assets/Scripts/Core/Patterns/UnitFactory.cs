@@ -89,9 +89,7 @@ namespace HexStrategy.Core.Patterns
                     buffSnap.DefenseBonus,
                     buffSnap.AttackBonusMultiplier,
                     buffSnap.ConsumeOnAttack,
-                    buffSnap.RemainingBlocks,
-                    buffSnap.MovePointsPenalty,
-                    buffSnap.PendingNextTurn));
+                    buffSnap.RemainingBlocks));
             }
 
             if (snapshot.UnitClass == UnitClass.Boss)
@@ -116,7 +114,8 @@ namespace HexStrategy.Core.Patterns
                     snapshot.RemainingMovePoints,
                     snapshot.HasMoved,
                     snapshot.HasActed,
-                    restoredBuffs);
+                    restoredBuffs,
+                    snapshot.PendingMpPenalty);
                 boss.RestoreEnragedState(snapshot.IsEnragedPhase);
                 return boss;
             }
@@ -142,7 +141,8 @@ namespace HexStrategy.Core.Patterns
                 snapshot.RemainingMovePoints,
                 snapshot.HasMoved,
                 snapshot.HasActed,
-                restoredBuffs);
+                restoredBuffs,
+                snapshot.PendingMpPenalty);
 
             return unit;
         }

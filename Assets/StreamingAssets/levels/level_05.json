@@ -7,9 +7,8 @@
   "gridHeight": 10,
   "maxSquadSlots": 5,
   "objectiveType": "Defense",
-  "targetTurns": 10,
+  "objectiveDescription": "Bảo vệ Cổng Thành Phía Bắc (260 HP, 10 DEF) & diệt hết địch",
   "parTurns": 10,
-  "maxTurnLimit": 14,
   "baseClearScore": 1000,
   "defensePoint": { "q": 0, "r": 4 },
   "defenseObjective": {

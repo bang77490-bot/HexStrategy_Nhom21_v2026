@@ -22,7 +22,7 @@ Dự án áp dụng **Clean / Layered Architecture 3 tầng** được cưỡng 
    - Thiết lập `"noEngineReferences": true`, `"references": []`.
    - **Thuần C# 100%:** Tuyệt đối **0** `using UnityEngine`, **0** `using UnityEditor`, **0** `System.IO`, **0** thư viện giải mã JSON và **0** API Audio.
    - Chứa toàn bộ thực thể miền (`Entities/`), luật chơi & dịch vụ chiến thuật (`Rules/`), chiến thuật AI (`AI/`), các mẫu thiết kế GoF (`Patterns/`), hợp đồng giao tiếp theo DIP (`Interfaces/`), và cây ngoại lệ nghiệp vụ (`Exceptions/`).
-   - Cho phép chạy toàn bộ **113 ca kiểm thử NUnit EditMode** hoàn toàn *headless* mà không cần dựng Unity Scene.
+   - Cho phép chạy toàn bộ **120 ca kiểm thử NUnit EditMode** hoàn toàn *headless* mà không cần dựng Unity Scene.
 
 2. **Tầng Dữ liệu & Lưu trữ — `HexStrategy.Data` (`Assets/Scripts/Data/HexStrategy.Data.asmdef`):**
    - Chỉ tham chiếu một chiều tới `HexStrategy.Core`.
@@ -161,7 +161,7 @@ Loại bỏ toàn bộ DTO JSON rỗng (`*Dto`) và Enum $\le 2$ giá trị (`Fa
 
 ### 2.4. Bảo vệ Bất biến Miền & Đóng gói Nghiêm ngặt
 
-- Mọi trường dữ liệu đều `private` (`_camelCase`), chỉ thay đổi qua phương thức nghiệp vụ có kiểm tra điều kiện tiên quyết: `0 <= CurrentHp <= MaxHp` (trên cả `Unit` và `DefenseStructure`), `MovePoints >= 0`, `0 <= RemainingMovePoints <= MovePoints`, `0 <= CurrentCooldown <= MaxCooldown`, `UsesUsed >= 0`, `RemainingRounds >= 0`, `RemainingBlocks >= 0`, `Enum.IsDefined(DifficultyLevel)`.
+- Mọi trường dữ liệu đều `private` (`_camelCase`), chỉ thay đổi qua phương thức nghiệp vụ có kiểm tra điều kiện tiên quyết: `0 <= CurrentHp <= MaxHp` (trên cả `Unit` và `DefenseStructure`), `MovePoints >= 0`, `PendingMpPenalty >= 0`, `0 <= RemainingMovePoints <= MovePoints`, `0 <= CurrentCooldown <= MaxCooldown`, `UsesUsed >= 0`, `RemainingRounds >= 0`, `RemainingBlocks >= 0`, `Enum.IsDefined(DifficultyLevel)`.
 - Mọi danh sách nội bộ (`_units`, `_skills`, `_activeBuffs`, `_tiles`, `_playerTacticalSkills`) chỉ trả ra dạng `IReadOnlyList<T>` / `IReadOnlyDictionary<HexCoord, HexTile>`.
 - **0 `is`/`as` downcast** thay thế đa hình và **0 `override` rỗng** / `NotSupportedException`.
 
@@ -226,10 +226,10 @@ Dự án cài đặt và **thực sự gọi trong luồng chạy chính** **5 m
 ## Phần 5 — Đặc tả Schema JSON & Ma trận Kiểm chứng Toàn vẹn (`R12`)
 
 - **Đường dẫn tương đối chuẩn Windows `.exe`:** Config & 7 màn chơi nằm tại `Application.streamingAssetsPath` (`config/balance.json` [kèm `difficulties` với `scoreMultiplier` & `defenseObjective`], `levels/level_01..07.json`); hồ sơ chiến dịch (`campaign_profile.json` gồm `playerName`, `unlockedLevelIndex`, `difficulty`, `hasCompletedSquadPrepTutorial`, `hasCompletedBattleTutorial`), **5 ô lưu đặt tên** (`saves/save_slot_1..5.json` gồm `difficulty` & `defenseStructure`) & HighScores Top 10 riêng cho từng màn (`highscores.json` `schemaVersion: "2.0"` lưu kèm `difficulty`, tự di trú `v1.0`) nằm tại `Application.persistentDataPath`.
-- **Tóm tắt 7 màn chơi hiện hành:** `level_01` (`11×8`, 4 slot, `Elimination`, 4 địch) → `level_02` (`12×8`, 4 slot, `Elimination`, 5 địch) → `level_03` (`12×9`, 5 slot, `Elimination`, 6 địch) → `level_04` (`13×9`, 5 slot, `Elimination`, 7 địch) → `level_05` (`13×10`, 5 slot, `Defense` `Cổng Thành Phía Bắc` `(0,4)` `260 HP / 10 DEF` 10 lượt, 7 địch) → `level_06` (`14×10`, 6 slot, `Defense` `Pháo Đài Trung Tâm` `(1,5)` `320 HP / 12 DEF` 12 lượt, 9 địch) → `level_07` (`15×11`, 6 slot, `BossKill B01`, 7 địch).
+- **Tóm tắt 7 màn chơi hiện hành (không giới hạn lượt tối đa):** `level_01` (`11×8`, 4 slot, `Elimination`, 4 địch) → `level_02` (`12×8`, 4 slot, `Elimination`, 5 địch) → `level_03` (`12×9`, 5 slot, `Elimination`, 6 địch) → `level_04` (`13×9`, 5 slot, `Elimination`, 7 địch) → `level_05` (`13×10`, 5 slot, `Defense` bảo vệ `Cổng Thành Phía Bắc` `(0,4)` `260 HP / 10 DEF` & diệt hết địch, 7 địch) → `level_06` (`14×10`, 6 slot, `Defense` bảo vệ `Pháo Đài Trung Tâm` `(1,5)` `320 HP / 12 DEF` & diệt hết địch, 9 địch) → `level_07` (`15×11`, 6 slot, `BossKill B01`, 7 địch).
 - **Ma trận Ngoại lệ (0 `catch {}` rỗng):**
   - Lỗi `balance.json` hoặc `level_01..07.json` (sai cú pháp, thiếu trường, `MaxHp <= 0`, `Def < 0`, tọa độ ngoài lưới, quân/Thành trì trên `Obstacle`, thiếu `defensePoint`/`Boss`) → ném **`InvalidLevelDataException`**.
-  - Lỗi `save_slot_1..5.json`, `campaign_profile.json` hoặc `highscores.json` (JSON hỏng, sai `schemaVersion`, `CurrentHp > MaxHp`, `RemainingMovePoints > MovePoints`, `Cooldown < 0`, trùng tọa độ, lưu ở ngoài `PlayerPhase`) → ném **`SaveCorruptedException`**.
+  - Lỗi `save_slot_1..5.json`, `campaign_profile.json` hoặc `highscores.json` (JSON hỏng, sai `schemaVersion`, `CurrentHp > MaxHp`, `RemainingMovePoints > MovePoints`, `PendingMpPenalty < 0`, `Cooldown < 0`, trùng tọa độ, lưu ở ngoài `PlayerPhase`) → ném **`SaveCorruptedException`**.
   - Lỗi thao tác trận / dàn quân (di chuyển sai ô, ngoài 2 cột `SquadPrep`, thiếu/hết `MP`, lối bị chặn bởi đơn vị/Thành trì, đánh ngoài tầm, dùng kỹ năng đang CD hoặc hết lượt `HealSkill`, gửi lệnh ở `EnemyPhase`/`Victory`/`Defeat`) → ném **`InvalidMoveException`**, giữ nguyên trạng thái trận.
 
 ---

@@ -117,8 +117,6 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             BattleSession session = TestDataBuilder.CreateEmptySession(
                 _balance,
                 objectiveType: ObjectiveType.Defense,
-                targetTurns: 10,
-                maxTurnLimit: 14,
                 defensePoint: defensePoint);
             Unit distractor = _factory.CreateUnit("P1", Faction.Player, UnitClass.Shield, new HexCoord(4, 4));
             Unit hunter = _factory.CreateUnit("E1", Faction.Enemy, UnitClass.Lance, new HexCoord(2, 4), AIType.TriangleHunter);
@@ -163,15 +161,13 @@ namespace HexStrategy.Tests.EditMode.UnitTests
         }
 
         [Test]
-        public void VictoryEvaluator_HandlesDefenseKeepDestructionDefenseSurvivalAndBossKillObjectives()
+        public void VictoryEvaluator_HandlesDefenseObjectiveEliminationVictoryKeepDestructionDefeatAndBossKill()
         {
-            // Arrange — Defense scenario (protect Keep at (0,2) for 10 turns)
+            // Arrange — Defense scenario (Keep at (0,2); victory requires EnemyCount == 0 AND StructureHP > 0)
             HexCoord defPoint = new HexCoord(0, 2);
             BattleSession defSession = TestDataBuilder.CreateEmptySession(
                 _balance,
                 objectiveType: ObjectiveType.Defense,
-                targetTurns: 10,
-                maxTurnLimit: 14,
                 defensePoint: defPoint);
             Unit defender = _factory.CreateUnit("P1", Faction.Player, UnitClass.Shield, new HexCoord(1, 2));
             Unit invader = _factory.CreateUnit("E1", Faction.Enemy, UnitClass.Axe, new HexCoord(4, 2), AIType.Aggressive);
@@ -179,11 +175,15 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             defSession.RegisterUnit(invader);
             var evaluator = new VictoryEvaluator();
 
-            // Act — Survive to end of round 10 while Keep HP > 0 -> Victory
-            for (int r = 1; r < 10; r++) defSession.AdvanceRound();
-            BattleOutcome survivedOutcome = evaluator.Evaluate(defSession, isEndOfEnemyPhase: true);
+            // Act 1 — Advance to Round 15 with Keep HP > 0 while enemy STILL ALIVE -> Ongoing (no survival win!)
+            for (int r = 1; r < 15; r++) defSession.AdvanceRound();
+            BattleOutcome ongoingWithEnemyAlive = evaluator.Evaluate(defSession, isEndOfEnemyPhase: true);
 
-            // Act — Keep HP reduced to 0 -> Defeat!
+            // Act 2 — Eliminate all enemies while Keep HP > 0 -> Victory!
+            invader.TakeDamage(999);
+            BattleOutcome clearedWithKeepAlive = evaluator.Evaluate(defSession, isEndOfEnemyPhase: false);
+
+            // Act 3 — Keep HP reduced to 0 (even with enemies dead) -> Defeat!
             defSession.DefenseStructure.TakeDamage(defSession.DefenseStructure.MaxHp);
             BattleOutcome destroyedOutcome = evaluator.Evaluate(defSession, isEndOfEnemyPhase: false);
 
@@ -199,7 +199,8 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             BattleOutcome bossKillOutcome = evaluator.Evaluate(bossSession, isEndOfEnemyPhase: false);
 
             // Assert
-            Assert.AreEqual(BattleOutcome.Victory, survivedOutcome);
+            Assert.AreEqual(BattleOutcome.Ongoing, ongoingWithEnemyAlive);
+            Assert.AreEqual(BattleOutcome.Victory, clearedWithKeepAlive);
             Assert.AreEqual(BattleOutcome.Defeat, destroyedOutcome);
             Assert.AreEqual(BattleOutcome.Victory, bossKillOutcome);
         }
@@ -211,7 +212,6 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             BattleSession session = TestDataBuilder.CreateEmptySession(
                 _balance,
                 parTurns: 9,
-                maxTurnLimit: 13,
                 baseClearScore: 750);
             session.RegisterUnit(_factory.CreateUnit("P1", Faction.Player, UnitClass.Sword, new HexCoord(0, 0)));
             session.RegisterUnit(_factory.CreateUnit("P2", Faction.Player, UnitClass.Axe, new HexCoord(0, 1)));

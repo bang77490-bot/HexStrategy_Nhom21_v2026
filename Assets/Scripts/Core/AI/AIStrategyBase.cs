@@ -341,7 +341,7 @@ namespace HexStrategy.Core.AI
             for (int i = 0; i < enemies.Count; i++)
             {
                 Unit enemy = enemies[i];
-                int maxReach = enemy.GetEffectiveMovePoints() + enemy.GetEffectiveMaxRange(TerrainType.Hill);
+                int maxReach = enemy.MovePoints + enemy.GetEffectiveMaxRange(TerrainType.Hill);
                 if (enemy.Position.DistanceTo(pos) <= maxReach)
                 {
                     return true;

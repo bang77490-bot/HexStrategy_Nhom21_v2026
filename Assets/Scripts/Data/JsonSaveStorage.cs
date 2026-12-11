@@ -326,9 +326,7 @@ namespace HexStrategy.Data
                         ["attackBonusMultiplier"] = u.ActiveBuffs[b].AttackBonusMultiplier,
                         ["remainingRounds"] = u.ActiveBuffs[b].RemainingRounds,
                         ["consumeOnAttack"] = u.ActiveBuffs[b].ConsumeOnAttack,
-                        ["remainingBlocks"] = u.ActiveBuffs[b].RemainingBlocks,
-                        ["movePointsPenalty"] = u.ActiveBuffs[b].MovePointsPenalty,
-                        ["pendingNextTurn"] = u.ActiveBuffs[b].PendingNextTurn
+                        ["remainingBlocks"] = u.ActiveBuffs[b].RemainingBlocks
                     });
                 }
 
@@ -349,6 +347,7 @@ namespace HexStrategy.Data
                     ["def"] = u.Def,
                     ["movePoints"] = u.MovePoints,
                     ["remainingMovePoints"] = u.RemainingMovePoints,
+                    ["pendingMpPenalty"] = u.PendingMpPenalty,
                     ["hasMoved"] = u.HasMoved,
                     ["hasActed"] = u.HasActed,
                     ["isEnragedPhase"] = u.IsEnragedPhase,
@@ -523,6 +522,7 @@ namespace HexStrategy.Data
                 int def = JsonValidationHelper.RequireInt(uObj, "def", uCtx, exFactory);
                 int movePoints = JsonValidationHelper.RequireInt(uObj, "movePoints", uCtx, exFactory);
                 int remainingMovePoints = JsonValidationHelper.RequireInt(uObj, "remainingMovePoints", uCtx, exFactory);
+                int pendingMpPenalty = JsonValidationHelper.OptionalInt(uObj, "pendingMpPenalty", 0, uCtx, exFactory);
                 bool hasMoved = JsonValidationHelper.RequireBool(uObj, "hasMoved", uCtx, exFactory);
                 bool hasActed = JsonValidationHelper.RequireBool(uObj, "hasActed", uCtx, exFactory);
                 bool isEnragedPhase = JsonValidationHelper.RequireBool(uObj, "isEnragedPhase", uCtx, exFactory);
@@ -553,6 +553,24 @@ namespace HexStrategy.Data
                     }
 
                     string bCtx = $"{uCtx}.activeBuffs[{b}]";
+                    string rawBuffType = JsonValidationHelper.RequireString(bObj, "buffType", bCtx, exFactory);
+                    if (string.Equals(rawBuffType, "MovePenalty", StringComparison.Ordinal))
+                    {
+                        int legacyPenalty = JsonValidationHelper.OptionalInt(bObj, "movePointsPenalty", 0, bCtx, exFactory);
+                        bool legacyPending = JsonValidationHelper.OptionalBool(bObj, "pendingNextTurn", false, bCtx, exFactory);
+                        if (legacyPenalty < 0)
+                        {
+                            throw new SaveCorruptedException($"{bCtx}.movePointsPenalty cannot be negative.");
+                        }
+
+                        if (legacyPending && legacyPenalty > 0)
+                        {
+                            pendingMpPenalty = Math.Max(pendingMpPenalty, legacyPenalty);
+                        }
+
+                        continue;
+                    }
+
                     BuffType buffType = JsonValidationHelper.RequireEnum<BuffType>(bObj, "buffType", bCtx, exFactory);
                     int defaultBlocks = buffType == BuffType.DamageImmunity ? 1 : 0;
                     activeBuffs.Add(new BuffStateSnapshot(
@@ -562,9 +580,7 @@ namespace HexStrategy.Data
                         JsonValidationHelper.OptionalInt(bObj, "defenseBonus", 0, bCtx, exFactory),
                         JsonValidationHelper.OptionalFloat(bObj, "attackBonusMultiplier", 0f, bCtx, exFactory),
                         JsonValidationHelper.OptionalBool(bObj, "consumeOnAttack", false, bCtx, exFactory),
-                        JsonValidationHelper.OptionalInt(bObj, "remainingBlocks", defaultBlocks, bCtx, exFactory),
-                        JsonValidationHelper.OptionalInt(bObj, "movePointsPenalty", 0, bCtx, exFactory),
-                        JsonValidationHelper.OptionalBool(bObj, "pendingNextTurn", false, bCtx, exFactory)));
+                        JsonValidationHelper.OptionalInt(bObj, "remainingBlocks", defaultBlocks, bCtx, exFactory)));
                 }
 
                 units.Add(new UnitSnapshot(
@@ -583,7 +599,8 @@ namespace HexStrategy.Data
                     hasActed,
                     isEnragedPhase,
                     skillStates,
-                    activeBuffs));
+                    activeBuffs,
+                    pendingMpPenalty));
             }
 
             var playerTacticalSkillStates = new List<SkillStateSnapshot>();

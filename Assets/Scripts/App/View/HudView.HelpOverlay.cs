@@ -50,7 +50,7 @@ namespace HexStrategy.App.View
                     "<color=#F0D9A0><b>• Skill 2 [2] — Kỹ năng riêng từng lớp:</b></color>\n" +
                     "  - <b>Kiếm (Sword, CD 3):</b> Tăng <b>+35% ATK</b> cho đòn kế tiếp và <b>đánh ngay trong lượt</b> (không mất lượt hành động).\n" +
                     "  - <b>Rìu (Axe, CD 4):</b> Chém quay <b>6 ô xung quanh</b> (không phản công), đồng thời <b>hồi +2 HP cho mỗi địch trúng chiêu</b> (không vượt MaxHP).\n" +
-                    "  - <b>Thương (Lance, CD 4):</b> Đâm xuyên thẳng <b>2 ô liên tiếp</b> (không phản công, dừng khi gặp Chướng ngại) và làm địch trúng chiêu <b>giảm -1 MP ở lượt kế tiếp</b>.\n" +
+                    "  - <b>Thương (Lance, CD 4):</b> Đâm xuyên thẳng <b>2 ô liên tiếp</b> (không phản công, dừng khi gặp Chướng ngại) và làm địch trúng chiêu <b>giảm -1 MP trong đúng 1 lượt kế tiếp</b>.\n" +
                     "  - <b>Khiên (Shield, CD 5):</b> Cấp cho bản thân và đồng minh <b>quanh 1 ô</b> khiên <b>đỡ 1 lần sát thương (0 ST)</b>.\n" +
                     "  - <b>Cung (Archer, CD 4):</b> Bắn mục tiêu tầm <b>1–2 ô</b> (<b>1–3 ô trên Đồi</b>, không phản công) rồi <b>nhảy lùi tối đa 2 ô</b> ngược hướng bắn.",
                     new Color(0.94f, 0.85f, 0.63f, 1.0f),
@@ -61,7 +61,7 @@ namespace HexStrategy.App.View
                     "<color=#8AD89A><b>• Xếp đội hình đầu trận:</b></color> Nhấp quân phe ta rồi chọn ô sáng xanh ngọc để di chuyển hoặc hoán đổi vị trí trong <b>2 hàng đầu</b>, sau đó nhấn <b>BẮT ĐẦU TRẬN [Enter]</b>.\n" +
                     "<color=#8AD89A><b>• Điểm Di chuyển (MP) & Đường vòng:</b></color> <b>Kiếm / Thương / Cung: 3 MP</b> — <b>Rìu / Khiên / Boss: 2 MP</b> mỗi lượt. Đi nhiều bước khi còn MP; càng giữ lại nhiều MP thì đòn tấn công càng mạnh.\n" +
                     "<color=#8AD89A><b>• 2 Kỹ năng Chiến thuật:</b></color> <b>[3] Pháo Bắn Đá</b> (CD 5, tầm 6, 1 vòng)  |  <b>[4] Mưa Tên Lửa</b> (CD 4, tầm 7, 1 vòng).\n" +
-                    "<color=#8AD89A><b>• Tiến trình 7 Màn & Độ khó:</b></color> Khởi đầu mở <b>Màn 1</b>; thắng Màn N mở Màn N+1 (Tiêu diệt / Bảo vệ Thành trì HP > 0 / Hạ Boss Màn 7). Hỗ trợ đặt tên Chỉ huy (<b>1–20 ký tự</b>), <b>5 ô lưu</b>, chọn <b>Dễ / Trung bình / Khó</b>, chỉnh BGM/SFX hoặc nhập mã mở khóa trong <b>Cài đặt</b>; BXH lưu Top 10 riêng cho từng màn.",
+                    "<color=#8AD89A><b>• Tiến trình 7 Màn & Độ khó:</b></color> Khởi đầu mở <b>Màn 1</b>; thắng Màn N mở Màn N+1 (Tiêu diệt hết địch / Bảo vệ Thành trì HP > 0 & diệt hết địch / Hạ Boss Màn 7 — không giới hạn lượt đi). Hỗ trợ đặt tên Chỉ huy (<b>1–20 ký tự</b>), <b>5 ô lưu</b>, chọn <b>Dễ / Trung bình / Khó</b>, chỉnh BGM/SFX hoặc nhập mã mở khóa trong <b>Cài đặt</b>; BXH lưu Top 10 riêng cho từng màn.",
                     new Color(0.54f, 0.85f, 0.60f, 1.0f),
                     new Color(0.14f, 0.20f, 0.14f, 0.98f)),
                 new HelpSectionSpec(

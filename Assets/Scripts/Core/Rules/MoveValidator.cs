@@ -27,7 +27,7 @@ namespace HexStrategy.Core.Rules
                 throw new InvalidMoveException("Unit cannot be null.");
             }
 
-            int maxMp = unit.GetEffectiveMovePoints();
+            int maxMp = unit.MovePoints;
             int remainingMp = unit.RemainingMovePoints;
 
             if (!session.Grid.IsInBounds(destination))

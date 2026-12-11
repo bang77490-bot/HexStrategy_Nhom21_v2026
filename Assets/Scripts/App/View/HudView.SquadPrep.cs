@@ -238,6 +238,51 @@ namespace HexStrategy.App.View
                 }
             }
 
+            Transform infoAndEnemyRow = card.Find("InfoAndEnemyRow");
+            if (infoAndEnemyRow != null)
+            {
+                LayoutElement rowLe = GetOrAddComponent<LayoutElement>(infoAndEnemyRow);
+                rowLe.minHeight = 136f;
+                rowLe.preferredHeight = 140f;
+                rowLe.flexibleHeight = 0f;
+
+                Transform summaryBox = infoAndEnemyRow.Find("SummaryBox");
+                if (summaryBox != null)
+                {
+                    LayoutElement boxLe = GetOrAddComponent<LayoutElement>(summaryBox);
+                    boxLe.minHeight = 132f;
+                    boxLe.preferredHeight = 138f;
+                    boxLe.flexibleHeight = 0f;
+                    GetOrAddComponent<RectMask2D>(summaryBox);
+
+                    Transform summaryTextTf = summaryBox.Find("SquadPrepSummaryText");
+                    if (summaryTextTf != null)
+                    {
+                        RectTransform srt = summaryTextTf.GetComponent<RectTransform>();
+                        if (srt != null)
+                        {
+                            srt.anchorMin = Vector2.zero;
+                            srt.anchorMax = Vector2.one;
+                            srt.offsetMin = new Vector2(12f, 10f);
+                            srt.offsetMax = new Vector2(-12f, -10f);
+                        }
+
+                        Text summaryTxt = summaryTextTf.GetComponent<Text>();
+                        if (summaryTxt != null)
+                        {
+                            summaryTxt.alignment = TextAnchor.MiddleLeft;
+                            summaryTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
+                            summaryTxt.verticalOverflow = VerticalWrapMode.Truncate;
+                            summaryTxt.resizeTextForBestFit = true;
+                            summaryTxt.resizeTextMinSize = 12;
+                            summaryTxt.resizeTextMaxSize = 15;
+                            summaryTxt.fontSize = 15;
+                            summaryTxt.lineSpacing = 1.15f;
+                        }
+                    }
+                }
+            }
+
             Transform classRow = card.Find("ClassPickerRow");
             if (classRow != null)
             {
@@ -373,7 +418,7 @@ namespace HexStrategy.App.View
                     int cd = s2 != null ? s2.CooldownTurns : 4;
                     return $"{hp} HP • {atk} ATK • {def} DEF • {mp} MP\n" +
                            $"Khắc Kiếm (+{triPct}%) • S1: +{healHp} HP (1 lần)\n" +
-                           $"S2: Đâm {lineLen} ô -{mpPen} MP địch (CD {cd})";
+                           $"S2: Đâm {lineLen} ô, -{mpPen} MP 1 lượt sau (CD {cd})";
                 }
                 case "ClassCard_Archer":
                 {

@@ -335,12 +335,46 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             Assert.IsTrue(victorySummary.Contains("2640", StringComparison.Ordinal));
         }
 
+        [Test]
+        public void DefenseObjective_RequiresZeroEnemiesAndAliveStructure_NeverWinsOnTurnsOrLosesOnTurnCount()
+        {
+            // Arrange
+            var keepPos = new HexCoord(0, 4);
+            LevelDefinition defLevel = CreateCustomDefenseLevel(keepPos, "Cổng Thành Phía Bắc", keepMaxHp: 260, keepDef: 10);
+            var session = new BattleSession(defLevel, _balance, _factory.CreatePlayerTacticalSkills(), TurnPhase.PlayerPhase);
+            Unit player = _factory.CreateUnit("P01", Faction.Player, UnitClass.Shield, new HexCoord(0, 0));
+            Unit enemy = _factory.CreateUnit("E01", Faction.Enemy, UnitClass.Axe, new HexCoord(4, 4), AIType.Aggressive);
+            session.RegisterUnit(player);
+            session.RegisterUnit(enemy);
+            var evaluator = new VictoryEvaluator();
+
+            // Act 1 — Round 20 with both Enemy alive and Keep alive -> Ongoing
+            for (int r = 1; r < 20; r++)
+            {
+                session.AdvanceRound();
+            }
+
+            BattleOutcome round20Outcome = evaluator.Evaluate(session, isEndOfEnemyPhase: true);
+
+            // Act 2 — Kill Enemy while Keep HP > 0 -> Victory
+            enemy.TakeDamage(999);
+            BattleOutcome victoryOutcome = evaluator.Evaluate(session, isEndOfEnemyPhase: false);
+
+            // Act 3 — Player dies while Keep is alive -> Defeat
+            player.TakeDamage(999);
+            BattleOutcome defeatNoPlayersOutcome = evaluator.Evaluate(session, isEndOfEnemyPhase: false);
+
+            // Assert
+            Assert.AreEqual(BattleOutcome.Ongoing, round20Outcome);
+            Assert.AreEqual(BattleOutcome.Victory, victoryOutcome);
+            Assert.AreEqual(BattleOutcome.Defeat, defeatNoPlayersOutcome);
+        }
+
         private BattleSession CreateScoredBattleSession(DifficultyLevel difficulty)
         {
             BattleSession session = TestDataBuilder.CreateEmptySession(
                 _balance,
                 parTurns: 9,
-                maxTurnLimit: 13,
                 baseClearScore: 750,
                 difficulty: difficulty);
             session.RegisterUnit(_factory.CreateUnit("P1", Faction.Player, UnitClass.Sword, new HexCoord(0, 0)));
@@ -382,9 +416,7 @@ namespace HexStrategy.Tests.EditMode.UnitTests
                 8,
                 spawns.Length,
                 ObjectiveType.Defense,
-                targetTurns: 10,
                 parTurns: 10,
-                maxTurnLimit: 14,
                 baseClearScore: 1000,
                 defensePoint: keepPos,
                 playerSpawnTiles: spawns,

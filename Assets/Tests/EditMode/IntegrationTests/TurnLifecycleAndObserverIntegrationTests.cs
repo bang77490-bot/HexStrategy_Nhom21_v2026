@@ -31,7 +31,6 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
             BattleSession session = TestDataBuilder.CreateEmptySession(
                 _balance,
                 parTurns: 6,
-                maxTurnLimit: 10,
                 baseClearScore: 500);
             Unit playerSword = _factory.CreateUnit("P01", Faction.Player, UnitClass.Sword, new HexCoord(1, 2));
             Unit enemyAxe = _factory.CreateUnit("E01", Faction.Enemy, UnitClass.Axe, new HexCoord(3, 2), AIType.Aggressive);
@@ -264,7 +263,7 @@ namespace HexStrategy.Tests.EditMode.IntegrationTests
         public void MultiTargetSkillExecution_ThroughTurnManager_NotifiesEveryHitDefeatAndTriggersVictory()
         {
             // Arrange — Player Lance (2,3) casts PiercingThrustSkill East hitting 2 wounded enemies at (3,3) and (4,3)
-            BattleSession session = TestDataBuilder.CreateEmptySession(_balance, parTurns: 8, maxTurnLimit: 14, baseClearScore: 500);
+            BattleSession session = TestDataBuilder.CreateEmptySession(_balance, parTurns: 8, baseClearScore: 500);
             Unit lance = _factory.CreateUnit("P01", Faction.Player, UnitClass.Lance, new HexCoord(2, 3));
             Unit enemy1 = _factory.CreateUnit("E01", Faction.Enemy, UnitClass.Sword, new HexCoord(3, 3), AIType.Aggressive);
             Unit enemy2 = _factory.CreateUnit("E02", Faction.Enemy, UnitClass.Archer, new HexCoord(4, 3), AIType.Aggressive);

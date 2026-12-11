@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using HexStrategy.Core.Entities;
 using HexStrategy.Core.Exceptions;
 using HexStrategy.Core.Interfaces;
@@ -206,16 +207,19 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             Assert.AreEqual(110, lance.CurrentHp);
             Assert.AreEqual(4, pierce.CurrentCooldown);
 
-            // Both surviving hit targets receive pending -1 MP penalty for their next turn (blocked target does NOT)
-            Assert.AreEqual(1, e1.GetPendingMovePointsPenalty());
-            Assert.AreEqual(1, e2.GetPendingMovePointsPenalty());
-            Assert.AreEqual(0, eBehindWall.GetPendingMovePointsPenalty());
+            // Both surviving hit targets receive pending -1 MP penalty for their next turn (blocked target does NOT); base MovePoints stays immutable
+            Assert.AreEqual(1, e1.PendingMpPenalty);
+            Assert.AreEqual(1, e2.PendingMpPenalty);
+            Assert.AreEqual(0, eBehindWall.PendingMpPenalty);
+            Assert.AreEqual(3, e1.MovePoints);
+            Assert.AreEqual(3, e2.MovePoints);
         }
 
         [Test]
-        public void LanceSkill2_PiercingThrustSkill_ReducesHitEnemyMpBy1OnNextTurnAndRestoresTurnAfter()
+        public void LanceSkill2_PiercingThrustSkill_ReducesHitUnitMpBy1ForExactlyOneNextTurnAndPreservesBaseMaxMp()
         {
             // Arrange — Player Lance at (2,3) pierces Enemy Sword (3 MP) at (3,3) and Enemy Shield (2 MP) at (4,3)
+            // PLUS Enemy Lance hits Player Sword (3 MP) to verify full 2-turn cycle via TurnManager
             BattleSession session = TestDataBuilder.CreateEmptySession(_balance);
             Unit lance = _factory.CreateUnit("P1", Faction.Player, UnitClass.Lance, new HexCoord(2, 3));
             Unit enemySword = _factory.CreateUnit("E1", Faction.Enemy, UnitClass.Sword, new HexCoord(3, 3), AIType.Aggressive);
@@ -224,37 +228,82 @@ namespace HexStrategy.Tests.EditMode.UnitTests
             session.RegisterUnit(enemySword);
             session.RegisterUnit(enemyShield);
 
-            // Act — Execute PiercingThrust, then tick enemy turns (Next turn -> -1 MP active; Turn after -> expired!)
+            // Act — Execute PiercingThrust, then tick enemy turns:
+            // Turn 1 after hit -> RemainingMovePoints = MaxMP - 1, PendingMpPenalty reset to 0, MovePoints unchanged
+            // Turn 2 after hit -> RemainingMovePoints = full MaxMP, MovePoints unchanged
             lance.GetSkillById("PiercingThrustSkill").Execute(session, lance, new HexCoord(3, 3));
 
-            // Still caster's turn: pending = 1, active = 0
-            int swordPendingBeforeTick = enemySword.GetPendingMovePointsPenalty();
-            int swordActiveBeforeTick = enemySword.GetActiveMovePointsPenalty();
+            int swordMaxBeforeTick = enemySword.MovePoints;
+            int swordRemainingBeforeTick = enemySword.RemainingMovePoints;
+            int swordPendingBeforeTick = enemySword.PendingMpPenalty;
 
-            // Enemy's NEXT turn starts -> debuff activates (-1 MP)
+            // Enemy's NEXT turn starts -> penalty consumed (-1 MP) and immediately reset
             enemySword.TickTurnStart();
             enemyShield.TickTurnStart();
+            int swordMaxNextTurn = enemySword.MovePoints;
             int swordMpNextTurn = enemySword.RemainingMovePoints;
-            int swordEffectiveMaxNextTurn = enemySword.GetEffectiveMovePoints();
+            int swordPendingAfterFirstTick = enemySword.PendingMpPenalty;
+            int shieldMaxNextTurn = enemyShield.MovePoints;
             int shieldMpNextTurn = enemyShield.RemainingMovePoints;
 
-            // Enemy's turn AFTER that starts -> debuff expires -> full MP restored
+            // Enemy's turn AFTER that starts -> full base MovePoints restored
             enemySword.TickTurnStart();
             enemyShield.TickTurnStart();
+            int swordMaxTurnAfter = enemySword.MovePoints;
             int swordMpTurnAfter = enemySword.RemainingMovePoints;
+            int shieldMaxTurnAfter = enemyShield.MovePoints;
             int shieldMpTurnAfter = enemyShield.RemainingMovePoints;
 
+            // Also verify Enemy Lance -> Player Sword across 2 full TurnManager rounds
+            BattleSession tmSession = TestDataBuilder.CreateEmptySession(_balance);
+            Unit playerSword = _factory.CreateUnit("P01", Faction.Player, UnitClass.Sword, new HexCoord(1, 2));
+            Unit enemyLance = _factory.CreateUnit("E01", Faction.Enemy, UnitClass.Lance, new HexCoord(2, 2), AIType.Aggressive);
+            tmSession.RegisterUnit(playerSword);
+            tmSession.RegisterUnit(enemyLance);
+            var passiveAI = new FakeAIStrategy();
+            TurnManager tm = TestDataBuilder.CreateTurnManager(
+                tmSession,
+                _balance,
+                _ruleEngine,
+                aiOverride: new Dictionary<AIType, IAIStrategy>
+                {
+                    [AIType.Aggressive] = passiveAI,
+                    [AIType.TriangleHunter] = passiveAI,
+                    [AIType.Boss] = passiveAI
+                });
+            tm.StartBattle();
+            enemyLance.GetSkillById("PiercingThrustSkill").Execute(tmSession, enemyLance, playerSword.Position);
+            int pPendingBeforeEnd = playerSword.PendingMpPenalty;
+            tm.EndPlayerTurn(); // Round 2 PlayerPhase starts -> consumes PendingMpPenalty (2/3 MP)
+            int pMaxR2 = playerSword.MovePoints;
+            int pRemR2 = playerSword.RemainingMovePoints;
+            int pPendingR2 = playerSword.PendingMpPenalty;
+            tm.EndPlayerTurn(); // Round 3 PlayerPhase starts -> full 3/3 MP restored
+            int pMaxR3 = playerSword.MovePoints;
+            int pRemR3 = playerSword.RemainingMovePoints;
+
             // Assert
+            Assert.AreEqual(3, swordMaxBeforeTick);
+            Assert.AreEqual(3, swordRemainingBeforeTick);
             Assert.AreEqual(1, swordPendingBeforeTick);
-            Assert.AreEqual(0, swordActiveBeforeTick);
 
-            Assert.AreEqual(2, swordMpNextTurn);         // 3 - 1 = 2 MP
-            Assert.AreEqual(2, swordEffectiveMaxNextTurn);
-            Assert.AreEqual(1, shieldMpNextTurn);        // 2 - 1 = 1 MP
+            Assert.AreEqual(3, swordMaxNextTurn);        // MaxMP NEVER altered
+            Assert.AreEqual(2, swordMpNextTurn);         // 3 - 1 = 2 MP for this 1 turn
+            Assert.AreEqual(0, swordPendingAfterFirstTick);
+            Assert.AreEqual(2, shieldMaxNextTurn);
+            Assert.AreEqual(1, shieldMpNextTurn);        // 2 - 1 = 1 MP for this 1 turn
 
-            Assert.AreEqual(3, swordMpTurnAfter);        // Restored to 3 MP
-            Assert.AreEqual(2, shieldMpTurnAfter);       // Restored to 2 MP
-            Assert.AreEqual(0, enemySword.GetActiveMovePointsPenalty());
+            Assert.AreEqual(3, swordMaxTurnAfter);
+            Assert.AreEqual(3, swordMpTurnAfter);        // Full 3 MP restored
+            Assert.AreEqual(2, shieldMaxTurnAfter);
+            Assert.AreEqual(2, shieldMpTurnAfter);       // Full 2 MP restored
+
+            Assert.AreEqual(1, pPendingBeforeEnd);
+            Assert.AreEqual(3, pMaxR2);
+            Assert.AreEqual(2, pRemR2);
+            Assert.AreEqual(0, pPendingR2);
+            Assert.AreEqual(3, pMaxR3);
+            Assert.AreEqual(3, pRemR3);
         }
 
         [Test]

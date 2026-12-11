@@ -18,6 +18,7 @@ namespace HexStrategy.Core.Entities
         private readonly int _def;
         private readonly int _movePoints;
         private int _remainingMovePoints;
+        private int _pendingMpPenalty;
         private readonly int _minRange;
         private readonly int _maxRange;
         private bool _hasMoved;
@@ -106,6 +107,7 @@ namespace HexStrategy.Core.Entities
             _def = def;
             _movePoints = movePoints;
             _remainingMovePoints = movePoints;
+            _pendingMpPenalty = 0;
             _minRange = minRange;
             _maxRange = maxRange;
             _hasMoved = false;
@@ -126,6 +128,7 @@ namespace HexStrategy.Core.Entities
         public int Def => _def;
         public int MovePoints => _movePoints;
         public int RemainingMovePoints => _remainingMovePoints;
+        public int PendingMpPenalty => _pendingMpPenalty;
         public int MinRange => _minRange;
         public int MaxRange => _maxRange;
         public bool HasMoved => _hasMoved;
@@ -186,13 +189,13 @@ namespace HexStrategy.Core.Entities
             if (_remainingMovePoints <= 0)
             {
                 throw new InvalidMoveException(
-                    $"Unit '{_id}' has 0 MovePoints remaining this turn (0/{GetEffectiveMovePoints()} MP).");
+                    $"Unit '{_id}' has 0 MovePoints remaining this turn (0/{_movePoints} MP).");
             }
 
             if (moveCost > _remainingMovePoints)
             {
                 throw new InvalidMoveException(
-                    $"Insufficient MovePoints: unit '{_id}' cannot spend {moveCost} MP (remaining: {_remainingMovePoints}/{GetEffectiveMovePoints()} MP).");
+                    $"Insufficient MovePoints: unit '{_id}' cannot spend {moveCost} MP (remaining: {_remainingMovePoints}/{_movePoints} MP).");
             }
 
             _position = destination;
@@ -354,37 +357,22 @@ namespace HexStrategy.Core.Entities
             }
         }
 
-        public int GetActiveMovePointsPenalty()
+        /// <summary>
+        /// Queues a temporary MovePoints penalty for this unit's next turn without altering base MovePoints (MaxMP).
+        /// </summary>
+        public void ApplyPendingMpPenalty(int penaltyAmount)
         {
-            int total = 0;
-            for (int i = 0; i < _activeBuffs.Count; i++)
+            if (penaltyAmount < 0)
             {
-                if (_activeBuffs[i].IsActiveThisTurn && _activeBuffs[i].MovePointsPenalty > 0)
-                {
-                    total += _activeBuffs[i].MovePointsPenalty;
-                }
+                throw new InvalidMoveException($"Pending MP penalty cannot be negative, got {penaltyAmount}.");
             }
 
-            return total;
-        }
-
-        public int GetPendingMovePointsPenalty()
-        {
-            int total = 0;
-            for (int i = 0; i < _activeBuffs.Count; i++)
+            if (penaltyAmount == 0 || !IsAlive)
             {
-                if (!_activeBuffs[i].IsExpired && _activeBuffs[i].IsPendingNextTurn && _activeBuffs[i].MovePointsPenalty > 0)
-                {
-                    total += _activeBuffs[i].MovePointsPenalty;
-                }
+                return;
             }
 
-            return total;
-        }
-
-        public int GetEffectiveMovePoints()
-        {
-            return Math.Max(0, _movePoints - GetActiveMovePointsPenalty());
+            _pendingMpPenalty = Math.Max(_pendingMpPenalty, penaltyAmount);
         }
 
         public void TickTurnStart()
@@ -408,7 +396,10 @@ namespace HexStrategy.Core.Entities
                 }
             }
 
-            _remainingMovePoints = GetEffectiveMovePoints();
+            // Consume one-shot MP penalty at start of next turn and reset immediately so following turns recover full MovePoints.
+            int mpPenalty = _pendingMpPenalty;
+            _pendingMpPenalty = 0;
+            _remainingMovePoints = Math.Max(0, _movePoints - mpPenalty);
             _hasMoved = false;
             _hasActed = false;
 
@@ -460,12 +451,19 @@ namespace HexStrategy.Core.Entities
             int remainingMovePoints,
             bool hasMoved,
             bool hasActed,
-            IReadOnlyList<StatusBuff> activeBuffs)
+            IReadOnlyList<StatusBuff> activeBuffs,
+            int pendingMpPenalty = 0)
         {
             if (currentHp < 0 || currentHp > _maxHp)
             {
                 throw new SaveCorruptedException(
                     $"Cannot restore unit '{_id}' with currentHp {currentHp} outside [0, {_maxHp}].");
+            }
+
+            if (pendingMpPenalty < 0)
+            {
+                throw new SaveCorruptedException(
+                    $"Cannot restore unit '{_id}' with negative pendingMpPenalty {pendingMpPenalty}.");
             }
 
             _activeBuffs.Clear();
@@ -480,15 +478,15 @@ namespace HexStrategy.Core.Entities
                 }
             }
 
-            int maxAllowedMove = GetEffectiveMovePoints();
-            if (remainingMovePoints < 0 || remainingMovePoints > maxAllowedMove)
+            if (remainingMovePoints < 0 || remainingMovePoints > _movePoints)
             {
                 throw new SaveCorruptedException(
-                    $"Cannot restore unit '{_id}' with remainingMovePoints {remainingMovePoints} outside [0, {maxAllowedMove}].");
+                    $"Cannot restore unit '{_id}' with remainingMovePoints {remainingMovePoints} outside [0, {_movePoints}].");
             }
 
             _currentHp = currentHp;
             _remainingMovePoints = remainingMovePoints;
+            _pendingMpPenalty = pendingMpPenalty;
             _hasMoved = hasMoved;
             _hasActed = hasActed;
         }

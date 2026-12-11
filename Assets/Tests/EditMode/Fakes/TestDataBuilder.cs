@@ -95,14 +95,13 @@ namespace HexStrategy.Tests.EditMode.Fakes
             int width = 11,
             int height = 8,
             ObjectiveType objectiveType = ObjectiveType.Elimination,
-            int targetTurns = 0,
             int parTurns = 8,
-            int maxTurnLimit = 14,
             int baseClearScore = 500,
             HexCoord? defensePoint = null,
             IReadOnlyList<SpecialTileDefinition> specialTiles = null,
             IReadOnlyList<EnemySpawnDefinition> enemies = null,
-            string levelId = "test_level")
+            string levelId = "test_level",
+            string objectiveDescription = null)
         {
             var spawns = new[]
             {
@@ -131,14 +130,13 @@ namespace HexStrategy.Tests.EditMode.Fakes
                 height,
                 spawns.Length,
                 objectiveType,
-                targetTurns,
                 parTurns,
-                maxTurnLimit,
                 baseClearScore,
                 defensePoint,
                 spawns,
                 specials,
-                enemyList);
+                enemyList,
+                objectiveDescription: objectiveDescription);
         }
 
         public static BattleSession CreateEmptySession(
@@ -146,25 +144,23 @@ namespace HexStrategy.Tests.EditMode.Fakes
             int width = 11,
             int height = 8,
             ObjectiveType objectiveType = ObjectiveType.Elimination,
-            int targetTurns = 0,
             int parTurns = 10,
-            int maxTurnLimit = 18,
             int baseClearScore = 500,
             HexCoord? defensePoint = null,
             IReadOnlyList<SpecialTileDefinition> specialTiles = null,
             TurnPhase initialPhase = TurnPhase.PlayerPhase,
-            DifficultyLevel difficulty = DifficultyLevel.Normal)
+            DifficultyLevel difficulty = DifficultyLevel.Normal,
+            string objectiveDescription = null)
         {
             LevelDefinition level = CreateCustomLevel(
                 width,
                 height,
                 objectiveType,
-                targetTurns,
                 parTurns,
-                maxTurnLimit,
                 baseClearScore,
                 defensePoint,
-                specialTiles);
+                specialTiles,
+                objectiveDescription: objectiveDescription);
             var factory = new UnitFactory(balance, new RuleEngine(balance));
             return new BattleSession(level, balance, factory.CreatePlayerTacticalSkills(), initialPhase, difficulty);
         }

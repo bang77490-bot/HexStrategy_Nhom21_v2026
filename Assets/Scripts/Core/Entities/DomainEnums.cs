@@ -95,8 +95,7 @@ namespace HexStrategy.Core.Entities
     {
         Guarding = 0,
         AttackBoost = 1,
-        DamageImmunity = 2,
-        MovePenalty = 3
+        DamageImmunity = 2
     }
 
     public enum BattleCommandType

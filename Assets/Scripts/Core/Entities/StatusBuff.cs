@@ -14,8 +14,6 @@ namespace HexStrategy.Core.Entities
         private int _remainingBlocks;
         private readonly bool _hasHitBlockLimit;
         private readonly bool _expiresByRounds;
-        private readonly int _movePointsPenalty;
-        private bool _pendingNextTurn;
 
         public StatusBuff(
             BuffType buffType,
@@ -24,9 +22,7 @@ namespace HexStrategy.Core.Entities
             int defenseBonus = 0,
             float attackBonusMultiplier = 0f,
             bool consumeOnAttack = false,
-            int remainingBlocks = 0,
-            int movePointsPenalty = 0,
-            bool pendingNextTurn = false)
+            int remainingBlocks = 0)
         {
             if (damageReduction < 0f || damageReduction > 1f)
             {
@@ -58,12 +54,6 @@ namespace HexStrategy.Core.Entities
                     $"StatusBuff remainingBlocks cannot be negative, got {remainingBlocks}.");
             }
 
-            if (movePointsPenalty < 0)
-            {
-                throw new InvalidMoveException(
-                    $"StatusBuff movePointsPenalty cannot be negative, got {movePointsPenalty}.");
-            }
-
             _buffType = buffType;
             _damageReduction = damageReduction;
             _defenseBonus = defenseBonus;
@@ -73,8 +63,6 @@ namespace HexStrategy.Core.Entities
             _remainingBlocks = remainingBlocks;
             _hasHitBlockLimit = remainingBlocks > 0;
             _expiresByRounds = remainingRounds > 0;
-            _movePointsPenalty = movePointsPenalty;
-            _pendingNextTurn = pendingNextTurn;
         }
 
         public BuffType BuffType => _buffType;
@@ -84,9 +72,6 @@ namespace HexStrategy.Core.Entities
         public int RemainingRounds => _remainingRounds;
         public bool ConsumeOnAttack => _consumeOnAttack;
         public int RemainingBlocks => _remainingBlocks;
-        public int MovePointsPenalty => _movePointsPenalty;
-        public bool IsPendingNextTurn => _pendingNextTurn;
-        public bool IsActiveThisTurn => !IsExpired && !_pendingNextTurn;
         public bool HasDamageBlock => !IsExpired && _remainingBlocks > 0;
 
         public bool IsExpired
@@ -111,12 +96,6 @@ namespace HexStrategy.Core.Entities
 
         public void TickRound()
         {
-            if (_pendingNextTurn)
-            {
-                _pendingNextTurn = false;
-                return;
-            }
-
             if (_expiresByRounds)
             {
                 _remainingRounds = Math.Max(0, _remainingRounds - 1);
